@@ -12,6 +12,7 @@
 //! seconds ago, the long lists cut to their first rows.
 
 use crate::ble::{addr_kind, fmt_addr};
+use crate::bleconn;
 use crate::logitech;
 use crate::wifi::{channel_freq, fmt_mac};
 use crate::worker::{self, BleStatus, Mode, Shared, WifiStatus, WirelessParams, Worker, bt_freq};
@@ -196,10 +197,10 @@ fn wifi_json(s: &WifiStatus) -> Value {
 }
 
 /// The latest packets of all, and after them enough others for a list without upkeep.
-fn logitech_rows(rows: &[logitech::Row]) -> impl Iterator<Item = &logitech::Row> {
+fn latest<T>(rows: &[T], upkeep: impl Fn(&T) -> bool) -> impl Iterator<Item = &T> {
     let mut others = 0;
     rows.iter().enumerate().filter_map(move |(i, r)| {
-        let other = !logitech::is_upkeep(r.kind);
+        let other = !upkeep(r);
         others += other as usize;
         (i < MAX_PACKETS || other && others <= MAX_PACKETS).then_some(r)
     })
@@ -254,6 +255,23 @@ fn bt_json(s: &BleStatus) -> Value {
                 "types": c.kinds.iter().take(3).map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>(),
             })
         }).collect::<Vec<_>>(),
+        "is_link": worker::is_link(s.channel),
+        "links_s": s.links_s,
+        "links": s.links.iter().take(MAX_DEVICES).map(|c| json!({
+            "addr": bleconn::fmt_addr(c.addr), "guess": c.guess(), "fast": c.fast,
+            "packets": c.packets, "bad": c.bad, "data": c.data,
+            "per_s": c.per_s, "data_per_s": c.data_per_s, "max_data_per_s": c.max_data_per_s,
+            "snr": c.rssi_db - s.noise_db, "longest": c.longest,
+            "central_snr": c.central_db.map(|l| l - s.noise_db),
+            "peripheral_snr": c.peripheral_db.map(|l| l - s.noise_db),
+            "interval_ms": c.interval_ms, "channels": c.channels, "cfo_khz": c.cfo_khz,
+            "ago": ago(s.now, c.last_s),
+        })).collect::<Vec<_>>(),
+        "link_packets": latest(&s.link_packets, |r| r.kind == bleconn::EMPTY).map(|r| json!({
+            "ago": ago(s.now, r.t), "mhz": r.mhz, "addr": bleconn::fmt_addr(r.addr),
+            "from_peripheral": r.from_peripheral, "kind": r.kind, "bytes": r.bytes,
+            "snr": r.rssi_db - s.noise_db, "upkeep": r.kind == bleconn::EMPTY,
+        })).collect::<Vec<_>>(),
         "logitech_s": s.logitech_s,
         "held": s.held,
         "logitech": s.logitech.iter().take(MAX_DEVICES).map(|d| json!({
@@ -263,7 +281,7 @@ fn bt_json(s: &BleStatus) -> Value {
             "cfo_khz": d.cfo_khz, "mhz": d.mhz, "channels": d.channels, "ago": ago(s.now, d.last_s),
             "kinds": d.kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-        "logitech_packets": logitech_rows(&s.logitech_packets).map(|r| json!({
+        "logitech_packets": latest(&s.logitech_packets, |r| logitech::is_upkeep(r.kind)).map(|r| json!({
             "ago": ago(s.now, r.t), "mhz": r.mhz, "addr": logitech::fmt_addr(&r.addr),
             "from_receiver": r.from_receiver, "kind": r.kind, "bytes": r.bytes,
             "snr": r.rssi_db - s.noise_db, "repeat": r.repeat,
@@ -309,6 +327,7 @@ mod tests {
                 if let Ok(dir) = std::env::var("RFA_JSON") {
                     let name = match params {
                         p if p.contains(":111") => "logitech",
+                        p if p.contains(":121") => "links",
                         p if p.contains("\"bt\"") => "bt",
                         _ => "wifi",
                     };
@@ -403,6 +422,26 @@ mod tests {
         let packets = v["logitech_packets"].as_array().unwrap();
         assert_eq!(packets.len(), 8);
         assert_eq!(packets.iter().filter(|p| p["upkeep"] == true).count(), 4);
+    }
+
+    #[test]
+    fn links_as_json() {
+        use crate::bleconn::tests::{LINK, add_packet, data, noise};
+        let mut x = noise(2_000_000, 25.0, 1);
+        for k in 0..12 {
+            let at = 20_000 + k * 150_000;
+            let mhz = 2408 + k as u16 % 2 * 2;
+            let len = add_packet(&mut x, at, 2413, mhz, 0.0, true, LINK, &[1, 0]);
+            add_packet(&mut x, at + len + 3000, 2413, mhz, 0.0, true, LINK, &data(18));
+        }
+        let v = run(r#"{"mode":"bt","bt_channel":121}"#, &x, "\"packets\":22");
+        let c = &v["links"][0];
+        assert_eq!((&c["addr"], &c["interval_ms"]), (&json!("506552A6"), &json!(7.5)));
+        assert_eq!((&c["data"], &c["fast"], &c["bad"]), (&json!(11), &json!(true), &json!(0)));
+        assert_eq!(v["is_link"], true);
+        assert_eq!(v["is_logitech"], false);
+        assert_eq!(v["link_packets"].as_array().unwrap().len(), 22);
+        assert_eq!(v["link_packets"][0]["from_peripheral"], true);
     }
 
     #[test]

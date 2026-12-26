@@ -54,6 +54,30 @@ class WirelessModelTest {
     }
 
     @Test
+    fun connectionsFromTheDecoder() {
+        val t = tables("links") as BtTables
+        assertTrue(t.isLink)
+        val c = t.links.single()
+        assertEquals("506552A6", c.addr)
+        assertEquals("Probably a mouse or keyboard", c.guess)
+        assertEquals(7.5f, c.intervalMs)
+        assertEquals(11, c.data)
+        assertEquals(11, t.linkList(hideUpkeep = true).size)
+        assertEquals(22, t.linkList(hideUpkeep = false).size)
+        assertEquals(true, t.linkPackets.first().fromPeripheral)
+    }
+
+    @Test
+    fun connectionRanges() {
+        assertEquals(listOf("2404–2422", "2424–2442", "2444–2462", "2460–2478"), WirelessChannels.links.map(WirelessChannels::btName))
+        assertEquals(2_469_000_000, WirelessChannels.btSourceFrequency(124))
+        assertFalse(WirelessChannels.isLogitech(WirelessChannels.LINK_CYCLE))
+        val s = WirelessSettings(btChannel = WirelessChannels.LINK_CYCLE)
+        assertTrue(s.btCycling)
+        assertEquals(123, s.stepped(wifi = false, dir = 1, now = 122).btChannel)
+    }
+
+    @Test
     fun logitechRanges() {
         assertEquals(listOf("2405–2420", "2423–2438", "2441–2456", "2459–2474"), WirelessChannels.logitech.map(WirelessChannels::btName))
         // tuned between two of the channels, not beside them

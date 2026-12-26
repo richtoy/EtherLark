@@ -62,6 +62,7 @@ import com.mantz_it.rfanalyzer.addon.wireless.BtDevice
 import com.mantz_it.rfanalyzer.addon.wireless.BtTables
 import com.mantz_it.rfanalyzer.addon.wireless.HackrfGains
 import com.mantz_it.rfanalyzer.addon.wireless.LocalWireless
+import com.mantz_it.rfanalyzer.addon.wireless.BtLink
 import com.mantz_it.rfanalyzer.addon.wireless.LogitechDevice
 import com.mantz_it.rfanalyzer.addon.wireless.WifiNetwork
 import com.mantz_it.rfanalyzer.addon.wireless.WifiTables
@@ -422,43 +423,49 @@ fun BluetoothControls(modifier: Modifier = Modifier) {
     val set by LocalWireless.settings.collectAsState()
     val classic = WirelessChannels.isClassic(set.btChannel)
     val logitech = WirelessChannels.isLogitech(set.btChannel)
+    val link = WirelessChannels.isLink(set.btChannel)
     var showDetails by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().padding(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(!classic && !logitech, onClick = { if (classic || logitech) LocalWireless.change(set.copy(btChannel = 37)) }, label = { Text("Low Energy") })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(!classic && !logitech && !link, onClick = { if (classic || logitech || link) LocalWireless.change(set.copy(btChannel = 37)) }, label = { Text("Low Energy") })
+            FilterChip(link, onClick = { if (!link) LocalWireless.change(set.copy(btChannel = WirelessChannels.LINK_CYCLE)) }, label = { Text("Connections") })
             FilterChip(classic, onClick = { if (!classic) LocalWireless.change(set.copy(btChannel = WirelessChannels.CLASSIC_CYCLE)) }, label = { Text("Classic") })
             FilterChip(logitech, onClick = { if (!logitech) LocalWireless.change(set.copy(btChannel = WirelessChannels.LOGITECH_CYCLE)) }, label = { Text("Logitech") })
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showDetails = true }) { Text("Details") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val list = WirelessChannels.btKind(set.btChannel) + WirelessChannels.btCycleOf(set.btChannel)
             list.forEach { ch -> FilterChip(set.btChannel == ch, onClick = { LocalWireless.change(set.copy(btChannel = ch)) }, label = { Text(WirelessChannels.btName(ch)) }) }
         }
-        BluetoothStatus(s, set)
-        if (logitech) LogitechList(s) else if (classic) ClassicList(s) else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { BluetoothStatus(s, set) }
+            TextButton(onClick = { showDetails = true }) { Text("Details") }
+        }
+        if (logitech) LogitechList(s) else if (link) LinkList(s) else if (classic) ClassicList(s) else {
             Heading("Devices (${s.devices.size})")
             if (s.devices.isEmpty()) Hint("None yet.") else EntryList { Entries(s.devices.take(15), { it.addr + it.letter }) { BtDeviceEntry(it) } }
             if (s.devices.size > 15) TextButton(onClick = { showDetails = true }) { Text("All ${s.devices.size} devices") }
         }
     }
-    if (showDetails) BluetoothDetails(classic, logitech, onDismiss = { showDetails = false })
+    if (showDetails) BluetoothDetails(classic, logitech, link, onDismiss = { showDetails = false })
 }
 
 @Composable
 private fun BluetoothStatus(s: BtTables, set: WirelessSettings) {
     val classic = WirelessChannels.isClassic(set.btChannel)
     val logitech = WirelessChannels.isLogitech(set.btChannel)
+    val link = WirelessChannels.isLink(set.btChannel)
     // just after a change to another kind, the tables are still of the old one
     val now = if (set.btCycling && s.channel in WirelessChannels.btKind(set.btChannel)) s.channel else set.btChannel
     val title = when {
         WirelessChannels.isCycle(now) -> "Cycling through the channels"
         logitech -> "Logitech · ${WirelessChannels.btName(now)} MHz"
+        link -> "Connections · ${WirelessChannels.btName(now)} MHz"
         classic -> "Classic · ${WirelessChannels.btName(now)} MHz"
         else -> "Channel $now · ${WirelessChannels.btFrequency(now) / 1_000_000} MHz"
     }
     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
     if (logitech) Hint("Listened for %.0f s".format(Locale.US, s.logitechS) + if (!set.btCycling) "" else if (s.held) " · staying here while a device is in use" else " · cycling through the ranges")
+    else if (link) Hint("Listened for %.0f s".format(Locale.US, s.linksS))
     else if (!classic) Hint("${s.perChannel.sumOf { it.ok }} packets, ${s.perChannel.sumOf { it.bad }} with errors")
     else Hint("Listened for %.0f s".format(Locale.US, s.classicS))
     Warnings(s.rateOk, s.dropped, s.load)
@@ -505,7 +512,7 @@ private fun ClassicEntry(c: BtClassicNet) = Entry(
 @Composable
 private fun LogitechList(s: BtTables) {
     Heading("Mice and keyboards (${s.logitech.size})")
-    Hint("Move the mouse or press a key: at rest they send nothing. For devices with a Unifying receiver (orange star); those with Logi Bolt (green) use Bluetooth Low Energy and don't show up. Only the kind of packet is shown, never its contents.")
+    Hint("Move the mouse or press a key: at rest they send nothing. For devices with a Unifying receiver (orange star); those with Logi Bolt (green) use Bluetooth Low Energy: see Connections. Only the kind of packet is shown, never its contents.")
     if (s.logitech.isEmpty()) Hint("None yet.") else EntryList { Entries(s.logitech, { it.addr }) { LogitechEntry(it) } }
 }
 
@@ -524,27 +531,66 @@ private fun LogitechEntry(d: LogitechDevice) = Entry(
 )
 
 @Composable
-private fun BluetoothDetails(classic: Boolean, logitech: Boolean, onDismiss: () -> Unit) {
+private fun LinkList(s: BtTables) {
+    Heading("Connections (${s.links.size})")
+    Hint("Low Energy devices in use hop over 37 channels; about a quarter of their packets is heard. A mouse or keyboard sends data only while it is used: that tells which one is yours. The address is random and new with every connection. Contents are not shown; most are encrypted.")
+    if (s.links.isEmpty()) Hint("None yet.") else EntryList { Entries(s.links, { it.addr }) { LinkEntry(it) } }
+}
+
+@Composable
+private fun LinkEntry(c: BtLink) = Entry(
+    title = c.guess.ifEmpty { "Connection" }, right = "%.0f dB".format(Locale.US, c.snr),
+    below = "${c.addr} · ${c.dataPerS} data/s · ${c.packets} packet${if (c.packets == 1L) "" else "s"} · ${agoText(c.ago)}",
+    rightColor = if (c.snr >= 20) Good else if (c.snr >= 11) Warn else Bad,
+    more = listOf(
+        "Data: ${c.data} packets, at most ${c.maxDataPerS} in a second, the longest with ${c.longest} bytes",
+        "All packets: ${c.perS} in the last second, ${c.bad} with errors so far",
+        (c.intervalMs?.let { "The two sides meet every %s ms, ".format(Locale.US, it.toString()) } ?: "") + if (c.fast) "2 Mbit/s" else "1 Mbit/s",
+        listOfNotNull(c.centralSnr?.let { "PC, phone or receiver %.0f dB".format(Locale.US, it) },
+            c.peripheralSnr?.let { "the device %.0f dB".format(Locale.US, it) }).joinToString(", "),
+        "Heard on ${c.channels} of 37 channels, frequency error %+.0f kHz".format(Locale.US, c.cfoKhz),
+    ),
+)
+
+/** The switch that leaves packets that only keep a connection up out of the lists. */
+@Composable
+private fun HideUpkeepChip(label: String) {
+    val set by LocalWireless.settings.collectAsState()
+    val hide = set.logitechHideUpkeep
+    FilterChip(hide, onClick = { LocalWireless.change(set.copy(logitechHideUpkeep = !hide)) }, label = { Text(label) })
+}
+
+@Composable
+private fun BluetoothDetails(classic: Boolean, logitech: Boolean, link: Boolean, onDismiss: () -> Unit) {
     val s by LocalWireless.bt.collectAsState()
-    val tabs = if (logitech) listOf("Logitech", "Packets", "Reception") else if (classic) listOf("Connections", "Reception") else listOf("Devices", "Packets", "Reception")
-    FullScreen(if (logitech) "Logitech" else "Bluetooth", if (logitech) "Mice and keyboards" else if (classic) "Classic connections" else "Low Energy advertising", tabs, onDismiss) { page ->
+    val set by LocalWireless.settings.collectAsState()
+    val tabs = if (link) listOf("Connections", "Packets", "Reception") else if (logitech) listOf("Logitech", "Packets", "Reception") else if (classic) listOf("Connections", "Reception") else listOf("Devices", "Packets", "Reception")
+    FullScreen(if (logitech) "Logitech" else "Bluetooth", if (logitech) "Mice and keyboards" else if (link) "Active Low Energy connections" else if (classic) "Classic connections" else "Low Energy advertising", tabs, onDismiss) { page ->
         when (tabs[page]) {
             "Logitech" -> LogitechList(s)
-            "Connections" -> ClassicList(s)
+            "Connections" -> if (link) LinkList(s) else ClassicList(s)
             "Devices" -> if (s.devices.isEmpty()) Hint("None yet.") else {
                 Hint("Tap a device for more. After the address: P = public, S = static random, R and N = private, changing every 15 minutes or so, so one phone can appear more than once.")
                 EntryList { Entries(s.devices, { it.addr + it.letter }) { BtDeviceEntry(it) } }
             }
             "Packets" -> if (logitech) {
-                val set by LocalWireless.settings.collectAsState()
-                val hide = set.logitechHideUpkeep
-                FilterChip(hide, onClick = { LocalWireless.change(set.copy(logitechHideUpkeep = !hide)) }, label = { Text("Hide keep-alive and ACK") })
-                val list = s.logitechList(hide)
+                HideUpkeepChip("Hide keep-alive and ACK")
+                val list = s.logitechList(set.logitechHideUpkeep)
                 if (list.isEmpty()) Hint(if (s.logitechPackets.isEmpty()) "None yet." else "Only keep-alive and ACK so far.")
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     list.forEach { p ->
                         Mono("%d %s %-8s %-24s %2d B %3.0f dB%s".format(Locale.US, p.mhz, p.addr, if (p.fromReceiver) "receiver" else "device",
                             p.kind, p.bytes, p.snr, if (p.repeat) "  again" else ""))
+                    }
+                }
+            } else if (link) {
+                HideUpkeepChip("Hide keep-alive")
+                val list = s.linkList(set.logitechHideUpkeep)
+                if (list.isEmpty()) Hint(if (s.linkPackets.isEmpty()) "None yet." else "Only keep-alive so far.")
+                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                    list.forEach { p ->
+                        val from = when (p.fromPeripheral) { true -> "device"; false -> "PC/phone"; null -> "?" }
+                        Mono("%d %s %-8s %-10s %3d B %3.0f dB".format(Locale.US, p.mhz, p.addr, from, p.kind, p.bytes, p.snr))
                     }
                 }
             } else {
@@ -558,7 +604,7 @@ private fun BluetoothDetails(classic: Boolean, logitech: Boolean, onDismiss: () 
                     }
                 }
             }
-            else -> BluetoothReceptionPage(s, lowEnergy = !classic && !logitech, noise = !classic)
+            else -> BluetoothReceptionPage(s, lowEnergy = !classic && !logitech && !link, noise = !classic)
         }
     }
 }

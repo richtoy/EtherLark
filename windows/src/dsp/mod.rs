@@ -13,7 +13,7 @@ pub mod sincos;
 pub mod spectrum;
 
 /// The Wi-Fi, Bluetooth and Logitech decoders, shared with the Android app.
-pub use rfa_wireless::{ble, logitech, wifi};
+pub use rfa_wireless::{ble, bleconn, logitech, wifi};
 
 /// One complex IQ sample (re = I, im = Q), 32-bit floats, full scale ±1.
 pub type C32 = rustfft::num_complex::Complex32;

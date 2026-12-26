@@ -8,7 +8,7 @@ plots** of the radio frequency (RF) spectrum and supports **demodulation**,
 > **This fork** also has a Windows port in [`windows/`](windows/README.md) (Rust, egui), with
 > extra modes for RF teaching: LAB (test-signal decoding with the
 > [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter), SA (spectrum
-> analyser), and WIFI and BT (2.4 and 5 GHz Wi-Fi, Bluetooth and Logitech Unifying mice and keyboards, HackRF).
+> analyser), and WIFI and BT (2.4 and 5 GHz Wi-Fi, Bluetooth incl. active connections, and Logitech Unifying mice and keyboards, HackRF).
 >
 > The Android app of this fork has the WIFI and BT modes too (HackRF, 64-bit ARM phones). Both
 > apps share their decoders, a Rust library in [`nativewireless/rust`](nativewireless/rust/src/lib.rs).

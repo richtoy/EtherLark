@@ -204,13 +204,25 @@ Cycling stays on a range while a device is in use there and goes on 30 s after t
 Packets have no fixed sync word, so they are found by their power and confirmed by their
 CRC-16 and Logitech's own checksum. Half of them are read at 10.5 dB signal to noise in 2 MHz
 (simulated). The devices send a bare carrier for about 48 µs before each packet. Movements and keys are not shown or kept, only the type of packet. "Logi Bolt" devices
-(green) use encrypted Bluetooth Low Energy connections and don't show up.
+(green) use encrypted Bluetooth Low Energy connections: see "Connections".
+
+**Connections** (`bleconn.rs`): Low Energy devices in use, which no longer advertise: mice and keyboards
+(also Logi Bolt), watches, headphones. The two sides meet every 7.5 ms to 4 s on another one of 37
+channels. Ten are received at once (one of four ranges, or cycling), so about a quarter of the
+packets. The connection's address and the start value of its checksum are only told when it starts;
+here they are read off the packets, and a connection counts when two packets on
+different channels agree in both. The table
+shows the address (random, new with every connection), packets with contents per second, signal,
+the interval between meetings and the rate. A mouse or keyboard sends contents only while it is
+used, which tells which connection is its. What it could be is a guess from interval and packet length.
+Contents are not shown or kept; most are encrypted. Simulated, nearly all packets are read at 10 dB
+signal to noise in 2 MHz.
 
 Gains with a 2.4 GHz antenna: amp on, LNA 32, VGA 20.
 
 **Survey from the command line.** `rfanalyzer.exe --bt-survey --amp --lna 32 --vga 20 > survey.txt`
 listens 10 s (`--dwell-ms`) on each advertising channel and prints packets, CRC errors, clipping and
-the devices; `--classic` does the four classic ranges instead, `--logitech` those of Logitech's devices. `--record file.cs8 --channels 38` or
+the devices; `--classic` does the four classic ranges instead, `--logitech` those of Logitech's devices, `--connections` those of active Low Energy connections. `--record file.cs8 --channels 38` or
 `--record file.cs8 --mhz 2471` saves the IQ. The output holds other people's device names and
 addresses: keep it private.
 

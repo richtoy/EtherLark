@@ -418,7 +418,7 @@ impl Receiver {
     }
 }
 
-fn mean_power(z: &[C32]) -> f32 {
+pub(crate) fn mean_power(z: &[C32]) -> f32 {
     // four sums side by side: several times faster than one after the other
     let mut acc = [0f32; 4];
     let chunks = z.chunks_exact(4);
@@ -432,7 +432,7 @@ fn mean_power(z: &[C32]) -> f32 {
 }
 
 /// Twice the sample rate; the samples in between by an 8-point interpolator.
-fn double_rate(y: &[C32]) -> Vec<C32> {
+pub(crate) fn double_rate(y: &[C32]) -> Vec<C32> {
     // half-band low-pass, Hamming window
     const H: [f32; 4] = [0.6167, -0.1600, 0.0527, -0.0094];
     let at = |i: isize| y[i.clamp(0, y.len() as isize - 1) as usize];

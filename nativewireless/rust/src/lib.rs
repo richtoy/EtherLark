@@ -11,6 +11,7 @@
 //! their centre frequency, does the retuning ([`worker::WirelessParams::channel_at`] says to
 //! where) and draws the tables it gets back.
 pub mod ble;
+pub mod bleconn;
 pub mod btclassic;
 pub mod logitech;
 pub mod ofdm;

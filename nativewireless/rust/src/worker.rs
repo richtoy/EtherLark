@@ -13,6 +13,7 @@
 use crate::C32;
 use crate::ble::{self, BlePacket, BleReceiver};
 use crate::btclassic::{self, ClassicPacket, ClassicReceiver, Piconet};
+use crate::bleconn;
 use crate::logitech;
 use crate::wifi::{self, Burst, BurstKind, DsssResult, WifiReceiver};
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
@@ -36,27 +37,36 @@ pub const CLASSIC_RANGES: [u8; 4] = [101, 102, 103, 104];
 pub const LOGITECH_CYCLE: u8 = 110;
 pub const LOGITECH_RANGES: [u8; 4] = [111, 112, 113, 114];
 
+/// And for active Low Energy connections: 120 cycles through four ranges of ten channels.
+pub const LINK_CYCLE: u8 = 120;
+pub const LINK_RANGES: [u8; 4] = [121, 122, 123, 124];
+
 pub fn is_classic(ch: u8) -> bool {
     (CLASSIC_CYCLE..LOGITECH_CYCLE).contains(&ch)
 }
 pub fn is_logitech(ch: u8) -> bool {
-    ch >= LOGITECH_CYCLE
+    (LOGITECH_CYCLE..LINK_CYCLE).contains(&ch)
+}
+pub fn is_link(ch: u8) -> bool {
+    ch >= LINK_CYCLE
 }
 /// Whether `ch` means taking all channels of a kind in turn.
 pub fn is_cycle(ch: u8) -> bool {
-    matches!(ch, 0 | CLASSIC_CYCLE | LOGITECH_CYCLE)
+    matches!(ch, 0 | CLASSIC_CYCLE | LOGITECH_CYCLE | LINK_CYCLE)
 }
-/// The channels of the same kind (BLE advertising, classic or Logitech ranges) as `ch`.
+/// The channels of the same kind (BLE advertising, or classic, Logitech or connection ranges) as `ch`.
 pub fn bt_channels(ch: u8) -> &'static [u8] {
     if is_classic(ch) {
         &CLASSIC_RANGES
     } else if is_logitech(ch) {
         &LOGITECH_RANGES
+    } else if is_link(ch) {
+        &LINK_RANGES
     } else {
         &[37, 38, 39]
     }
 }
-/// Centre frequency of a BLE advertising channel or a classic or Logitech range.
+/// Centre frequency of a BLE advertising channel or of a range.
 pub fn bt_freq(ch: u8) -> u64 {
     match ch {
         101..=104 => 2_411_000_000 + (ch - 101) as u64 * 20_000_000,
@@ -64,6 +74,10 @@ pub fn bt_freq(ch: u8) -> u64 {
         // 2405–2420, 2423–2438, 2441–2456 and 2459–2474 MHz
         111..=114 => 2_412_500_000 + (ch - 111) as u64 * 18_000_000,
         LOGITECH_CYCLE => 2_412_500_000,
+        // 2404–2422, 2424–2442, 2444–2462 and 2460–2478 MHz
+        121..=123 => 2_413_000_000 + (ch - 121) as u64 * 20_000_000,
+        124 => 2_469_000_000,
+        LINK_CYCLE => 2_413_000_000,
         _ => ble::adv_freq(ch),
     }
 }
@@ -134,7 +148,7 @@ impl WirelessParams {
     pub fn tune_freq(&self, ch: u8) -> u64 {
         match self.mode {
             Mode::Wifi => wifi::channel_freq(ch),
-            _ if is_classic(ch) || is_logitech(ch) => bt_freq(ch),
+            _ if is_classic(ch) || is_logitech(ch) || is_link(ch) => bt_freq(ch),
             _ => ble::adv_freq(ch) - ble::TUNE_OFFSET,
         }
     }
@@ -419,6 +433,11 @@ pub struct BleStatus {
     pub logitech: Vec<logitech::Device>,
     pub logitech_packets: Vec<logitech::Row>,
     pub logitech_s: f64,
+    /// active Low Energy connections, those heard most first, their latest packets and the time
+    /// listened
+    pub links: Vec<bleconn::Connection>,
+    pub link_packets: Vec<bleconn::Row>,
+    pub links_s: f64,
     pub devices: Vec<BleDevice>,
     /// newest first
     pub packets: Vec<BlePacketRow>,
@@ -554,6 +573,9 @@ struct Decoder {
     /// with the signal time at which it started
     logitech_rx: Option<(logitech::Receiver, f64)>,
     logitech: logitech::Table,
+    /// likewise
+    link_rx: Option<(bleconn::Receiver, f64)>,
+    links: bleconn::Table,
     // publishing
     serial: u64,
     published: Instant,
@@ -604,6 +626,8 @@ impl Decoder {
             classic_t0: 0.0,
             logitech_rx: None,
             logitech: Default::default(),
+            link_rx: None,
+            links: Default::default(),
             serial: 0,
             published: Instant::now(),
             busy_acc: 0.0,
@@ -643,6 +667,7 @@ impl Decoder {
                         self.ble_rx = None;
                         self.classic_rx = None;
                         self.logitech_rx = None;
+                        self.link_rx = None;
                     }
                     if p.mode != self.params.mode {
                         *self.dropped.lock() = 0;
@@ -678,6 +703,7 @@ impl Decoder {
         self.classic.clear();
         self.classic_s = 0.0;
         self.logitech.clear();
+        self.links = Default::default();
         *self.dropped.lock() = 0;
     }
 
@@ -691,6 +717,7 @@ impl Decoder {
             self.ble_rx = None;
             self.classic_rx = None;
             self.logitech_rx = None;
+            self.link_rx = None;
         }
         if rate != RATE {
             self.clock += dt;
@@ -1021,7 +1048,27 @@ impl Decoder {
         self.logitech.tidy(self.clock);
     }
 
+    fn link_block(&mut self, x: &[C32]) {
+        self.links.seconds += x.len() as f64 / RATE as f64;
+        let mhz = (self.center / 1_000_000) as u16;
+        let (rx, t0) = self
+            .link_rx
+            .get_or_insert_with(|| (bleconn::Receiver::new(mhz), self.clock));
+        let mut found = Vec::new();
+        rx.process(x, &mut found);
+        self.noise_db = rx.noise_db();
+        for p in &found {
+            self.links.add(p, *t0);
+        }
+        self.links.tidy(self.clock);
+    }
+
     fn ble_block(&mut self, x: &[C32], center: u64) {
+        if let Some(ch) = LINK_RANGES.into_iter().find(|&c| bt_freq(c) == center) {
+            self.channel = ch;
+            self.link_block(x);
+            return;
+        }
         if let Some(ch) = CLASSIC_RANGES.into_iter().find(|&c| bt_freq(c) == center) {
             self.channel = ch;
             if self.classic_rx.is_none() {
@@ -1243,6 +1290,9 @@ impl Decoder {
                     logitech: self.logitech.devices(self.clock),
                     logitech_packets: self.logitech.rows(),
                     logitech_s: self.logitech.seconds,
+                    links: self.links.connections(self.clock),
+                    link_packets: self.links.rows(),
+                    links_s: self.links.seconds,
                     noise_db: self.noise_db,
                     per_channel: self.ble_per_ch,
                     timeline: self.ble_timeline.iter().copied().collect(),
@@ -1280,6 +1330,36 @@ mod tests {
             ble_channel: 37,
             ble_dwell_ms: 2000,
         }
+    }
+
+    /// A connection on two ranges is one row, and each range has a frequency of its own.
+    #[test]
+    fn link_ranges_and_table() {
+        use crate::bleconn::tests::{LINK, add_packet, data, noise};
+        let kinds = [CLASSIC_RANGES, LOGITECH_RANGES, LINK_RANGES].concat();
+        let all: std::collections::HashSet<u64> = kinds.iter().map(|&c| bt_freq(c)).collect();
+        assert_eq!(all.len(), 12);
+        let status: Shared = Arc::new(Mutex::new(Snapshot::default()));
+        let mut p = params(Mode::Bt);
+        p.ble_channel = LINK_CYCLE;
+        assert!(p.scanning() && is_link(LINK_CYCLE) && !is_logitech(LINK_CYCLE));
+        let mut d = Decoder::new(status.clone(), p.clone(), Arc::new(Mutex::new(0)));
+        for (step, mhz) in [(0, 2406), (1, 2434)] {
+            let center = p.tune_freq(p.channel_at(step));
+            let mut x = noise(1_000_000, 25.0, 1);
+            for k in 0..4 {
+                let at = 50_000 + k * 150_000;
+                let c = (center / 1_000_000) as u16;
+                add_packet(&mut x, at, c, mhz + 2 * k as u16, 0.0, true, LINK, &data(18));
+            }
+            settle(&mut d, center);
+            x.chunks(131_072).for_each(|b| d.block(b, center, RATE));
+        }
+        d.publish();
+        let st = status.lock();
+        let b = st.ble.as_ref().unwrap();
+        assert_eq!((b.channel, b.links.len(), b.links[0].packets), (122, 1, 6));
+        assert!(b.links[0].fast && b.link_packets.len() == 6 && b.links_s > 0.07);
     }
 
     #[test]
