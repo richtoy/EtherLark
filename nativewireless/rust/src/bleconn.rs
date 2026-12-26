@@ -181,6 +181,8 @@ pub struct FilterBank {
     rest: Vec<C32>,
     /// quarter turns of the next five samples
     turn: usize,
+    /// outputs to leave out at the start, for which the filter isn't full yet
+    skip: usize,
 }
 
 pub struct Receiver {
@@ -226,6 +228,7 @@ impl FilterBank {
             fill: 0,
             rest: Vec::new(),
             turn: 0,
+            skip: HISTORY,
         }
     }
 
@@ -261,6 +264,7 @@ impl FilterBank {
             self.fill += n;
             if self.fill == BATCH {
                 self.batch(y);
+                self.skip = 0;
                 self.lanes.iter_mut().for_each(|l| l.copy_within(BATCH.., 0));
                 self.fill = 0;
             }
@@ -302,7 +306,7 @@ impl FilterBank {
                 let y = &mut y[(2 * m + odd + CHANNELS / 2) % CHANNELS];
                 let sign = if odd == 1 && first % 2 == 1 { -1.0 } else { 1.0 };
                 let signs = [sign, if odd == 1 { -sign } else { sign }];
-                y.extend((0..BATCH).map(|i| C32::new(re[i], im[i]) * signs[i % 2]));
+                y.extend((self.skip..BATCH).map(|i| C32::new(re[i], im[i]) * signs[i % 2]));
             }
         }
     }
