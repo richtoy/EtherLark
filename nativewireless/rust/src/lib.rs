@@ -13,6 +13,7 @@
 pub mod ble;
 pub mod bleconn;
 pub mod btclassic;
+mod lanes;
 pub mod logitech;
 pub mod ofdm;
 pub mod wifi;

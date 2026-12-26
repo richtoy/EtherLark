@@ -25,17 +25,14 @@
 
 use super::{C32, mul_add};
 use crate::ble::{BitReader, Patterns, Whitener, waveform};
-use crate::logitech::{double_rate, mean_power};
+use crate::lanes::{BATCH, Batch, DECIM, Lanes};
+use crate::logitech::{double_rate, mean_power, phase_steps};
 use std::collections::{HashMap, VecDeque};
 
 /// Channels received at once, 2 MHz apart. The hardware is tuned between the middle two, so the
 /// HackRF's DC spike is in none of them.
 pub const CHANNELS: usize = 10;
-/// 20 MS/s in, 4 MS/s out for each channel.
-const DECIM: usize = 5;
 const TAPS: usize = 60;
-/// Outputs of the filter bank done together, an even number.
-const BATCH: usize = 64;
 /// Groups of five samples the filter needs besides the current one.
 const HISTORY: usize = TAPS / DECIM - 1;
 /// Channel samples per microsecond.
@@ -165,24 +162,13 @@ struct Known {
 
 /// Splits 20 MS/s samples into the channels: a filter and a 10-point DFT for every fifth sample.
 ///
-/// It runs all the time and takes most of the receiver's time, so it is laid out for the
-/// processor's vector units: each step is a loop over [`BATCH`] hops, on real and imaginary parts
-/// kept apart. The channels are at odd MHz, half a point beside those of the DFT. Turning the
-/// input by a quarter every five samples puts them right, and leaves nothing complex to multiply
-/// by outside of the two 5-point DFTs.
+/// The channels are at odd MHz, half a point beside those of the DFT. Turning the input by a
+/// quarter every five samples puts them right, and leaves nothing complex to multiply by outside
+/// of the two 5-point DFTs. See [`crate::lanes`] for how the work is laid out.
 pub struct FilterBank {
     taps: [f32; TAPS],
-    /// Input by its place among five samples, first the real and then the imaginary parts. Holds
-    /// the [`HISTORY`] last values, followed by new ones.
-    lanes: Box<[[f32; HISTORY + BATCH]; 2 * DECIM]>,
-    /// new values in the lanes
-    fill: usize,
-    /// input that doesn't make five samples yet
-    rest: Vec<C32>,
-    /// quarter turns of the next five samples
-    turn: usize,
-    /// outputs to leave out at the start, for which the filter isn't full yet
-    skip: usize,
+    /// turning
+    lanes: Lanes<{ HISTORY + BATCH }, true>,
 }
 
 pub struct Receiver {
@@ -208,8 +194,6 @@ impl Default for FilterBank {
     }
 }
 
-type Batch = [f32; BATCH];
-
 impl FilterBank {
     pub fn new() -> Self {
         use std::f64::consts::{PI, TAU};
@@ -224,51 +208,14 @@ impl FilterBank {
         taps.iter_mut().for_each(|t| *t /= gain);
         Self {
             taps,
-            lanes: Box::new([[0.0; HISTORY + BATCH]; 2 * DECIM]),
-            fill: 0,
-            rest: Vec::new(),
-            turn: 0,
-            skip: HISTORY,
+            lanes: Lanes::new(),
         }
     }
 
     /// Splits 20 MS/s samples into the channels and appends to theirs, lowest first.
     pub fn process(&mut self, x: &[C32], y: &mut [Vec<C32>]) {
-        let missing = (DECIM - self.rest.len()) % DECIM;
-        let (head, x) = x.split_at(missing.min(x.len()));
-        self.rest.extend_from_slice(head);
-        if self.rest.len() == DECIM {
-            let five = std::mem::take(&mut self.rest);
-            self.add(&five, y);
-        }
-        let whole = x.len() / DECIM * DECIM;
-        self.add(&x[..whole], y);
-        self.rest.extend_from_slice(&x[whole..]);
-    }
-
-    /// `x`: a multiple of five samples.
-    fn add(&mut self, mut x: &[C32], y: &mut [Vec<C32>]) {
-        while !x.is_empty() {
-            let n = (BATCH - self.fill).min(x.len() / DECIM);
-            let (now, later) = x.split_at(n * DECIM);
-            x = later;
-            for (i, five) in now.chunks_exact(DECIM).enumerate() {
-                // times (-j)^turn
-                let (c, s) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][self.turn];
-                self.turn = (self.turn + 1) % 4;
-                for (p, v) in five.iter().enumerate() {
-                    self.lanes[p][HISTORY + self.fill + i] = v.re * c + v.im * s;
-                    self.lanes[DECIM + p][HISTORY + self.fill + i] = v.im * c - v.re * s;
-                }
-            }
-            self.fill += n;
-            if self.fill == BATCH {
-                self.batch(y);
-                self.skip = 0;
-                self.lanes.iter_mut().for_each(|l| l.copy_within(BATCH.., 0));
-                self.fill = 0;
-            }
-        }
+        let taps = &self.taps;
+        self.lanes.process(x, |lanes, skip| Self::batch(taps, lanes, skip, y));
     }
 
     /// With w = e^(-jπ/10), v(n) the filtered sum of samples n, n+10, … (every other one of them
@@ -278,13 +225,18 @@ impl FilterBank {
     /// combine to a sum for even k and a difference for odd k. What is left for n up to 4 is
     /// w^(n(4m+1)) = (-j)^n e^(-j2πn(m-1)/5) for k = 2m, and
     /// w^(n(4m+3)) = j^n e^(-j2πn(m-3)/5) for k = 2m+1: 5-point DFTs.
-    fn batch(&self, y: &mut [Vec<C32>]) {
+    fn batch(
+        taps: &[f32; TAPS],
+        lanes: &[[f32; HISTORY + BATCH]; 2 * DECIM],
+        skip: usize,
+        y: &mut [Vec<C32>],
+    ) {
         let mut sums = [[[0f32; BATCH]; 2 * DECIM]; 2];
-        for (lane, l) in self.lanes.iter().enumerate() {
+        for (lane, l) in lanes.iter().enumerate() {
             // the filter's taps for this lane, alternating between n and n+5
             let mut u = [[0f32; BATCH]; 2];
             for k in 0..TAPS / DECIM {
-                let tap = self.taps[lane % DECIM + DECIM * k];
+                let tap = taps[lane % DECIM + DECIM * k];
                 let l: &Batch = l[k..][..BATCH].try_into().unwrap();
                 for (u, v) in u[k % 2].iter_mut().zip(l) {
                     *u = mul_add(tap, *v, *u);
@@ -296,7 +248,6 @@ impl FilterBank {
             }
         }
         // odd channels turn the other way: every other hop is negative
-        let first = (self.turn + 4 - BATCH % 4) % 4 + 4 - HISTORY % 4;
         for (odd, sums) in sums.iter().enumerate() {
             let (re, im) = sums.split_at(DECIM);
             let out = dft5(re.try_into().unwrap(), im.try_into().unwrap(), odd == 1);
@@ -304,9 +255,8 @@ impl FilterBank {
                 let m = (point + if odd == 1 { 3 } else { 1 }) % DECIM;
                 // point k is the channel at 2k+1 MHz, from 11 on the negative ones
                 let y = &mut y[(2 * m + odd + CHANNELS / 2) % CHANNELS];
-                let sign = if odd == 1 && first % 2 == 1 { -1.0 } else { 1.0 };
-                let signs = [sign, if odd == 1 { -sign } else { sign }];
-                y.extend((self.skip..BATCH).map(|i| C32::new(re[i], im[i]) * signs[i % 2]));
+                let signs = [1.0, if odd == 1 { -1.0 } else { 1.0 }];
+                y.extend((skip..BATCH).map(|i| C32::new(re[i], im[i]) * signs[i % 2]));
             }
         }
     }
@@ -526,10 +476,7 @@ impl Receiver {
             return None;
         }
         // phase advance over the bit that ends at sample n
-        let turn = |n: usize| z[n] * z[n - SPS].conj();
-        let v: Vec<f32> = (0..z.len().min(first + (preamble + HEAD_BITS + 24) * SPS))
-            .map(|n| if n < SPS { 0.0 } else { turn(n).arg() })
-            .collect();
+        let v = phase_steps(&z[..z.len().min(first + (preamble + HEAD_BITS + 24) * SPS)], SPS);
         let body = &v[first + SPS..v.len().min(last)];
         if body.iter().map(|v| v.abs()).sum::<f32>() > MAX_ADVANCE * body.len() as f32 {
             return None;
@@ -538,7 +485,7 @@ impl Receiver {
         // half, so that a frequency error cancels out.
         let full = mean_power(&z[first + SPS..last - SPS]);
         let w: Vec<f32> = (0..v.len())
-            .map(|n| if n < SPS { 0.0 } else { turn(n).im / full })
+            .map(|n| if n < SPS { 0.0 } else { (z[n] * z[n - SPS].conj()).im / full })
             .collect();
         // The longer preamble has the same again before that.
         let clear = |s: usize| {
