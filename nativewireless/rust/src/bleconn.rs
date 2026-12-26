@@ -14,8 +14,8 @@
 //! The access address and the start value of the CRC are picked at random when a connection
 //! starts, and only told then. Here both are read off the packets: an access address is taken from
 //! any burst that could be a packet and lasts as long as its header says, and running the CRC
-//! backwards gives the start value that would make it right. When two packets agree in both (56 bits),
-//! the connection is real. From then on the CRC works as usual.
+//! backwards gives the start value that would make it right. When two packets on
+//! different channels agree in both (56 bits), the connection is real. From then on the CRC works as usual.
 //!
 //! Chain: 10 channels (4 MS/s each) → bursts → preamble and frequency error → bits, see
 //! [`BitReader`] → [`Packet`] → [`Table`].
@@ -155,8 +155,10 @@ fn shifted(a: u32, b: u32) -> bool {
 
 struct Known {
     crc_init: u32,
-    /// heard twice with this start value
+    /// heard on two channels with this start value
     sure: bool,
+    /// channel of the last packet, MHz
+    mhz: u16,
     fast: bool,
     last_us: f64,
 }
@@ -314,12 +316,16 @@ impl Receiver {
             let k = self.known.entry(r.packet.addr).or_insert(Known {
                 crc_init: r.packet.crc_init,
                 sure: false,
+                mhz: r.packet.mhz,
                 fast: r.packet.fast,
                 last_us: f64::NEG_INFINITY,
             });
             let agrees = k.crc_init == r.packet.crc_init;
             if !k.sure {
-                k.sure = agrees && k.last_us.is_finite();
+                // Anything else that is sent twice alike, such as a wifi beacon, is misread twice
+                // alike. A connection changes channel, and with it the whitening of its bits.
+                k.sure = agrees && k.mhz != r.packet.mhz;
+                k.mhz = r.packet.mhz;
                 k.crc_init = r.packet.crc_init;
             }
             k.last_us = t;
@@ -962,8 +968,9 @@ pub mod tests {
     fn misread_address() {
         let mut x = noise(3_000_000, 25.0, 12);
         let other = (LINK.0 ^ 0x6000_0000, LINK.1);
-        for (k, link) in [LINK, LINK, other, LINK, other, LINK].into_iter().enumerate() {
-            add_packet(&mut x, 100_000 + k * 300_000, 2451, 2450, 0.0, false, link, &[1, 0]);
+        for (k, link) in [LINK, LINK, other, LINK, LINK, other, LINK].into_iter().enumerate() {
+            let mhz = 2444 + 2 * k as u16;
+            add_packet(&mut x, 100_000 + k * 300_000, 2451, mhz, 0.0, false, link, &[1, 0]);
         }
         let mut t = Table::default();
         for p in receive(&x, 2451) {
@@ -973,6 +980,18 @@ pub mod tests {
         let addrs: Vec<u32> = t.connections(0.2).iter().map(|c| c.addr).collect();
         assert_eq!(addrs, [LINK.0]);
         assert!(t.rows().iter().all(|r| r.addr == LINK.0));
+    }
+
+    /// The same signal again on the same channel confirms nothing.
+    #[test]
+    fn repeats_on_one_channel() {
+        let mut x = noise(3_000_000, 25.0, 13);
+        for k in 0..5 {
+            add_packet(&mut x, 100_000 + k * 300_000, 2451, 2450, 0.0, false, LINK, &[1, 0]);
+        }
+        assert!(receive(&x, 2451).is_empty());
+        add_packet(&mut x, 2_000_000, 2451, 2454, 0.0, false, LINK, &[1, 0]);
+        assert_eq!(receive(&x, 2451).len(), 1);
     }
 
     #[test]
@@ -1015,16 +1034,18 @@ pub mod tests {
             let mut x = noise(4_100_000, snr, 21);
             for k in 0..100 {
                 let at = 20_000 + k * 40_000;
-                let phase = |i: usize| -std::f32::consts::TAU * 5e6 * i as f32 / 20e6;
+                let mhz = 2446 + k as u16 % 2 * 4;
+                let hz = (mhz as f32 - 2451.0) * 1e6;
+                let phase = |i: usize| std::f32::consts::TAU * hz * i as f32 / 20e6;
                 for i in 0..280 {
                     x[at - 280 + i] += C32::from_polar(0.1, phase(i));
                 }
                 let pdu = if k % 3 == 0 { data(18) } else { vec![1, 0] };
-                add_packet(&mut x, at, 2451, 2446, 0.0, fast, LINK, &pdu);
+                add_packet(&mut x, at, 2451, mhz, 0.0, fast, LINK, &pdu);
             }
             let p = receive(&x, 2451);
             assert!(p.len() >= 95, "fast {fast}, {snr} dB: {}", p.len());
-            assert!(p.iter().all(|p| p.crc_ok && p.mhz == 2446));
+            assert!(p.iter().all(|p| p.crc_ok));
         }
     }
 
@@ -1032,7 +1053,8 @@ pub mod tests {
         const N: usize = 60;
         let mut x = noise(N * 40_000 + 50_000, snr_db, 3);
         for k in 0..N {
-            add_packet(&mut x, 20_000 + k * 40_000, 2451, 2446, 20e3, fast, LINK, &data(bytes));
+            let mhz = 2446 + k as u16 % 2 * 4;
+            add_packet(&mut x, 20_000 + k * 40_000, 2451, mhz, 20e3, fast, LINK, &data(bytes));
         }
         let p = receive(&x, 2451);
         p.iter().filter(|p| p.addr == LINK.0 && p.crc_ok).count() as f64 / (N - 1) as f64
@@ -1091,7 +1113,7 @@ pub mod tests {
             t.add(&p, 5.0);
         }
         let c = &t.connections(5.9)[0];
-        assert_eq!(c.packets, 2 * heard - 1);
+        assert_eq!(c.packets, 2 * heard - 2);
         assert_eq!((c.interval_ms, c.bad), (Some(7.5), 0));
         assert_eq!((c.guess(), c.longest), ("Probably a mouse or keyboard", 11));
         assert!(c.data > heard / 3 && c.data_per_s > 0 && c.per_s > c.data_per_s);

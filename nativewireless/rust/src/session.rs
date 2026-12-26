@@ -430,16 +430,17 @@ mod tests {
         let mut x = noise(2_000_000, 25.0, 1);
         for k in 0..12 {
             let at = 20_000 + k * 150_000;
-            let len = add_packet(&mut x, at, 2413, 2410, 0.0, true, LINK, &[1, 0]);
-            add_packet(&mut x, at + len + 3000, 2413, 2410, 0.0, true, LINK, &data(18));
+            let mhz = 2408 + k as u16 % 2 * 2;
+            let len = add_packet(&mut x, at, 2413, mhz, 0.0, true, LINK, &[1, 0]);
+            add_packet(&mut x, at + len + 3000, 2413, mhz, 0.0, true, LINK, &data(18));
         }
-        let v = run(r#"{"mode":"bt","bt_channel":121}"#, &x, "\"packets\":23");
+        let v = run(r#"{"mode":"bt","bt_channel":121}"#, &x, "\"packets\":22");
         let c = &v["links"][0];
         assert_eq!((&c["addr"], &c["interval_ms"]), (&json!("506552A6"), &json!(7.5)));
-        assert_eq!((&c["data"], &c["fast"], &c["bad"]), (&json!(12), &json!(true), &json!(0)));
+        assert_eq!((&c["data"], &c["fast"], &c["bad"]), (&json!(11), &json!(true), &json!(0)));
         assert_eq!(v["is_link"], true);
         assert_eq!(v["is_logitech"], false);
-        assert_eq!(v["link_packets"].as_array().unwrap().len(), 23);
+        assert_eq!(v["link_packets"].as_array().unwrap().len(), 22);
         assert_eq!(v["link_packets"][0]["from_peripheral"], true);
     }
 

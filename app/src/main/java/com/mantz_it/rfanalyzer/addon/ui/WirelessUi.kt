@@ -540,7 +540,7 @@ private fun LinkList(s: BtTables) {
 @Composable
 private fun LinkEntry(c: BtLink) = Entry(
     title = c.guess.ifEmpty { "Connection" }, right = "%.0f dB".format(Locale.US, c.snr),
-    below = "${c.addr} · ${c.dataPerS} data/s · ${c.packets} packets · ${agoText(c.ago)}",
+    below = "${c.addr} · ${c.dataPerS} data/s · ${c.packets} packet${if (c.packets == 1L) "" else "s"} · ${agoText(c.ago)}",
     rightColor = if (c.snr >= 20) Good else if (c.snr >= 11) Warn else Bad,
     more = listOf(
         "Data: ${c.data} packets, at most ${c.maxDataPerS} in a second, the longest with ${c.longest} bytes",

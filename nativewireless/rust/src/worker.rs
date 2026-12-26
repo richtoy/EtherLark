@@ -1344,13 +1344,13 @@ mod tests {
         p.ble_channel = LINK_CYCLE;
         assert!(p.scanning() && is_link(LINK_CYCLE) && !is_logitech(LINK_CYCLE));
         let mut d = Decoder::new(status.clone(), p.clone(), Arc::new(Mutex::new(0)));
-        for (step, mhz) in [(0, 2406), (1, 2440)] {
+        for (step, mhz) in [(0, 2406), (1, 2434)] {
             let center = p.tune_freq(p.channel_at(step));
             let mut x = noise(1_000_000, 25.0, 1);
             for k in 0..4 {
                 let at = 50_000 + k * 150_000;
                 let c = (center / 1_000_000) as u16;
-                add_packet(&mut x, at, c, mhz, 0.0, true, LINK, &data(18));
+                add_packet(&mut x, at, c, mhz + 2 * k as u16, 0.0, true, LINK, &data(18));
             }
             settle(&mut d, center);
             x.chunks(131_072).for_each(|b| d.block(b, center, RATE));

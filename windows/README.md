@@ -210,7 +210,8 @@ CRC-16 and Logitech's own checksum. Half of them are read at 10.5 dB signal to n
 (also Logi Bolt), watches, headphones. The two sides meet every 7.5 ms to 4 s on another one of 37
 channels. Ten are received at once (one of four ranges, or cycling), so about a quarter of the
 packets. The connection's address and the start value of its checksum are only told when it starts;
-here they are read off the packets, and a connection counts when two packets agree in both. The table
+here they are read off the packets, and a connection counts when two packets on
+different channels agree in both. The table
 shows the address (random, new with every connection), packets with contents per second, signal,
 the interval between meetings and the rate. A mouse or keyboard sends contents only while it is
 used, which tells which connection is its. What it could be is a guess from interval and packet length.

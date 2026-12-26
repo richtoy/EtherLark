@@ -61,9 +61,9 @@ class WirelessModelTest {
         assertEquals("506552A6", c.addr)
         assertEquals("Probably a mouse or keyboard", c.guess)
         assertEquals(7.5f, c.intervalMs)
-        assertEquals(12, c.data)
-        assertEquals(12, t.linkList(hideUpkeep = true).size)
-        assertEquals(23, t.linkList(hideUpkeep = false).size)
+        assertEquals(11, c.data)
+        assertEquals(11, t.linkList(hideUpkeep = true).size)
+        assertEquals(22, t.linkList(hideUpkeep = false).size)
         assertEquals(true, t.linkPackets.first().fromPeripheral)
     }
 
