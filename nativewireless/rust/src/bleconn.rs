@@ -47,6 +47,8 @@ const MOD_INDEX: f32 = 0.5;
 const AVG: usize = 8;
 /// How far over the noise a burst must be (power ratio, 7 dB).
 const BURST_RATIO: f32 = 5.0;
+/// A signal this much weaker (15 dB) than one on another channel at the same time belongs to it.
+const SPILL_RATIO: f32 = 32.0;
 /// Bits of access address and header.
 const HEAD_BITS: usize = 32 + 16;
 /// Duration limits in power values: an empty packet lasts 44 µs at 2 Mbit/s, the longest 2120 µs.
@@ -144,6 +146,11 @@ fn crc_start(crc: u32, bytes: &[u8]) -> u32 {
     })
 }
 
+/// Whether the two addresses are the same bits, read one to eight bits apart.
+fn shifted(a: u32, b: u32) -> bool {
+    (1..=8).any(|k| a >> k == b & (u32::MAX >> k) || b >> k == a & (u32::MAX >> k))
+}
+
 struct Known {
     crc_init: u32,
     /// heard twice with this start value
@@ -154,7 +161,9 @@ struct Known {
 
 pub struct Receiver {
     center_mhz: u16,
-    taps: [f32; TAPS],
+    /// The low-pass filter, each tap twice, for real and imaginary part. Every other ten taps
+    /// are negative, see [`Receiver::filter_bank`].
+    taps: [[f32; 2 * CHANNELS]; TAPS / CHANNELS],
     fft: Arc<dyn Fft<f32>>,
     scratch: Vec<C32>,
     /// e^(-jπn/10), which moves the channels, at odd MHz, onto the points of a 10-point FFT
@@ -170,9 +179,6 @@ pub struct Receiver {
     patterns: Vec<[C32; WINDOW_LEN]>,
     /// addresses heard, the sure ones and candidates
     known: HashMap<u32, Known>,
-    /// DIAG: bursts: start µs, MHz, steps, level dB, stage reached (0 = duration), address
-    pub trace: Option<Vec<(f64, u16, usize, f32, u8, u32)>>,
-    stage: std::cell::Cell<u8>,
 }
 
 /// What could be read from a burst.
@@ -195,6 +201,10 @@ impl Receiver {
         });
         let gain: f32 = taps.iter().sum();
         taps.iter_mut().for_each(|t| *t /= gain);
+        let taps = std::array::from_fn(|k| {
+            let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
+            std::array::from_fn(|i| sign * taps[k * CHANNELS + i / 2])
+        });
         let fft = FftPlanner::new().plan_fft_forward(CHANNELS);
         Self {
             center_mhz,
@@ -211,8 +221,6 @@ impl Receiver {
             noise: [0.0; CHANNELS],
             patterns: bit_patterns(MOD_INDEX),
             known: HashMap::new(),
-            trace: None,
-            stage: Default::default(),
         }
     }
 
@@ -238,14 +246,15 @@ impl Receiver {
                 let w: &[C32; TAPS] = self.x[(first + hop) * DECIM..][..TAPS].try_into().unwrap();
                 // Fold the windowed samples onto 10 points. The channels are half a point off, so
                 // every other ten samples count negative.
-                for (i, f) in f.iter_mut().enumerate() {
-                    let (mut re, mut im) = (0.0, 0.0);
-                    for k in 0..TAPS / CHANNELS / 2 {
-                        let (a, b) = (i + 2 * k * CHANNELS, i + (2 * k + 1) * CHANNELS);
-                        re += w[a].re * self.taps[a] - w[b].re * self.taps[b];
-                        im += w[a].im * self.taps[a] - w[b].im * self.taps[b];
+                let mut sum = [0f32; 2 * CHANNELS];
+                for (w, taps) in w.chunks_exact(CHANNELS).zip(&self.taps) {
+                    for i in 0..CHANNELS {
+                        sum[2 * i] += w[i].re * taps[2 * i];
+                        sum[2 * i + 1] += w[i].im * taps[2 * i + 1];
                     }
-                    *f = C32::new(re, im) * self.twist[i];
+                }
+                for (i, f) in f.iter_mut().enumerate() {
+                    *f = C32::new(sum[2 * i], sum[2 * i + 1]) * self.twist[i];
                 }
             }
             let f = &mut f[..n * CHANNELS];
@@ -272,12 +281,20 @@ impl Receiver {
     pub fn process(&mut self, x: &[C32], out: &mut Vec<Packet>) {
         self.filter_bank(x);
         let mut found = Vec::new();
+        let power: Vec<Vec<f32>> = self
+            .y
+            .iter()
+            .map(|y| y.chunks_exact(AVG).map(mean_power).collect())
+            .collect();
+        let start = self.base;
         for ch in 0..CHANNELS {
+            // one of them is an advertising channel
             if data_channel(self.mhz(ch)).is_some() {
-                self.scan_channel(ch, &mut found);
+                self.scan_channel(ch, &power, &start, &mut found);
             } else {
-                self.base[ch] += self.y[ch].len() as u64;
-                self.y[ch].clear();
+                let keep = power[ch].len().saturating_sub(MAX_STEPS) * AVG;
+                self.base[ch] += keep as u64;
+                self.y[ch].drain(..keep);
             }
         }
         // a strong packet is also heard on the channels beside its own: keep the strongest
@@ -320,9 +337,24 @@ impl Receiver {
         }
     }
 
-    fn scan_channel(&mut self, ch: usize, out: &mut Vec<Reading>) {
+    /// `power` has the power of all channels in steps of [`AVG`], from samples `start` on.
+    fn scan_channel(
+        &mut self,
+        ch: usize,
+        power: &[Vec<f32>],
+        start: &[u64; CHANNELS],
+        out: &mut Vec<Reading>,
+    ) {
         let mut y = std::mem::take(&mut self.y[ch]);
-        let p: Vec<f32> = y.chunks_exact(AVG).map(mean_power).collect();
+        let p = &power[ch];
+        // what is heard here at step `i` comes from a much stronger packet on another channel
+        let spill = |i: usize, level: f32| {
+            (0..CHANNELS).any(|c| {
+                let at = (start[ch] / AVG as u64 + i as u64).checked_sub(start[c] / AVG as u64);
+                at.and_then(|k| power[c].get(k as usize))
+                    .is_some_and(|&v| v > SPILL_RATIO * level)
+            })
+        };
         // noise: a low percentile, so packets don't count
         if p.len() >= 40 {
             let k = p.len() / 4;
@@ -348,23 +380,16 @@ impl Receiver {
                 keep = i - SIDE; // goes on in the next block
                 break;
             }
-            let mut next = i + 1;
-            self.stage.set(0);
-            let mut got = 0;
-            if (MIN_STEPS..=MAX_STEPS).contains(&steps) {
+            // a rise takes two or three steps: once is enough
+            let mut next = i + 3;
+            if (MIN_STEPS..=MAX_STEPS).contains(&steps) && !spill(i + 3, level) {
                 let z = &y[i * AVG - MARGIN..(i + steps) * AVG + MARGIN];
                 if let Some(mut r) = self.burst(z, self.mhz(ch)) {
                     r.packet.t_us +=
                         (self.base[ch] + (i * AVG - MARGIN) as u64) as f64 / PER_US as f64;
-                    got = r.addr;
                     out.push(r);
                     next = i + steps;
                 }
-            }
-            let t = (self.base[ch] + (i * AVG) as u64) as f64 / PER_US as f64;
-            let (mhz, stage) = (self.mhz(ch), self.stage.get());
-            if let Some(l) = &mut self.trace {
-                l.push((t, mhz, steps, 10.0 * level.log10(), stage, got));
             }
             i = next;
         }
@@ -407,10 +432,8 @@ impl Receiver {
             .collect();
         let body = &v[first + SPS..v.len().min(last)];
         if body.iter().map(|v| v.abs()).sum::<f32>() > MAX_ADVANCE * body.len() as f32 {
-            self.stage.set(self.stage.get().max(1));
             return None;
         }
-        self.stage.set(self.stage.get().max(2));
         // Preamble and the address's first bit alternate. Nine bits, the outer ones counted
         // half, so that a frequency error cancels out.
         let full = mean_power(&z[first + SPS..last - SPS]);
@@ -492,7 +515,6 @@ impl Receiver {
             let b = (0..8).fold(0, |b, k| b | ((reader.bit(40 + k) > 0.0) as u8) << k);
             w.byte(b) as usize
         };
-        self.stage.set(self.stage.get().max(3));
         if !fits(length(&reader)) {
             return None;
         }
@@ -503,7 +525,6 @@ impl Receiver {
             (0..8).fold(0, |b, k| b | ((reader.bit(from + k) > 0.0) as u8) << k)
         };
         let addr = u32::from_le_bytes(std::array::from_fn(|i| byte(8 * i)));
-        self.stage.set(self.stage.get().max(4));
         if !valid_address(addr) {
             return None;
         }
@@ -512,7 +533,6 @@ impl Receiver {
             return None;
         }
         let mut white = Whitener::new(data_channel(mhz)?);
-        self.stage.set(self.stage.get().max(5));
         let header = [white.byte(byte(32)), white.byte(byte(40))];
         let len = header[1] as usize;
         let end = reader.edge + size(len);
@@ -742,9 +762,26 @@ impl Table {
         rows.truncate(MAX_ROWS);
     }
 
+    /// The preamble looks like the bits next to it, so now and then a packet is read a few bits
+    /// off, and always with the same result: that is no other connection.
+    fn is_ghost(&self, addr: u32) -> bool {
+        let packets = |a: u32| self.tracks.get(&a).map_or(0, |t| t.con.packets);
+        let own = packets(addr);
+        self.tracks
+            .keys()
+            .any(|&a| a != addr && shifted(a, addr) && packets(a) > own)
+    }
+
+    /// Forgets connections of which hardly anything was heard for a minute.
+    pub fn tidy(&mut self, now: f64) {
+        self.tracks
+            .retain(|_, t| t.con.packets > 5 || now - t.con.last_s < 60.0);
+    }
+
     /// The connections, those heard most first.
     pub fn connections(&self, now: f64) -> Vec<Connection> {
-        let mut list: Vec<Connection> = self.tracks.values().map(|t| t.snapshot(now)).collect();
+        let real = self.tracks.values().filter(|t| !self.is_ghost(t.con.addr));
+        let mut list: Vec<Connection> = real.map(|t| t.snapshot(now)).collect();
         list.sort_by_key(|c| (std::cmp::Reverse(c.packets), c.addr));
         list
     }
@@ -752,7 +789,9 @@ impl Table {
     /// The latest packets, newest first. The others can reach further back than those without
     /// contents.
     pub fn rows(&self) -> Vec<Row> {
-        let mut rows: Vec<Row> = self.rows.iter().flatten().cloned().collect();
+        let ghosts: Vec<u32> = self.tracks.keys().copied().filter(|&a| self.is_ghost(a)).collect();
+        let real = |r: &&Row| !ghosts.contains(&r.addr);
+        let mut rows: Vec<Row> = self.rows.iter().flatten().filter(real).cloned().collect();
         rows.sort_by(|a, b| b.t.total_cmp(&a.t));
         rows
     }
@@ -885,6 +924,13 @@ pub mod tests {
         for bad in [ADVERTISING, ADVERTISING ^ 4, 0, u32::MAX, 0x5555_5555, 0x5065_5280, 0x0065_52A6] {
             assert!(!valid_address(bad), "{bad:08X}");
         }
+    }
+
+    /// Pairs from recordings: the second one is the first, read a few bits off.
+    #[test]
+    fn shifted_addresses() {
+        assert!(shifted(0xB936_6F15, 0x5C9B_378A) && shifted(0xB066_6D15, 0x5833_368A));
+        assert!(shifted(0xB936_6F15, 0x9366_F155) && !shifted(0xB936_6F15, 0xB066_6D15));
     }
 
     #[test]
