@@ -23,20 +23,18 @@
 //! soon as its checksums are verified; most keyboards encrypt theirs anyway. Newer "Logi Bolt" devices
 //! are Bluetooth Low Energy and can't be heard this way.
 
-use super::C32;
+use super::{C32, mul_add};
 use crate::ble::{BitReader, Patterns, waveform};
+use crate::lanes::{BATCH, Batch, DECIM, Lanes};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Channels received at once, 3 MHz apart, and none in the middle, where the HackRF's DC spike is.
 pub const CHANNELS: usize = 6;
-/// Pairs of channels at the same distance below and above the middle.
-const PAIRS: usize = CHANNELS / 2;
-/// 20 MS/s in, 4 MS/s out for each channel.
-const DECIM: usize = 5;
 const TAPS: usize = 48;
-const HALF: usize = TAPS / 2;
-/// Filter outputs collected before they are stored.
-const BATCH: usize = 64;
+/// Groups of five samples the filter needs besides the newest.
+const HISTORY: usize = TAPS.div_ceil(DECIM) - 1;
+/// Points the filtered samples are summed up on.
+const POINTS: usize = 20;
 /// Channel samples per microsecond.
 const PER_US: usize = 4;
 /// Samples per bit after interpolation.
@@ -123,15 +121,15 @@ fn number(bits: &[bool]) -> u16 {
     bits.iter().fold(0, |n, &b| n << 1 | b as u16)
 }
 
+/// Splits 20 MS/s samples into the channels, 4 MS/s for each. See [`crate::lanes`] for how the
+/// work is laid out.
+pub struct FilterBank {
+    taps: [f32; TAPS],
+    lanes: Lanes<{ HISTORY + BATCH }, false>,
+}
+
 pub struct Receiver {
-    /// First half of the band-pass filters of each pair of channels, real and imaginary part.
-    /// The second half mirrors it, with the sign changed in the imaginary part.
-    taps: [([f32; HALF], [f32; HALF]); PAIRS],
-    /// input not yet used by the filters
-    re: Vec<f32>,
-    im: Vec<f32>,
-    /// filter outputs so far, modulo 8: all channels turn by multiples of 1/8 per output
-    turn: usize,
+    filter: FilterBank,
     /// samples of each channel, from sample `base` on
     y: Vec<Vec<C32>>,
     base: [u64; CHANNELS],
@@ -145,32 +143,130 @@ impl Default for Receiver {
     }
 }
 
-impl Receiver {
+impl Default for FilterBank {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FilterBank {
     pub fn new() -> Self {
         use std::f64::consts::{PI, TAU};
         // A packet is about 1.8 MHz wide; the next channel starts 2 MHz from the middle
         let m = (TAPS - 1) as f64 / 2.0;
-        let low: Vec<f64> = (0..TAPS)
-            .map(|i| {
-                let x = i as f64 - m; // never 0: the number of taps is even
-                let w = 0.54 - 0.46 * (TAU * i as f64 / (TAPS - 1) as f64).cos();
-                (TAU * 1.0 / 20.0 * x).sin() / (PI * x) * w
-            })
-            .collect();
-        let gain: f64 = low.iter().sum();
-        let taps = std::array::from_fn(|p| {
-            let w = TAU * (1.5 + 3.0 * p as f64) / 20.0;
-            // the last sample is the newest: the phase counts backwards, from the middle
-            let part = |f: fn(f64) -> f64| {
-                std::array::from_fn(|i| (low[i] / gain * f(w * (m - i as f64))) as f32)
-            };
-            (part(f64::cos), part(f64::sin))
+        let low: [f64; TAPS] = std::array::from_fn(|i| {
+            let x = i as f64 - m; // never 0: the number of taps is even
+            let w = 0.54 - 0.46 * (TAU * i as f64 / (TAPS - 1) as f64).cos();
+            (TAU * 1.0 / 20.0 * x).sin() / (PI * x) * w
         });
+        let gain: f64 = low.iter().sum();
         Self {
-            taps,
-            re: Vec::new(),
-            im: Vec::new(),
-            turn: 0,
+            taps: low.map(|t| (t / gain) as f32),
+            lanes: Lanes::new(),
+        }
+    }
+
+    /// Splits 20 MS/s samples into the channels and appends to theirs, lowest first.
+    pub fn process(&mut self, x: &[C32], y: &mut [Vec<C32>]) {
+        let taps = &self.taps;
+        self.lanes.process(x, |lanes, skip| Self::batch(taps, lanes, skip, y));
+    }
+
+    /// The channels are at q · 0.5 MHz with q = ±3, ±9 and ±15. They come from sums over the
+    /// filtered samples x(n) e^(-jπqn/20), which has the opposite sign 20 samples later. So those
+    /// are summed first, every other one negative, which leaves 20 points for all channels.
+    fn batch(
+        taps: &[f32; TAPS],
+        lanes: &[[f32; HISTORY + BATCH]; 2 * DECIM],
+        skip: usize,
+        y: &mut [Vec<C32>],
+    ) {
+        let mut v = [[[0f32; BATCH]; POINTS]; 2];
+        for (n, tap) in taps.iter().enumerate() {
+            let tap = if n / POINTS % 2 == 0 { *tap } else { -tap };
+            for (part, v) in v.iter_mut().enumerate() {
+                let l = &lanes[part * DECIM + n % DECIM][n / DECIM..];
+                let l: &Batch = l[..BATCH].try_into().unwrap();
+                for (v, l) in v[n % POINTS].iter_mut().zip(l) {
+                    *v = mul_add(tap, *l, *v);
+                }
+            }
+        }
+        let [re, im] = &v;
+        for up in [false, true] {
+            for (q, (re, im)) in [-15i32, -3, 9].into_iter().zip(three(re, im, up)) {
+                let q = if up { -q } else { q };
+                // Still at its own frequency: q eighths of a turn per output, and a batch is
+                // a multiple of eight.
+                let turns: [C32; 8] = std::array::from_fn(|i| {
+                    let eighths = (q * i as i32).rem_euclid(8);
+                    C32::from_polar(1.0, -std::f32::consts::FRAC_PI_4 * eighths as f32)
+                });
+                let y = &mut y[((q + 15) / 6) as usize];
+                y.extend((skip..BATCH).map(|i| C32::new(re[i], im[i]) * turns[i % 8]));
+            }
+        }
+    }
+}
+
+/// Σ x(n) e^(-jπqn/20) over the 20 points for q = -15, -3 and 9, or for 15, 3 and -9 if `up`.
+/// Real and imaginary part of each.
+///
+/// All three q are 1 modulo 4. So the second ten points are a quarter turn from the first. With
+/// q = 4m+5 the rest is (e^(-jπ/4))^n e^(-j2πnm/10), eighths of a turn and a 10-point DFT, of
+/// which m = 5, 8 and 1 are needed. Its points n and n+5 have the same sign for the even m and
+/// opposite ones for the odd, where (-1)^n remains; what is left are points of 5-point DFTs.
+/// The opposite q are the same with the imaginary parts negated before and after.
+fn three(re: &[Batch; POINTS], im: &[Batch; POINTS], up: bool) -> [(Batch, Batch); 3] {
+    // cos and sin of 72° and 144°
+    const C: [f32; 2] = [0.309_017, -0.809_017];
+    const S: [f32; 2] = [0.951_056_5, 0.587_785_25];
+    const R: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let sign = if up { -1.0 } else { 1.0 };
+    // the ten points, turned by n eighths, then sum and difference of n and n+5
+    let mut sum = [[[0f32; BATCH]; 2]; 5];
+    let mut diff = [[[0f32; BATCH]; 2]; 5];
+    for n in 0..5 {
+        let (re, im) = ([0, 5, 10, 15].map(|k| &re[n + k]), [0, 5, 10, 15].map(|k| &im[n + k]));
+        let (sum, diff) = (&mut sum[n], &mut diff[n]);
+        // (-1)^n for the odd points; and n+5 is turned by five eighths more
+        let alternate = if n % 2 == 0 { 1.0 } else { -1.0 };
+        let (c, s) = [(1.0, 0.0), (R, R), (0.0, 1.0), (-R, R), (-1.0, 0.0)][n];
+        for i in 0..BATCH {
+            let a = (re[0][i] + sign * im[2][i], sign * im[0][i] - re[2][i]);
+            let b = (re[1][i] + sign * im[3][i], sign * im[1][i] - re[3][i]);
+            let b = (-R * (b.0 + b.1), R * (b.0 - b.1));
+            let turned = |v: (f32, f32)| (v.0 * c + v.1 * s, v.1 * c - v.0 * s);
+            let (p, m) = (turned((a.0 + b.0, a.1 + b.1)), turned((a.0 - b.0, a.1 - b.1)));
+            (sum[0][i], sum[1][i]) = p;
+            (diff[0][i], diff[1][i]) = (alternate * m.0, alternate * m.1);
+        }
+    }
+    let mut out = [([0f32; BATCH], [0f32; BATCH]); 3];
+    for i in 0..BATCH {
+        // point 4 or 3 of a 5-point DFT
+        let point = |x: &[[Batch; 2]; 5], c: [f32; 2], s: [f32; 2]| {
+            let part = |k: usize, l: usize| {
+                let (x1, x2, x3, x4) = (x[1][k][i], x[2][k][i], x[3][k][i], x[4][k][i]);
+                let even = mul_add(c[0], x1 + x4, mul_add(c[1], x2 + x3, x[0][k][i]));
+                let (y1, y2, y3, y4) = (x[1][l][i], x[2][l][i], x[3][l][i], x[4][l][i]);
+                (even, mul_add(s[0], y1 - y4, s[1] * (y2 - y3)))
+            };
+            let ((re, a), (im, b)) = (part(0, 1), part(1, 0));
+            (re - a, sign * (im + b))
+        };
+        let all = |k: usize| diff.iter().map(|d| d[k][i]).sum::<f32>();
+        (out[0].0[i], out[0].1[i]) = (all(0), sign * all(1));
+        (out[1].0[i], out[1].1[i]) = point(&sum, C, S);
+        (out[2].0[i], out[2].1[i]) = point(&diff, [C[1], C[0]], [S[1], -S[0]]);
+    }
+    out
+}
+
+impl Receiver {
+    pub fn new() -> Self {
+        Self {
+            filter: FilterBank::new(),
             y: vec![Vec::new(); CHANNELS],
             base: [0; CHANNELS],
             noise: [0.0; CHANNELS],
@@ -189,54 +285,9 @@ impl Receiver {
         10.0 * mean.max(1e-10).log10()
     }
 
-    /// Splits 20 MS/s samples into the channels.
-    fn filter(&mut self, x: &[C32]) {
-        self.re.extend(x.iter().map(|v| v.re));
-        self.im.extend(x.iter().map(|v| v.im));
-        let n = (self.re.len() + DECIM).saturating_sub(TAPS) / DECIM;
-        // e^(-j2πk/8)
-        let r = std::f32::consts::FRAC_1_SQRT_2;
-        let eighth = [
-            (1., 0.),
-            (r, -r),
-            (0., -1.),
-            (-r, -r),
-            (-1., 0.),
-            (-r, r),
-            (0., 1.),
-            (r, r),
-        ]
-        .map(|(re, im)| C32::new(re, im));
-        // collected on the stack: appending single samples takes longer than filtering them
-        let mut part = [[C32::new(0.0, 0.0); BATCH]; CHANNELS];
-        for i in 0..n {
-            let at = i % BATCH;
-            let re: &[f32; TAPS] = self.re[i * DECIM..][..TAPS].try_into().unwrap();
-            let im: &[f32; TAPS] = self.im[i * DECIM..][..TAPS].try_into().unwrap();
-            let ((re, re_odd), (im, im_odd)) = (fold(re), fold(im));
-            for (p, (c, s)) in self.taps.iter().enumerate() {
-                let (cr, ci) = (dot(c, &re), dot(c, &im));
-                let (sr, si) = (dot(s, &re_odd), dot(s, &im_odd));
-                // The channel above the middle has the taps c + js, the one below c − js. Both
-                // are still at their own frequency: 3, 9 or 15 eighths of a turn per output.
-                let k = (self.turn * (3 + 6 * p)) % 8;
-                part[PAIRS + p][at] = C32::new(cr - si, ci + sr) * eighth[k];
-                part[PAIRS - 1 - p][at] = C32::new(cr + si, ci - sr) * eighth[(8 - k) % 8];
-            }
-            self.turn = (self.turn + 1) % 8;
-            if at + 1 == BATCH || i + 1 == n {
-                for (y, part) in self.y.iter_mut().zip(&part) {
-                    y.extend_from_slice(&part[..=at]);
-                }
-            }
-        }
-        self.re.drain(..n * DECIM);
-        self.im.drain(..n * DECIM);
-    }
-
     /// Processes 20 MS/s samples and appends the packets found, in order of time.
     pub fn process(&mut self, x: &[C32], out: &mut Vec<Packet>) {
-        self.filter(x);
+        self.filter.process(x, &mut self.y);
         let from = out.len();
         for ch in 0..CHANNELS {
             self.scan_channel(ch, out);
@@ -306,15 +357,7 @@ impl Receiver {
         let z = double_rate(y);
         let (first, last) = (2 * MARGIN, z.len() - 2 * MARGIN);
         // phase advance over the bit that ends at sample n
-        let v: Vec<f32> = (0..z.len())
-            .map(|n| {
-                if n < SPS {
-                    0.0
-                } else {
-                    (z[n] * z[n - SPS].conj()).arg()
-                }
-            })
-            .collect();
+        let v = phase_steps(&z, SPS);
         let advance = v[first + SPS..last].iter().map(|v| v.abs()).sum::<f32>();
         if advance > MAX_ADVANCE * (last - first - SPS) as f32 {
             return None;
@@ -378,9 +421,14 @@ impl Receiver {
         let read = |r: &BitReader, bits: std::ops::Range<usize>| -> Vec<bool> {
             bits.map(|q| r.bit(q) > 0.0).collect()
         };
-        // the length first: that rules out most wrong starts
-        if !fits(number(&read(&reader, 40..46)) as usize) {
-            return None;
+        // The length first: that rules out most wrong starts. Only a few lengths fit, so one or
+        // two of its bits are often enough.
+        let mut top = 0;
+        for k in (0..6).rev() {
+            top = top << 1 | (reader.bit(45 - k) > 0.0) as usize;
+            if !(top << k..(top + 1) << k).any(fits) {
+                return None;
+            }
         }
         // a better frequency estimate, from the whole head
         let head = read(&reader, 0..HEAD_BITS);
@@ -435,17 +483,46 @@ pub(crate) fn mean_power(z: &[C32]) -> f32 {
 pub(crate) fn double_rate(y: &[C32]) -> Vec<C32> {
     // half-band low-pass, Hamming window
     const H: [f32; 4] = [0.6167, -0.1600, 0.0527, -0.0094];
-    let at = |i: isize| y[i.clamp(0, y.len() as isize - 1) as usize];
+    let Some((&first, &last)) = y.first().zip(y.last()) else {
+        return Vec::new();
+    };
+    // the ends repeat
+    let mut long = vec![first; 3];
+    long.extend_from_slice(y);
+    long.extend([last; 4]);
     let mut z = Vec::with_capacity(2 * y.len());
-    for i in 0..y.len() as isize {
-        z.push(at(i));
-        z.push(
-            (0..4)
-                .map(|k| (at(i - k) + at(i + 1 + k)) * H[k as usize])
-                .sum(),
-        );
-    }
+    z.extend(long.windows(8).flat_map(|w| {
+        let between = (w[3] + w[4]) * H[0]
+            + (w[2] + w[5]) * H[1]
+            + (w[1] + w[6]) * H[2]
+            + (w[0] + w[7]) * H[3];
+        [w[3], between]
+    }));
     z
+}
+
+/// How far the phase, in radians, has turned at each sample since `lag` samples before; 0 for the
+/// first ones.
+pub(crate) fn phase_steps(z: &[C32], lag: usize) -> Vec<f32> {
+    let mut v = vec![0.0; z.len()];
+    for ((v, a), b) in v.iter_mut().skip(lag).zip(&z[lag.min(z.len())..]).zip(z) {
+        let (re, im) = (a.re * b.re + a.im * b.im, a.im * b.re - a.re * b.im);
+        // The arctangent for angles up to 45°, by a polynomial that is right to 1e-5, and the
+        // others from it. Without branches or calls the compiler does several at once.
+        let (x, y) = (re.abs(), im.abs());
+        let (low, high) = if x < y { (x, y) } else { (y, x) };
+        let q = low / high.max(f32::MIN_POSITIVE);
+        let s = q * q;
+        let p = [
+            0.002_866_226, -0.016_165_737, 0.042_909_614, -0.075_289_64, 0.106_562_64,
+            -0.142_088_94, 0.199_935_51, -0.333_331_45, 1.0,
+        ];
+        let angle = q * p.iter().fold(0.0, |sum, p| mul_add(sum, s, *p));
+        let angle = if x < y { std::f32::consts::FRAC_PI_2 - angle } else { angle };
+        let angle = if re < 0.0 { std::f32::consts::PI - angle } else { angle };
+        *v = if im < 0.0 { -angle } else { angle };
+    }
+    v
 }
 
 /// What is left of the frequency error (radians per sample) after `step`, from the packet's bits
@@ -462,27 +539,6 @@ fn frequency_rest(z: &[C32], bits: &[bool], edge: usize, step: f32) -> f32 {
     const LAG: usize = 32;
     let turn: C32 = w[LAG..].iter().zip(&w).map(|(a, b)| a * b.conj()).sum();
     (turn * C32::from_polar(1.0, -step * LAG as f32)).arg() / LAG as f32
-}
-
-/// Sum and difference of the samples at equal distance from the middle.
-fn fold(x: &[f32; TAPS]) -> ([f32; HALF], [f32; HALF]) {
-    let (mut sum, mut diff) = ([0.0; HALF], [0.0; HALF]);
-    for i in 0..HALF {
-        let (a, b) = (x[i], x[TAPS - 1 - i]);
-        sum[i] = a + b;
-        diff[i] = a - b;
-    }
-    (sum, diff)
-}
-
-fn dot(a: &[f32; HALF], b: &[f32; HALF]) -> f32 {
-    let mut acc = [0f32; 8];
-    for (a, b) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
-        for k in 0..8 {
-            acc[k] += a[k] * b[k];
-        }
-    }
-    acc.iter().sum()
 }
 
 pub fn fmt_addr(a: &[u8; 5]) -> String {
@@ -951,6 +1007,17 @@ pub mod tests {
             }
         }
         assert_eq!(receive(&x), []);
+    }
+
+    #[test]
+    fn phase_of_all_angles() {
+        let turn = |n: i32| C32::from_polar(0.3 + n as f32, n as f32 * 0.01);
+        for n in -314..=314 {
+            let v = phase_steps(&[turn(700), turn(700) * C32::from_polar(0.2, n as f32 * 0.01)], 1);
+            assert!((v[1] - n as f32 * 0.01).abs() < 1e-5, "{n}: {}", v[1]);
+        }
+        assert_eq!(phase_steps(&[C32::new(0.0, 0.0); 3], 2), [0.0; 3]);
+        assert_eq!(phase_steps(&[C32::new(1.0, 0.0)], 4), [0.0]);
     }
 
     #[test]
