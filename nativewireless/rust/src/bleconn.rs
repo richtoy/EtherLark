@@ -163,10 +163,10 @@ struct Known {
     last_us: f64,
 }
 
-pub struct Receiver {
-    center_mhz: u16,
+/// Splits 20 MS/s samples into the channels.
+pub struct FilterBank {
     /// The low-pass filter, each tap twice, for real and imaginary part. Every other ten taps
-    /// are negative, see [`Receiver::filter_bank`].
+    /// are negative, see [`FilterBank::process`].
     taps: [[f32; 2 * CHANNELS]; TAPS / CHANNELS],
     fft: Arc<dyn Fft<f32>>,
     scratch: Vec<C32>,
@@ -176,6 +176,11 @@ pub struct Receiver {
     x: Vec<C32>,
     /// hops done, modulo 4: the channels turn by odd multiples of 1/4 per hop
     turn: usize,
+}
+
+pub struct Receiver {
+    center_mhz: u16,
+    filter: FilterBank,
     /// samples of each channel, from sample `base` on
     y: Vec<Vec<C32>>,
     base: [u64; CHANNELS],
@@ -190,9 +195,14 @@ struct Reading {
     packet: Packet,
 }
 
-impl Receiver {
-    /// `center_mhz` is the hardware's frequency, an odd number.
-    pub fn new(center_mhz: u16) -> Self {
+impl Default for FilterBank {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FilterBank {
+    pub fn new() -> Self {
         use std::f64::consts::{PI, TAU};
         // 2 Mbit/s packets are about 2 MHz wide, as far apart as the channels
         let m = (TAPS - 1) as f64 / 2.0;
@@ -209,7 +219,6 @@ impl Receiver {
         });
         let fft = FftPlanner::new().plan_fft_forward(CHANNELS);
         Self {
-            center_mhz,
             taps,
             scratch: vec![C32::new(0.0, 0.0); fft.get_inplace_scratch_len()],
             fft,
@@ -218,27 +227,11 @@ impl Receiver {
             }),
             x: Vec::new(),
             turn: 0,
-            y: vec![Vec::new(); CHANNELS],
-            base: [0; CHANNELS],
-            noise: [0.0; CHANNELS],
-            patterns: bit_patterns(MOD_INDEX),
-            known: HashMap::new(),
         }
     }
 
-    /// Frequency of a channel, lowest first.
-    fn mhz(&self, channel: usize) -> u16 {
-        self.center_mhz + 2 * channel as u16 + 1 - CHANNELS as u16
-    }
-
-    /// Noise floor in a channel's 2 MHz, dBFS: the mean over the channels.
-    pub fn noise_db(&self) -> f32 {
-        let mean = self.noise.iter().sum::<f32>() / CHANNELS as f32;
-        10.0 * mean.max(1e-10).log10()
-    }
-
-    /// Splits 20 MS/s samples into the channels.
-    fn filter_bank(&mut self, x: &[C32]) {
+    /// Splits 20 MS/s samples into the channels and appends to theirs, lowest first.
+    pub fn process(&mut self, x: &[C32], y: &mut [Vec<C32>]) {
         self.x.extend_from_slice(x);
         let hops = (self.x.len() + DECIM).saturating_sub(TAPS) / DECIM;
         let mut f = [C32::new(0.0, 0.0); BATCH * CHANNELS];
@@ -263,7 +256,7 @@ impl Receiver {
             self.fft.process_with_scratch(f, &mut self.scratch);
             for k in 0..CHANNELS {
                 // point k is the channel at 2k+1 MHz, from 11 on the negative ones
-                let y = &mut self.y[(k + CHANNELS / 2) % CHANNELS];
+                let y = &mut y[(k + CHANNELS / 2) % CHANNELS];
                 y.extend((0..n).map(|hop| {
                     let v = f[hop * CHANNELS + k];
                     match (self.turn + first + hop) * (2 * k + 1) % 4 {
@@ -278,10 +271,36 @@ impl Receiver {
         self.turn = (self.turn + hops) % 4;
         self.x.drain(..hops * DECIM);
     }
+}
+
+impl Receiver {
+    /// `center_mhz` is the hardware's frequency, an odd number.
+    pub fn new(center_mhz: u16) -> Self {
+        Self {
+            center_mhz,
+            filter: FilterBank::new(),
+            y: vec![Vec::new(); CHANNELS],
+            base: [0; CHANNELS],
+            noise: [0.0; CHANNELS],
+            patterns: bit_patterns(MOD_INDEX),
+            known: HashMap::new(),
+        }
+    }
+
+    /// Frequency of a channel, lowest first.
+    fn mhz(&self, channel: usize) -> u16 {
+        self.center_mhz + 2 * channel as u16 + 1 - CHANNELS as u16
+    }
+
+    /// Noise floor in a channel's 2 MHz, dBFS: the mean over the channels.
+    pub fn noise_db(&self) -> f32 {
+        let mean = self.noise.iter().sum::<f32>() / CHANNELS as f32;
+        10.0 * mean.max(1e-10).log10()
+    }
 
     /// Processes 20 MS/s samples and appends the packets of connections, in order of time.
     pub fn process(&mut self, x: &[C32], out: &mut Vec<Packet>) {
-        self.filter_bank(x);
+        self.filter.process(x, &mut self.y);
         let mut found = Vec::new();
         let power: Vec<Vec<f32>> = self
             .y
