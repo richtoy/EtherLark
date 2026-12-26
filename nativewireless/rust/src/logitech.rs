@@ -607,7 +607,9 @@ impl Table {
         d.mhz = mhz;
         d.last_s = t;
         tr.heard |= 1 << ((mhz.saturating_sub(2402) / 3).min(31));
-        if !from_receiver && p.frame.is_some() && !is_upkeep(kind) {
+        // Calls to the receiver's own address (00) don't count: the device is only heard there
+        // while it looks for its receiver, which may answer on any channel.
+        if !from_receiver && p.frame.is_some() && !is_upkeep(kind) && p.addr[4] != 0 {
             self.used = Some((p.addr, t));
         }
         let rows = &mut self.rows[is_upkeep(kind) as usize];
@@ -989,6 +991,13 @@ pub mod tests {
             t.add(&call, 2411, 9.0);
         }
         assert_eq!(t.devices(9.0)[1].what, "Reconnecting");
+        let mut calls = Table::default();
+        for number in 0..2 {
+            let mut call = p(number, Some(0xC2), 10, -30.0);
+            call.addr[4] = 0;
+            calls.add(&call, 2411, 9.0);
+        }
+        assert!(calls.devices(9.0).len() == 1 && !calls.in_use(9.1));
         t.tidy(100.0);
         assert_eq!(t.devices(100.0).len(), 2);
     }
