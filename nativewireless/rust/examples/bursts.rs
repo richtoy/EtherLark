@@ -9,6 +9,9 @@
 //! frequency changes (in 1/20 µs) in the first 50 µs of some bursts of each duration. They tell the
 //! symbol rate and how a packet starts.
 //!
+//! `bursts --trace recording.cs8 2412.0 2414 0.010480 0.018885` prints the frequency and level of the
+//! first 64 µs from 4 µs before each of these times (s), every quarter microsecond.
+//!
 //! The numbers are the recording's centre and, optionally, the centre of one of the Logitech ranges
 //! (2412.5, 2430.5, 2448.5, 2466.5): then the Logitech decoder runs on it too. No packet contents
 //! are printed, only addresses.
@@ -74,10 +77,29 @@ fn runs(x: &[C32], hz: f64) {
     }
 }
 
+/// Frequency in units of 10 kHz, then the level in dBFS every 2 µs.
+fn trace(x: &[C32], hz: f64, at: f64) {
+    let from = ((at - 4e-6) * 20e6) as usize;
+    let y = shift(&x[from..(from + 1400).min(x.len())], hz);
+    let y: Vec<C32> = y.windows(6).map(|w| w.iter().sum::<C32>() / 6.0).collect();
+    let f: Vec<String> = y
+        .windows(6)
+        .step_by(5)
+        .take(272)
+        .map(|w| format!("{:.0}", (w[5] * w[0].conj()).arg() / 5.0 * 2e3 / std::f32::consts::TAU))
+        .collect();
+    let db: Vec<String> = y
+        .chunks_exact(40)
+        .map(|c| format!("{:.0}", 10.0 * (c.iter().map(|v| v.norm_sqr()).sum::<f32>() / 40.0).log10()))
+        .collect();
+    println!("{at:.6} s: {}\n  level {}", f.join(" "), db.join(" "));
+}
+
 fn main() {
     let mut a: Vec<String> = std::env::args().skip(1).collect();
     let only_runs = a[0] == "--runs";
-    if only_runs {
+    let only_traces = a[0] == "--trace";
+    if only_runs || only_traces {
         a.remove(0);
     }
     let raw = std::fs::read(&a[0]).expect("recording");
@@ -88,6 +110,11 @@ fn main() {
         .collect();
     println!("{:.1} s at {centre} MHz", x.len() as f64 / 20e6);
 
+    if only_traces {
+        let mhz: f64 = a[2].parse().expect("frequency in MHz");
+        a[3..].iter().for_each(|t| trace(&x, (mhz - centre) * 1e6, t.parse().expect("time in s")));
+        return;
+    }
     if only_runs {
         let mhz: f64 = a[2].parse().expect("frequency in MHz");
         return runs(&x, (mhz - centre) * 1e6);
