@@ -184,8 +184,8 @@ object LocalWireless {
         val r = radio ?: return
         if (!r.canTune()) return
         val t = r.tuning()
-        val classic = !wifiMode && WirelessChannels.isClassic(_settings.value.btChannel)
-        val channel = if (wifiMode || classic) source else source + WirelessChannels.BLE_TUNE_OFFSET
+        val bt = _settings.value.btChannel
+        val channel = if (wifiMode) source else source + WirelessChannels.btTuneOffset(bt)
         if (r.isRecording() && (t.source != source || t.rate != WIRELESS_RATE)) return
         lastSource = source
         if (t.source == source && t.rate == WIRELESS_RATE && t.channel == channel) return
@@ -195,7 +195,12 @@ object LocalWireless {
             followed - t.viewSpan / 2 >= source - WIRELESS_RATE / 2 && followed + t.viewSpan / 2 <= source + WIRELESS_RATE / 2
         r.tune(RadioTuning(
             WIRELESS_RATE, source, if (fits) t.viewSpan else WIRELESS_RATE, if (fits) followed else source, channel,
-            channelWidth = if (wifiMode) 20_000_000 else if (classic) 19_000_000 else 2_000_000,
+            channelWidth = when {
+                wifiMode -> 20_000_000
+                WirelessChannels.isClassic(bt) -> 19_000_000
+                WirelessChannels.isLogitech(bt) -> 18_000_000
+                else -> 2_000_000
+            },
         ))
     }
 

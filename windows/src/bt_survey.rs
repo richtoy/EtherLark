@@ -4,6 +4,7 @@
 //! ```text
 //! rfanalyzer --bt-survey [--channels 37,38,39] [--dwell-ms N] [--amp] [--lna dB] [--vga dB]
 //! rfanalyzer --bt-survey --classic ...            classic Bluetooth instead, four ranges
+//! rfanalyzer --bt-survey --logitech ...           Logitech mice and keyboards, four ranges
 //! rfanalyzer --bt-survey --record file.cs8 [--channels 37 | --mhz 2441] ...   raw IQ
 //! ```
 //!
@@ -48,6 +49,8 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     let classic = args.iter().any(|a| a == "--classic");
     let channels = if classic {
         wireless::CLASSIC_RANGES.to_vec()
+    } else if args.iter().any(|a| a == "--logitech") {
+        wireless::LOGITECH_RANGES.to_vec()
     } else {
         value("--channels")
             .unwrap_or("37,38,39")
@@ -98,7 +101,7 @@ pub fn run(args: &[String]) -> bool {
 }
 
 fn tune_freq(ch: u8) -> u64 {
-    if wireless::is_classic(ch) {
+    if wireless::is_classic(ch) || wireless::is_logitech(ch) {
         wireless::bt_freq(ch)
     } else {
         ble::adv_freq(ch) - ble::TUNE_OFFSET
@@ -142,7 +145,11 @@ fn survey(o: &Opts) -> Result<(), String> {
             ble_dwell_ms: 0,
         },
     );
-    if !wireless::is_classic(o.channels[0]) {
+    let (classic, logitech) = (
+        wireless::is_classic(o.channels[0]),
+        wireless::is_logitech(o.channels[0]),
+    );
+    if !classic && !logitech {
         println!("  ch    MHz  noise  clip%  packets  /s      bad CRC");
     }
     let mut status = BleStatus::default();
@@ -159,12 +166,13 @@ fn survey(o: &Opts) -> Result<(), String> {
             worker.block(b.samples, b.frequency, b.rate);
         }
         status = drain(&radio, &shared)?;
-        if wireless::is_classic(ch) {
+        if classic || logitech {
             println!(
-                "{} MHz: {:.2} % clipped, {} piconets so far",
-                wireless::bt_freq(ch) / 1_000_000,
+                "{:.1} MHz: {:.2} % clipped, {} {} so far",
+                wireless::bt_freq(ch) as f64 / 1e6,
                 100.0 * clipped as f32 / looked.max(1) as f32,
-                status.classic.len()
+                status.classic.len() + status.logitech.len(),
+                if classic { "piconets" } else { "devices" }
             );
             continue;
         }
@@ -183,7 +191,32 @@ fn survey(o: &Opts) -> Result<(), String> {
         100.0 * status.load,
         status.dropped_blocks
     );
-    if wireless::is_classic(o.channels[0]) {
+    if logitech {
+        println!("\naddress           packets  repeats  answers  /s max   dBFS  receiver  last MHz  channels  device / packets");
+        let level = |l: Option<f32>| l.map_or("-".into(), |l| format!("{l:.1}"));
+        for d in &status.logitech {
+            println!(
+                "{}  {:>8}  {:>7}  {:>7}  {:>6}  {:>5}  {:>8}  {:>8}  {:>8}  {} / {}",
+                crate::dsp::logitech::fmt_addr(&d.addr),
+                d.packets,
+                d.repeats,
+                d.answers,
+                d.max_per_s,
+                level(d.rssi_db),
+                level(d.receiver_db),
+                d.mhz,
+                d.channels,
+                d.what,
+                d.kinds
+                    .iter()
+                    .map(|(k, n)| format!("{k}: {n}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+        return Ok(());
+    }
+    if classic {
         println!("\nLAP     UAP   dBFS  packets  channels  longest  state / packet types");
         for c in &status.classic {
             println!(
@@ -267,6 +300,8 @@ mod tests {
         assert_eq!((o.amp, o.lna, o.vga), (true, 32, 30));
         let o = parse(&args("--bt-survey --classic")).unwrap();
         assert_eq!(o.channels, wireless::CLASSIC_RANGES);
+        let o = parse(&args("--bt-survey --logitech")).unwrap();
+        assert_eq!(o.channels, wireless::LOGITECH_RANGES);
         assert!(parse(&args("--bt-survey --channels 5")).is_err());
         assert!(parse(&args("--bt-survey --mhz x")).is_err());
     }

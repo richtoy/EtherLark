@@ -686,7 +686,7 @@ pub struct WirelessConfig {
     /// burst detector threshold above the noise floor, dB
     pub threshold_db: f32,
     /// BT mode: BLE advertising channel 37/38/39, 0 = cycle through all three; or classic
-    /// Bluetooth, see [`crate::wireless::CLASSIC_CYCLE`]
+    /// Bluetooth, see [`crate::wireless::CLASSIC_CYCLE`]; 111–114 or 110 for Logitech's devices
     pub ble_channel: u8,
     pub ble_dwell_ms: u32,
     /// width of the Wi-Fi packet timing strip, ms

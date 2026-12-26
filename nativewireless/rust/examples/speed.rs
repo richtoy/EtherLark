@@ -8,7 +8,7 @@
 //! adb push target/aarch64-unknown-linux-musl/release/examples/speed /data/local/tmp/
 //! adb shell /data/local/tmp/speed wifi /data/local/tmp/recording.cs8
 //! ```
-use rfa_wireless::{C32, ble::BleReceiver, btclassic::ClassicReceiver, wifi::WifiReceiver};
+use rfa_wireless::{C32, ble::BleReceiver, btclassic::ClassicReceiver, logitech, wifi::WifiReceiver};
 use std::time::Instant;
 
 const BLOCK: usize = 131_072;
@@ -16,7 +16,7 @@ const BLOCK: usize = 131_072;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let [mode, file, ..] = &a[..] else {
-        eprintln!("speed wifi|wifi5|ble37|ble38|ble39|classic recording.cs8 (20 MS/s)");
+        eprintln!("speed wifi|wifi5|ble37|ble38|ble39|classic|logitech recording.cs8 (20 MS/s)");
         std::process::exit(2);
     };
     let raw = std::fs::read(file).expect("recording");
@@ -37,6 +37,15 @@ fn main() {
         }
         "classic" => {
             let mut rx = ClassicReceiver::new();
+            let mut out = Vec::new();
+            Box::new(move |b| {
+                out.clear();
+                rx.process(b, &mut out);
+                out.len()
+            })
+        }
+        "logitech" => {
+            let mut rx = logitech::Receiver::new();
             let mut out = Vec::new();
             Box::new(move |b| {
                 out.clear();

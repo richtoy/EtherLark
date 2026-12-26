@@ -1,8 +1,8 @@
-//! Wi-Fi and Bluetooth reception for both RF Analyzer apps (receive only, HackRF, 20 MS/s).
+//! Wi-Fi, Bluetooth and Logitech reception for both RF Analyzer apps (receive only, HackRF, 20 MS/s).
 //!
 //! ```text
 //!  Windows app (windows/)  ── Rust calls ──┐
-//!                                          ├─▶ worker::Worker ─▶ wifi / ofdm / ble / btclassic
+//!                                          ├─▶ worker::Worker ─▶ wifi / ofdm / ble / btclassic / logitech
 //!  Android app (app/)      ── android.rs ──┘        │
 //!          ▲ JNI: raw bytes in, JSON tables out     └─▶ Snapshot (tables) 4 times a second
 //! ```
@@ -12,6 +12,7 @@
 //! where) and draws the tables it gets back.
 pub mod ble;
 pub mod btclassic;
+pub mod logitech;
 pub mod ofdm;
 pub mod wifi;
 pub mod worker;
