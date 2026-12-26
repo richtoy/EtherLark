@@ -265,33 +265,38 @@ impl Receiver {
         let mut keep = p.len().saturating_sub(SIDE);
         let mut i = SIDE;
         while i < p.len() {
-            if p[i] < limit || p[i - 1] >= limit {
+            // A packet starts with a rise of 6 dB, from noise or from something weaker: Wi-Fi
+            // further away, or its own transmitter waking up.
+            if p[i] < limit || p[i] < 4.0 * p[i - 2] {
                 i += 1;
                 continue;
             }
-            // longer ones are something else; how much longer doesn't matter
-            let end = (i..p.len().min(i + MAX_STEPS + 1)).find(|&k| p[k] < limit);
+            let level = p[i..p.len().min(i + 4)].iter().copied().fold(0.0, f32::max);
+            // it ends where the level has fallen by 6 dB; longer ones are something else
+            let end = (i..p.len().min(i + MAX_STEPS + 1)).find(|&k| k > i + 2 && p[k] < level / 4.0);
             let steps = end.unwrap_or(p.len()) - i;
             if steps <= MAX_STEPS && end.is_none_or(|e| e + SIDE > p.len()) {
                 keep = i - SIDE; // goes on in the next block
                 break;
             }
+            let mut next = i + 1;
             if (MIN_STEPS..=MAX_STEPS).contains(&steps) {
                 let z = &y[i * AVG - MARGIN..(i + steps) * AVG + MARGIN];
                 if let Some(mut pkt) = self.burst(z) {
                     pkt.channel = ch;
                     pkt.t_us += (self.base[ch] + (i * AVG - MARGIN) as u64) as f64 / PER_US as f64;
                     out.push(pkt);
+                    next = i + steps;
                 }
             }
-            i += steps;
+            i = next;
         }
         y.drain(..keep * AVG);
         self.base[ch] += (keep * AVG) as u64;
         self.y[ch] = y;
     }
 
-    /// Reads the packet in `y`, which has [`MARGIN`] samples of silence on both sides.
+    /// Reads the packet in `y`, which has [`MARGIN`] samples of what is around it on both sides.
     fn burst(&self, y: &[C32]) -> Option<Packet> {
         let z = double_rate(y);
         let (first, last) = (2 * MARGIN, z.len() - 2 * MARGIN);
@@ -832,6 +837,26 @@ pub mod tests {
         for snr in 8..18 {
             println!("{snr} dB: {:.2}", yield_at(snr as f64, 40e3));
         }
+    }
+
+    #[test]
+    fn weaker_signals_around_the_packet() {
+        // the transmitter's carrier 40 µs early, or weak Wi-Fi that goes on before and after
+        let mut x = noise(400_000, 35.0, 5);
+        let mut r = Rng(6);
+        for k in 0..10 {
+            let at = 20_000 + k * 36_000;
+            add_packet(&mut x, at, 3, 0.0, (ADDR, k as u8 & 3, &mouse()));
+            if k % 2 == 0 {
+                for (i, v) in x[at - 800..at].iter_mut().enumerate() {
+                    let turn = std::f32::consts::TAU * 1.5 / 20.0 * i as f32;
+                    *v += C32::from_polar(0.015, turn);
+                }
+            } else {
+                x[at - 3000..at + 6000].iter_mut().for_each(|v| *v += r.noise(0.0005));
+            }
+        }
+        assert_eq!(receive(&x).len(), 10);
     }
 
     #[test]
