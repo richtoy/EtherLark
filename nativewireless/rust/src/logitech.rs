@@ -12,6 +12,7 @@
 //! ```
 //!
 //! The receiver answers every packet with the same address, usually without payload ("ACK").
+//! Both send a bare carrier for about 48 µs before a packet.
 //! There is no fixed sync word, so packets are found by their power and confirmed by the CRC.
 //! Logitech payloads end in a checksum of their own, which tells them from other nRF24 devices.
 //!
@@ -51,18 +52,21 @@ const MAX_PAYLOAD: usize = 32;
 const HEAD_BITS: usize = 40 + 9;
 /// Duration limits, in power values: the shortest packet lasts 36.5 µs, the longest 164.5.
 const MIN_STEPS: usize = 16;
-const MAX_STEPS: usize = 88;
+/// Before that, the transmitters send a bare carrier for about 48 µs.
+const MAX_STEPS: usize = 114;
 /// Samples (4 MS/s) taken along on both sides of a burst.
 const MARGIN: usize = 24;
 /// A preamble starts at most this many samples (8 MS/s) before the power seems to rise.
 const EARLY: usize = 4 * SPS;
+/// Shortest packet, in samples at 8 MS/s: preamble, head and CRC.
+const SHORTEST: usize = (8 + HEAD_BITS + 16) * SPS;
 /// Mean phase advance over a bit, without sign, above which it can't be such a packet: they have
 /// about 0.8 rad, noise and Wi-Fi 1.5.
 const MAX_ADVANCE: f32 = 1.25;
 /// Alternation, summed over the preamble, that a start must have: 2.4 rad if undisturbed.
 const MIN_CLEAR: f32 = 1.2;
 /// Alignments tried per burst.
-const MAX_TRIES: usize = 6;
+const MAX_TRIES: usize = 10;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Packet {
@@ -273,7 +277,8 @@ impl Receiver {
             }
             let level = p[i..p.len().min(i + 4)].iter().copied().fold(0.0, f32::max);
             // it ends where the level has fallen by 6 dB; longer ones are something else
-            let end = (i..p.len().min(i + MAX_STEPS + 1)).find(|&k| k > i + 2 && p[k] < level / 4.0);
+            let end =
+                (i..p.len().min(i + MAX_STEPS + 1)).find(|&k| k > i + 2 && p[k] < level / 4.0);
             let steps = end.unwrap_or(p.len()) - i;
             if steps <= MAX_STEPS && end.is_none_or(|e| e + SIDE > p.len()) {
                 keep = i - SIDE; // goes on in the next block
@@ -314,8 +319,9 @@ impl Receiver {
         if advance > MAX_ADVANCE * (last - first - SPS) as f32 {
             return None;
         }
-        // The preamble and the address's first bit alternate. The power says where that is to
-        // within a few µs; other places in the packet alternate too, so try the clearest ones.
+        // The preamble and the address's first bit alternate. Where that is, the power doesn't
+        // tell, because of the bare carrier before the packet; other places in the packet
+        // alternate too. So try the clearest ones: where the packet ends is known.
         // Alternating bits turn the phase by only 0.3 rad each; the noise before the packet turns
         // it wildly, so weigh by the power.
         let full = mean_power(&z[first + SPS..last - SPS]);
@@ -335,23 +341,27 @@ impl Receiver {
             (sum(0) - 0.5 * (at(0) + at(8)) - sum(1)).abs()
         };
         let earliest = first - EARLY;
-        let c: Vec<f32> = (earliest..first + 8 * SPS).map(clear).collect();
+        let c: Vec<f32> = (earliest
+            ..(last + 2 * SPS)
+                .saturating_sub(SHORTEST)
+                .max(first + 8 * SPS))
+            .map(clear)
+            .collect();
         let mut starts: Vec<usize> = (1..c.len() - 1)
             .filter(|&i| c[i] > c[i - 1] && c[i] >= c[i + 1] && c[i] > MIN_CLEAR)
             .collect();
         starts.sort_by(|&a, &b| c[b].total_cmp(&c[a]));
         starts.truncate(MAX_TRIES);
-        let burst_us = (last - first) as f32 / (2 * SPS) as f32;
         starts.into_iter().map(|i| i + earliest).find_map(|s| {
             [s, s - 1, s + 1]
                 .into_iter()
-                .find_map(|s| self.decode(&z, &v, s, burst_us))
+                .find_map(|s| self.decode(&z, &v, s, last))
         })
     }
 
     /// Reads the packet whose preamble starts at sample `s`, if its length fits the burst's
-    /// duration and the CRC is right.
-    fn decode(&self, z: &[C32], v: &[f32], s: usize, burst_us: f32) -> Option<Packet> {
+    /// end and the CRC is right.
+    fn decode(&self, z: &[C32], v: &[f32], s: usize, last: usize) -> Option<Packet> {
         // eight alternating bits: their mean is the frequency error
         let step = (1..=8).map(|b| v[s + b * SPS]).sum::<f32>() / (8 * SPS) as f32;
         let mut reader = BitReader {
@@ -361,10 +371,9 @@ impl Receiver {
             step,
         };
         let fits = |len: usize| {
-            let us = 36.5 + 4.0 * len as f32;
             // the last bits look two further
             let end = s + (8 + HEAD_BITS + 8 * len + 16 + 2) * SPS;
-            len <= MAX_PAYLOAD && (us - burst_us).abs() < 5.0 && end < z.len()
+            len <= MAX_PAYLOAD && end.abs_diff(last + 2 * SPS) < 10 * SPS && end < z.len()
         };
         let read = |r: &BitReader, bits: std::ops::Range<usize>| -> Vec<bool> {
             bits.map(|q| r.bit(q) > 0.0).collect()
@@ -853,10 +862,33 @@ pub mod tests {
                     *v += C32::from_polar(0.015, turn);
                 }
             } else {
-                x[at - 3000..at + 6000].iter_mut().for_each(|v| *v += r.noise(0.0005));
+                x[at - 3000..at + 6000]
+                    .iter_mut()
+                    .for_each(|v| *v += r.noise(0.0005));
             }
         }
         assert_eq!(receive(&x).len(), 10);
+    }
+
+    #[test]
+    fn carrier_before_the_packet() {
+        // as measured on a real keyboard and its receiver, on every length they use
+        let mut x = noise(400_000, 25.0, 8);
+        let bytes: Vec<Vec<u8>> = [2, 7, 19]
+            .map(|n| with_checksum([&[0u8, 0x40][..], &vec![0x35; n]].concat()))
+            .into_iter()
+            .chain([vec![]])
+            .collect();
+        for (k, payload) in bytes.iter().enumerate() {
+            let at = 30_000 + k * 80_000;
+            add_packet(&mut x, at, 3, -50e3, (ADDR, 1, payload));
+            for (i, v) in x[at - 960..at].iter_mut().enumerate() {
+                let turn = std::f32::consts::TAU * 1.45 / 20.0 * i as f32;
+                *v += C32::from_polar(0.1, turn);
+            }
+        }
+        let got: Vec<usize> = receive(&x).iter().map(|p| p.bytes).collect();
+        assert_eq!(got, [5, 10, 22, 0]);
     }
 
     #[test]
