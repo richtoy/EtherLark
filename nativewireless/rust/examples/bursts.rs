@@ -5,6 +5,10 @@
 //! ```text
 //! cargo run --release --example bursts -- recording.cs8 2412.0 [2412.5]
 //! ```
+//! `bursts --runs recording.cs8 2412.0 2414` looks at one frequency instead: the times between
+//! frequency changes (in 1/20 µs) in the first 50 µs of some bursts of each duration. They tell the
+//! symbol rate and how a packet starts.
+//!
 //! The numbers are the recording's centre and, optionally, the centre of one of the Logitech ranges
 //! (2412.5, 2430.5, 2448.5, 2466.5): then the Logitech decoder runs on it too. No packet contents
 //! are printed, only addresses.
@@ -21,8 +25,61 @@ fn shift(x: &[C32], hz: f64) -> Vec<C32> {
         .collect()
 }
 
+fn runs(x: &[C32], hz: f64) {
+    let y = shift(x, hz);
+    // average of 8 samples, twice: about 2 MHz wide, full rate
+    let smooth = |x: &[C32]| -> Vec<C32> { x.windows(8).map(|w| w.iter().sum::<C32>() / 8.0).collect() };
+    let y = smooth(&smooth(&y));
+    let p: Vec<f32> = y.chunks_exact(20).map(|c| c.iter().map(|v| v.norm_sqr()).sum::<f32>() / 20.0).collect();
+    let noise = *p.clone().select_nth_unstable_by(p.len() / 4, f32::total_cmp).1;
+    let mut shown: BTreeMap<usize, u32> = BTreeMap::new();
+    let mut last = 0.0;
+    let mut i = 4;
+    while i + 200 < p.len() {
+        // strong ones only: 25 dB over the noise
+        if p[i] < 300.0 * noise || p[i] < 4.0 * p[i - 3] {
+            i += 1;
+            continue;
+        }
+        let level = p[i..i + 6].iter().copied().fold(0.0, f32::max);
+        let e = (i + 5..i + 200).find(|&k| p[k] < level / 4.0).unwrap_or(i + 200);
+        let len = e - i;
+        if !(30..=180).contains(&len) {
+            i += 1;
+            continue;
+        }
+        let z = &y[(i - 2) * 20..e * 20];
+        let mean = z[60..].iter().map(|v| v.norm()).sum::<f32>() / (z.len() - 60) as f32;
+        let var = z[60..].iter().map(|v| (v.norm() - mean).powi(2)).sum::<f32>() / (z.len() - 60) as f32;
+        let count = shown.entry(len / 4 * 4).or_default();
+        if var.sqrt() < 0.3 * mean && *count < 6 {
+            *count += 1;
+            let f: Vec<f32> = z.windows(3).map(|w| (w[2] * w[0].conj()).arg() * 1e4 / std::f32::consts::TAU).collect();
+            let mut sorted = f[80..].to_vec();
+            sorted.sort_by(f32::total_cmp);
+            let (lo, hi) = (sorted[sorted.len() / 10], sorted[sorted.len() * 9 / 10]);
+            let mid = (lo + hi) / 2.0;
+            let (mut out, mut from) = (Vec::new(), 0);
+            for k in 1..f.len().min(1040) {
+                if (f[k] > mid) != (f[k - 1] > mid) {
+                    out.push(format!("{}{}", if f[k - 1] > mid { '+' } else { '-' }, k - from));
+                    from = k;
+                }
+            }
+            let t = i as f64 / 1e6;
+            println!("{t:.6} s ({:+.0} us) {len} us {:.1} dBFS {lo:.0}/{hi:.0} kHz: {}", (t - last) * 1e6, 10.0 * level.log10(), out.join(" "));
+            last = t;
+        }
+        i = e;
+    }
+}
+
 fn main() {
-    let a: Vec<String> = std::env::args().skip(1).collect();
+    let mut a: Vec<String> = std::env::args().skip(1).collect();
+    let only_runs = a[0] == "--runs";
+    if only_runs {
+        a.remove(0);
+    }
     let raw = std::fs::read(&a[0]).expect("recording");
     let centre: f64 = a[1].parse().expect("centre in MHz");
     let x: Vec<C32> = raw
@@ -31,6 +88,10 @@ fn main() {
         .collect();
     println!("{:.1} s at {centre} MHz", x.len() as f64 / 20e6);
 
+    if only_runs {
+        let mhz: f64 = a[2].parse().expect("frequency in MHz");
+        return runs(&x, (mhz - centre) * 1e6);
+    }
     if let Some(range) = a.get(2).map(|r| r.parse::<f64>().expect("range centre in MHz")) {
         let y = shift(&x, (range - centre) * 1e6);
         let mut rx = logitech::Receiver::new();
