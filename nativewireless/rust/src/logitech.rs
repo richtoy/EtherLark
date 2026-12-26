@@ -523,6 +523,9 @@ pub fn is_upkeep(kind: &str) -> bool {
     matches!(kind, "Keep-alive" | "Keep-alive setting" | "ACK")
 }
 
+/// A device counts as in use for this long after a key, movement or the like, s.
+const IN_USE_S: f64 = 10.0;
+
 /// Lines kept of each of the two kinds of packets, see [`is_upkeep`].
 const MAX_ROWS: usize = 200;
 
@@ -557,6 +560,8 @@ pub struct Table {
     /// The latest packets, newest first: \[0\] the others, \[1\] those of [`is_upkeep`]. Apart,
     /// because the latter come up to 250 times a second and would push the others out at once.
     rows: [VecDeque<Row>; 2],
+    /// address and time of the last packet that shows a device in use
+    used: Option<([u8; 5], f64)>,
     /// time listened
     pub seconds: f64,
 }
@@ -602,6 +607,9 @@ impl Table {
         d.mhz = mhz;
         d.last_s = t;
         tr.heard |= 1 << ((mhz.saturating_sub(2402) / 3).min(31));
+        if !from_receiver && p.frame.is_some() && !is_upkeep(kind) {
+            self.used = Some((p.addr, t));
+        }
         let rows = &mut self.rows[is_upkeep(kind) as usize];
         rows.push_front(Row {
             t,
@@ -632,6 +640,14 @@ impl Table {
             .collect();
         list.sort_by_key(|d| (std::cmp::Reverse(d.packets + d.answers), d.addr));
         list
+    }
+
+    /// Someone is typing or moving a mouse, or was a moment ago. Keep-alives alone don't count:
+    /// they go on for a while after the last key.
+    pub fn in_use(&self, now: f64) -> bool {
+        self.used.is_some_and(|(addr, t)| {
+            now - t < IN_USE_S && self.tracks.get(&addr).is_some_and(|t| t.sure())
+        })
     }
 
     /// The latest packets of the devices listed, newest first. The other packets can reach
@@ -954,12 +970,14 @@ pub mod tests {
         assert_eq!(t.devices(9.0)[0].what, "Keyboard with touchpad or mouse");
         assert_eq!(t.devices(9.0)[0].per_s, 0);
         assert_eq!(t.rows().len(), 5);
+        assert!(t.in_use(11.0) && !t.in_use(12.5));
         // upkeep doesn't push the other packets out
         for k in 0..1000 {
             let at = 3.0 + k as f64 * 0.004;
             t.add(&p(k as u8 & 3, Some(0x40), 5, -30.0), 2408, at);
             t.add(&p(k as u8 & 3, None, 0, -50.0), 2408, at + 0.0002);
         }
+        assert!(!t.in_use(12.5), "keep-alives don't count as use");
         let rows = t.rows();
         assert_eq!(rows.len(), MAX_ROWS + 4);
         assert_eq!(rows.iter().filter(|r| !is_upkeep(r.kind)).count(), 4);

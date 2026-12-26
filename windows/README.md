@@ -200,6 +200,7 @@ between 2405 and 2474 MHz. Six channels are received at once (one of four ranges
 table shows the address, whether it is a mouse or a keyboard, channel, signal of the device and of
 its receiver, packet rate and repeated packets. "Hide keep-alive and ACK" leaves the packets that
 only keep the connection up out of the packet list; the table still counts them. Move the mouse or press a key: at rest nothing is sent.
+Cycling stays on a range while a device is in use there and goes on 10 s after the last key or movement.
 Packets have no fixed sync word, so they are found by their power and confirmed by their
 CRC-16 and Logitech's own checksum. Half of them are read at 10.5 dB signal to noise in 2 MHz
 (simulated). The devices send a bare carrier for about 48 µs before each packet. Movements and keys are not shown or kept, only the type of packet. "Logi Bolt" devices

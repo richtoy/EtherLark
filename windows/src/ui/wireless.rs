@@ -423,7 +423,10 @@ impl RfaApp {
             };
             ui.label(RichText::new(title).size(18.0).strong());
             ui.label(RichText::new(freq).weak());
-            if s.cycling {
+            if s.held {
+                ui.label(RichText::new("cycle on hold").color(WARN))
+                    .on_hover_text("A device is in use on this range. The cycle goes on after 10 s without a key or movement.");
+            } else if s.cycling {
                 ui.label(RichText::new("cycling").color(WARN));
             }
             ui.label(RichText::new(format!("load {:.0} %", s.load * 100.0)).weak());
@@ -825,7 +828,7 @@ fn timing_strip(ui: &mut egui::Ui, s: &WifiStatus, ms: u32) {
 
 /// Mice and keyboards with a Unifying receiver, and their latest packets.
 fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus, hide_upkeep: &mut bool) {
-    ui.label(RichText::new("Move the mouse or press a key: a device at rest sends nothing. It stays on one channel until that gets bad, so cycle until it shows up, then stay on its range. Shown is what kind of packets are sent, never their contents. Devices with a Logi Bolt receiver (green) use Bluetooth Low Energy and don't show up here.").weak().small());
+    ui.label(RichText::new("Move the mouse or press a key: a device at rest sends nothing. It stays on one channel until that gets bad, so cycling stops on its range while it is in use. Shown is what kind of packets are sent, never their contents. Devices with a Logi Bolt receiver (green) use Bluetooth Low Energy and don't show up here.").weak().small());
     ui.add_space(4.0);
     if s.logitech.is_empty() {
         ui.label(RichText::new("None yet.").weak());

@@ -741,7 +741,8 @@ impl Worker {
             Mode::Wifi | Mode::Bt => {
                 if let Some(wp) = self.wl_params.clone().filter(|w| Some(w.mode) == p.mode.wireless()) {
                     // channel scan: the engine owns the source, so it retunes
-                    if wp.scanning() && self.wl_since.elapsed() >= wp.dwell() {
+                    let due = wp.scanning() && self.wl_since.elapsed() >= wp.dwell();
+                    if due && !crate::wireless::scan_held(&self.status.lock().wireless) {
                         self.wl_step += 1;
                         self.wl_since = Instant::now();
                     }

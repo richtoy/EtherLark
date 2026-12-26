@@ -406,6 +406,9 @@ pub struct BleStatus {
     pub serial: u64,
     pub channel: u8,
     pub cycling: bool,
+    /// Cycling, but staying on this range because a Logitech device is in use here: it keeps to
+    /// one channel, so going on would only miss what it sends.
+    pub held: bool,
     pub rate_ok: bool,
     pub now: f64,
     /// classic Bluetooth, heard at least twice
@@ -473,6 +476,11 @@ pub struct Snapshot {
 
 /// Where the thread publishes.
 pub type Shared = Arc<Mutex<Snapshot>>;
+
+/// The scan should stay on its channel although the time there is over.
+pub fn scan_held(status: &Shared) -> bool {
+    status.lock().ble.as_ref().is_some_and(|b| b.held)
+}
 
 impl Worker {
     pub fn spawn(status: Shared, params: WirelessParams) -> Worker {
@@ -1223,6 +1231,9 @@ impl Decoder {
                     serial: self.serial,
                     channel: self.channel,
                     cycling: self.params.scanning(),
+                    held: self.params.scanning()
+                        && is_logitech(self.channel)
+                        && self.logitech.in_use(self.clock),
                     classic,
                     classic_s: self.classic_s,
                     rate_ok,
@@ -1296,6 +1307,12 @@ mod tests {
         let dev = &b.logitech[0];
         assert_eq!((dev.what, dev.mhz, dev.packets), ("Mouse", 2438, 4));
         assert!(b.noise_db < -40.0 && b.logitech_s > 0.03);
+        assert!(b.held, "the cycle stays with a mouse in use");
+        drop(st);
+        // quiet for longer: the cycle goes on
+        d.clock += 11.0;
+        d.publish();
+        assert!(!scan_held(&status));
     }
 
     #[test]
