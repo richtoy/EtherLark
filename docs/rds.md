@@ -15,7 +15,8 @@ RF Analyzer decodes RDS while you listen to a station in the **FM (wide)** mode,
 lists the stations it heard and what they sent, and decodes the traffic
 messages. It only receives. Any SDR that covers 87.5-108 MHz works. RDS is
 part of the [Digital Extension](./digital-extension.md), which must be
-installed.
+installed. In this fork RDS is built in and needs no extension: see
+[FM Stereo, RDS and Station Scan](./fm-stations.md).
 
 ---
 

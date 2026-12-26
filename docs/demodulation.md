@@ -27,10 +27,26 @@ demodulation off at the top. The modes are:
 - **USB** - Upper Side Band Modulation (Single Side Band - SSB)
 - **CW** - Continuous Wave (or more commonly: Morse Code)
 
+This fork adds [decoders](./decoders.md) to the list:
+
+- **FM (wide)** also with [stereo, RDS and a station scan](./fm-stations.md)
+- **DAB+** - [digital radio](./dab.md)
+- **WiFi** - [networks, devices and channel use](./wifi.md) (HackRF)
+- **Bluetooth** - [Bluetooth and Logitech devices](./bluetooth.md) (HackRF)
+
 Each mode is used in different parts of the spectrum, and often the modulation
 type can be guessed by **frequency** (use a **band plan**) or **visual
 signature** in the FFT/waterfall. See section [Choosing the Right Demodulation
 Mode](#choosing-the-right-demodulation-mode) for more information.
+
+---
+
+## Stereo & RDS
+
+In the **FM (wide)** mode, **Stereo & RDS** plays broadcast stations in stereo
+and reads the station name, the radio text and more. In this fork the decoder is
+built in, and the same place has **Scan FM band**, which lists all stations in
+range. See [FM Stereo, RDS and Station Scan](./fm-stations.md).
 
 ---
 

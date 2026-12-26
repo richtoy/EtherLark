@@ -21,6 +21,12 @@ nav:
   - SDR Source: sdr-source.md
   - FFT & Waterfall Display: fft.md
   - Signal Demodulation: demodulation.md
+  - Decoders of This Fork:
+      - Overview: decoders.md
+      - FM Stereo, RDS & Stations: fm-stations.md
+      - DAB+ Digital Radio: dab.md
+      - Wi-Fi: wifi.md
+      - Bluetooth & Logitech: bluetooth.md
   - Recording & Playback: recording.md
   - Bookmarks: bookmarks.md
   - App Settings: settings.md

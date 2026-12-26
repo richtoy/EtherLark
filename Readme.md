@@ -5,15 +5,30 @@ hardware such as HackRF and RTL-SDR. It displays live **FFT and waterfall
 plots** of the radio frequency (RF) spectrum and supports **demodulation**,
 **recording**, and more.
 
-> **This fork** also has a Windows port in [`windows/`](windows/README.md) (Rust, egui), with
-> extra modes for RF teaching: LAB (test-signal decoding with the
-> [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter), SA (spectrum
-> analyser), and WIFI and BT (2.4 and 5 GHz Wi-Fi, Bluetooth incl. active connections, and Logitech Unifying mice and keyboards, HackRF).
->
-> The Android app of this fork has the WIFI and BT modes too (HackRF, 64-bit ARM phones). Both
-> apps share their decoders, a Rust library in [`nativewireless/rust`](nativewireless/rust/src/lib.rs).
-> Building the Android app therefore also needs [Rust](https://rustup.rs) with the Android target:
-> `rustup target add aarch64-linux-android`.
+## This Fork
+
+This is a personal fork of [RF Analyzer by Dennis Mantz](https://github.com/demantz/RFAnalyzer).
+It adds decoders that run inside the app, and a **Windows version**. None of this is in RF Analyzer
+from Google Play or F-Droid: to use it, [build it from source](#building-from-source).
+
+| Added | What it shows | Receiver | Android | Windows |
+|---|---|---|:-:|:-:|
+| [FM stereo, RDS and station scan](docs/fm-stations.md) | Stereo sound, station names and radio text, a list of all stations in range | RTL-SDR, HackRF and others | ✓ | ✓ |
+| [DAB+ digital radio](docs/dab.md) | Stations with text and pictures, reception quality, transmitters | RTL-SDR, HackRF and others | ✓ | ✓ |
+| [Wi-Fi](docs/wifi.md) | Networks, devices and how busy each channel is, 2.4 and 5 GHz | HackRF | ✓ | ✓ |
+| [Bluetooth](docs/bluetooth.md) | Devices nearby, Low Energy connections in use, classic connections | HackRF | ✓ | ✓ |
+| [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | Unifying (orange star) and Logi Bolt (green logo) | HackRF | ✓ | ✓ |
+| [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | ✓ |
+| [Spectrum analyser](windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | ✓ |
+| [Test signals](windows/README.md#lab-mode-test-signals) and [measurements](windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | ✓ |
+
+**Start here:** [Decoders of this fork](docs/decoders.md) for the phone, or the
+[Windows guide](windows/README.md) for the PC.
+
+The decoders only receive. They show technical details of the signals, not the contents of
+encrypted packets.
+
+## About RF Analyzer
 
 Whether you're a radio hobbyist, ham operator, or just curious about what's
 flying through the airwaves, RF Analyzer makes exploring the RF world from your
@@ -27,6 +42,8 @@ phone both practical and fun.
 
 - Real-time **FFT and waterfall display** with scroll and pinch-to-zoom
 - Audio demodulation: **CW**, **AM**, **nFM**, **wFM**, **LSB**, **USB**
+- In this fork: **FM stereo and RDS**, **DAB+**, **Wi-Fi**, **Bluetooth** and **Logitech**
+  decoders (see [above](#this-fork))
 - Record raw IQ data
 - Comprehensive Bookmark Manager for Stations (Frequencies) and Bands
 - Download and Synchronize EiBi Shortwave Radio Database, POTA & SOTA Spots
@@ -60,9 +77,10 @@ phone both practical and fun.
   </a>
 </div>
 
-A full **user manual** is available in the `docs/` folder and online via MkDocs:
+The full **user manual** of this fork is in the [`docs/`](docs/index.md) folder, and inside the app
+as offline help. The original app's manual is online, without the decoders of this fork:
 
-[**Read the RF Analyzer Manual**](https://demantz.github.io/RFAnalyzer/)
+[**Read the original RF Analyzer Manual**](https://demantz.github.io/RFAnalyzer/)
 
 Topics include:
 
@@ -70,6 +88,7 @@ Topics include:
 - User Interface & Controls
 - SDR & FFT Configuration
 - Demodulation Modes
+- [Decoders of this fork](docs/decoders.md)
 - Bookmark Manager
 - Signal Identification Tips
 - Recording & Playback
@@ -79,7 +98,7 @@ Topics include:
 
 ## Download & Support
 
-Get RF Analyzer on **Google Play**:
+Get the original RF Analyzer on **Google Play** (without the decoders of this fork):
 
 [![Get it on Google Play](./docs/assets/google_play_badge.png)](https://play.google.com/store/apps/details?id=com.mantz_it.rfanalyzer)
 
@@ -136,18 +155,26 @@ during the development of RF Analyzer:
 
 The `ipc/` folder is a git submodule,
 [rfanalyzer_ipc](https://github.com/demantz/rfanalyzer_ipc) (MIT): the interface
-to the digital extension. Clone with it and build the F-Droid flavor:
+to the digital extension; this fork uses
+[its own copy](https://github.com/richtoy/rfanalyzer_ipc). Clone with it and
+build the F-Droid flavor:
 
 ```bash
-git clone --recursive https://github.com/demantz/RFAnalyzer.git
+git clone --recursive https://github.com/richtoy/RFAnalyzer.git
 cd RFAnalyzer
+rustup target add aarch64-linux-android
 ./gradlew assembleFossDebug
 ```
 
 In an existing clone, `git submodule update --init` fetches `ipc/`. Besides the
 Android SDK and NDK, the build needs [MkDocs](https://www.mkdocs.org/) with the
 Material theme (`pip install mkdocs-material`): it turns `docs/` into the
-built-in user manual.
+built-in user manual. The Wi-Fi and Bluetooth decoders are written in Rust, so
+this fork also needs [Rust](https://rustup.rs) with the Android target shown
+above. Both apps share these decoders
+([`nativewireless/rust`](nativewireless/rust/src/lib.rs)).
+
+The Windows app has its own [building instructions](windows/README.md#building).
 
 ## License
 
