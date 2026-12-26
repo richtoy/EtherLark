@@ -199,9 +199,9 @@ not Bluetooth but use Nordic nRF24 radios ("Enhanced ShockBurst", 2 Mbit/s) on o
 between 2405 and 2474 MHz. Six channels are received at once (one of four ranges, or cycling). The
 table shows the address, whether it is a mouse or a keyboard, channel, signal of the device and of
 its receiver, packet rate and repeated packets. Move the mouse or press a key: at rest nothing is sent.
-Packets have no fixed sync word, so they are found by their power and duration and confirmed by their
+Packets have no fixed sync word, so they are found by their power and confirmed by their
 CRC-16 and Logitech's own checksum. Half of them are read at 10.5 dB signal to noise in 2 MHz
-(simulated). Movements and keys are not shown or kept, only the type of packet. "Logi Bolt" devices
+(simulated). The devices send a bare carrier for about 48 µs before each packet. Movements and keys are not shown or kept, only the type of packet. "Logi Bolt" devices
 (green) use encrypted Bluetooth Low Energy connections and don't show up.
 
 Gains with a 2.4 GHz antenna: amp on, LNA 32, VGA 20.

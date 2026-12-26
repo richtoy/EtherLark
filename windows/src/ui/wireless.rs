@@ -843,7 +843,7 @@ fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus) {
             );
             for d in s.logitech.iter().take(40) {
                 ui.label(mono(logitech::fmt_addr(&d.addr))).on_hover_text(
-                    "Shared with its receiver. Devices with the same first four bytes belong to the same receiver.",
+                    "Shared with its receiver. Devices with the same first four bytes belong to the same receiver. An address ending in 00 is the receiver's own: devices call it after waking up.",
                 );
                 let kinds: Vec<_> = d.kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect();
                 ui.label(d.what).on_hover_text(kinds.join("\n"));

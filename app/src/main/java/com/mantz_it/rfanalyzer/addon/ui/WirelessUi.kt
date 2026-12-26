@@ -519,7 +519,7 @@ private fun LogitechEntry(d: LogitechDevice) = Entry(
         "Receiver: ${d.answers} packets" + (d.receiverSnr?.let { ", %.0f dB".format(Locale.US, it) } ?: ""),
         "Packet types: ${d.kinds.joinToString("  ")}",
         "Heard on ${d.channels} of 24 channels, frequency error %+.0f kHz".format(Locale.US, d.cfoKhz),
-        "Devices whose addresses start with the same four bytes belong to the same receiver.",
+        "Devices whose addresses start with the same four bytes belong to the same receiver. One ending in 00 is the receiver's own: devices call it after waking up.",
     ),
 )
 

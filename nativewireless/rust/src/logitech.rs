@@ -646,6 +646,11 @@ impl Track {
         let sent = |names: &[&str]| d.kinds.iter().any(|k| names.contains(&k.0));
         let encrypted = sent(&["Keyboard, encrypted"]);
         let open = sent(&["Keyboard, not encrypted"]);
+        // the receiver's own address: devices call it after waking up, until they are connected
+        if d.addr[4] == 0 {
+            d.what = "Reconnecting";
+            return d;
+        }
         d.what = match (
             encrypted || open || sent(&["Media keys", "Power keys"]),
             sent(&["Mouse"]),
@@ -935,7 +940,14 @@ pub mod tests {
         assert_eq!(t.devices(9.0)[0].what, "Keyboard with touchpad or mouse");
         assert_eq!(t.devices(9.0)[0].per_s, 0);
         assert_eq!(t.rows().len(), 5);
+        // the receiver's own address
+        for number in 0..2 {
+            let mut call = p(number, Some(0xC2), 10, -30.0);
+            call.addr[4] = 0;
+            t.add(&call, 2411, 9.0);
+        }
+        assert_eq!(t.devices(9.0)[1].what, "Reconnecting");
         t.tidy(100.0);
-        assert_eq!(t.devices(100.0).len(), 1);
+        assert_eq!(t.devices(100.0).len(), 2);
     }
 }
