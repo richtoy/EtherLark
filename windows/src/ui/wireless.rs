@@ -522,7 +522,7 @@ impl RfaApp {
             self.engine.send(crate::engine::Cmd::WirelessReset);
         }
         if logitech {
-            logitech_tables(ui, &s);
+            logitech_tables(ui, &s, &mut self.s.wireless.logitech_hide_upkeep);
             return;
         }
         if classic {
@@ -823,8 +823,8 @@ fn timing_strip(ui: &mut egui::Ui, s: &WifiStatus, ms: u32) {
     );
 }
 
-/// Classic Bluetooth connections, from the access codes their packets start with.
-fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus) {
+/// Mice and keyboards with a Unifying receiver, and their latest packets.
+fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus, hide_upkeep: &mut bool) {
     ui.label(RichText::new("Move the mouse or press a key: a device at rest sends nothing. It stays on one channel until that gets bad, so cycle until it shows up, then stay on its range. Shown is what kind of packets are sent, never their contents. Devices with a Logi Bolt receiver (green) use Bluetooth Low Energy and don't show up here.").weak().small());
     ui.add_space(4.0);
     if s.logitech.is_empty() {
@@ -866,14 +866,23 @@ fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus) {
             }
         });
     ui.add_space(4.0);
-    ui.label(RichText::new("Latest packets").strong());
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Latest packets").strong());
+        ui.checkbox(hide_upkeep, "Hide keep-alive and ACK")
+            .on_hover_text("Packets that only keep the connection up. The table above still counts them.");
+    });
+    let shown = |r: &&logitech::Row| !(*hide_upkeep && logitech::is_upkeep(r.kind));
+    if !s.logitech_packets.iter().any(|r| shown(&r)) {
+        ui.label(RichText::new("Only keep-alive and ACK so far.").weak());
+        return;
+    }
     egui::Grid::new("logitechpk")
         .striped(true)
         .num_columns(7)
         .spacing([8.0, 1.0])
         .show(ui, |ui| {
             hdr(ui, &["Time", "MHz", "Address", "From", "Type", "Length", "SNR"]);
-            for r in s.logitech_packets.iter().take(60) {
+            for r in s.logitech_packets.iter().filter(shown).take(60) {
                 ui.label(mono(format!("{:9.3}", r.t)));
                 ui.label(r.mhz.to_string());
                 ui.label(mono(logitech::fmt_addr(&r.addr)));
@@ -886,6 +895,7 @@ fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus) {
         });
 }
 
+/// Classic Bluetooth connections, from the access codes their packets start with.
 fn classic_table(ui: &mut egui::Ui, s: &BleStatus) {
     ui.label(RichText::new("Classic connections hop over 79 channels, 1600 times a second. The HackRF hears 19 of them at a time, so about a quarter of the packets. Shown is part of the address of the device in charge; names and contents are not sent in the clear.").weak().small());
     ui.add_space(4.0);

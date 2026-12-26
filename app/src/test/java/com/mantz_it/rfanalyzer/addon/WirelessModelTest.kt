@@ -49,6 +49,8 @@ class WirelessModelTest {
         assertEquals(4, d.answers)
         assertEquals(8, t.logitechPackets.size)
         assertEquals(4, t.logitechPackets.count { it.fromReceiver })
+        assertEquals(8, t.logitechList(hideUpkeep = false).size)
+        assertEquals(List(4) { "Mouse" }, t.logitechList(hideUpkeep = true).map { it.kind })
     }
 
     @Test

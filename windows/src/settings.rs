@@ -689,6 +689,8 @@ pub struct WirelessConfig {
     /// Bluetooth, see [`crate::wireless::CLASSIC_CYCLE`]; 111–114 or 110 for Logitech's devices
     pub ble_channel: u8,
     pub ble_dwell_ms: u32,
+    /// leave keep-alives and ACKs out of the list of Logitech packets
+    pub logitech_hide_upkeep: bool,
     /// width of the Wi-Fi packet timing strip, ms
     pub timing_ms: u32,
 }
@@ -703,6 +705,7 @@ impl Default for WirelessConfig {
             threshold_db: 6.0,
             ble_channel: 37,
             ble_dwell_ms: 2000,
+            logitech_hide_upkeep: false,
             timing_ms: 100,
         }
     }

@@ -536,9 +536,13 @@ private fun BluetoothDetails(classic: Boolean, logitech: Boolean, onDismiss: () 
                 EntryList { Entries(s.devices, { it.addr + it.letter }) { BtDeviceEntry(it) } }
             }
             "Packets" -> if (logitech) {
-                if (s.logitechPackets.isEmpty()) Hint("None yet.")
+                val set by LocalWireless.settings.collectAsState()
+                val hide = set.logitechHideUpkeep
+                FilterChip(hide, onClick = { LocalWireless.change(set.copy(logitechHideUpkeep = !hide)) }, label = { Text("Hide keep-alive and ACK") })
+                val list = s.logitechList(hide)
+                if (list.isEmpty()) Hint(if (s.logitechPackets.isEmpty()) "None yet." else "Only keep-alive and ACK so far.")
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    s.logitechPackets.forEach { p ->
+                    list.forEach { p ->
                         Mono("%d %s %-8s %-24s %2d B %3.0f dB%s".format(Locale.US, p.mhz, p.addr, if (p.fromReceiver) "receiver" else "device",
                             p.kind, p.bytes, p.snr, if (p.repeat) "  again" else ""))
                     }

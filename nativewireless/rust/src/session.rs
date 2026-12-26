@@ -193,6 +193,16 @@ fn wifi_json(s: &WifiStatus) -> Value {
     })
 }
 
+/// The latest packets of all, and after them enough others for a list without upkeep.
+fn logitech_rows(rows: &[logitech::Row]) -> impl Iterator<Item = &logitech::Row> {
+    let mut others = 0;
+    rows.iter().enumerate().filter_map(move |(i, r)| {
+        let other = !logitech::is_upkeep(r.kind);
+        others += other as usize;
+        (i < MAX_PACKETS || other && others <= MAX_PACKETS).then_some(r)
+    })
+}
+
 fn bt_json(s: &BleStatus) -> Value {
     // the last 10 s of good packets, as [ms ago, channel, dB over the noise] one after the other
     let strip: Vec<i64> = s
@@ -250,10 +260,11 @@ fn bt_json(s: &BleStatus) -> Value {
             "cfo_khz": d.cfo_khz, "mhz": d.mhz, "channels": d.channels, "ago": ago(s.now, d.last_s),
             "kinds": d.kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-        "logitech_packets": s.logitech_packets.iter().take(MAX_PACKETS).map(|r| json!({
+        "logitech_packets": logitech_rows(&s.logitech_packets).map(|r| json!({
             "ago": ago(s.now, r.t), "mhz": r.mhz, "addr": logitech::fmt_addr(&r.addr),
             "from_receiver": r.from_receiver, "kind": r.kind, "bytes": r.bytes,
             "snr": r.rssi_db - s.noise_db, "repeat": r.repeat,
+            "upkeep": logitech::is_upkeep(r.kind),
         })).collect::<Vec<_>>(),
         "packets": s.packets.iter().take(MAX_PACKETS).map(|p| json!({
             "ago": ago(s.now, p.t), "channel": p.channel,
@@ -386,7 +397,9 @@ mod tests {
         assert_eq!((&d["what"], &d["mhz"], &d["answers"]), (&json!("Mouse"), &json!(2411), &json!(4)));
         assert_eq!(v["is_logitech"], true);
         assert_eq!(v["is_classic"], false);
-        assert_eq!(v["logitech_packets"].as_array().unwrap().len(), 8);
+        let packets = v["logitech_packets"].as_array().unwrap();
+        assert_eq!(packets.len(), 8);
+        assert_eq!(packets.iter().filter(|p| p["upkeep"] == true).count(), 4);
     }
 
     #[test]

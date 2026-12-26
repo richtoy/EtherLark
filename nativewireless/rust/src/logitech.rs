@@ -518,6 +518,14 @@ pub struct Device {
     pub kinds: Vec<(&'static str, u64)>,
 }
 
+/// Packets that only keep the connection up: they say nothing about what the device does.
+pub fn is_upkeep(kind: &str) -> bool {
+    matches!(kind, "Keep-alive" | "Keep-alive setting" | "ACK")
+}
+
+/// Lines kept of each of the two kinds of packets, see [`is_upkeep`].
+const MAX_ROWS: usize = 200;
+
 /// A line of the packet list.
 #[derive(Clone, Debug)]
 pub struct Row {
@@ -546,7 +554,9 @@ struct Track {
 #[derive(Default)]
 pub struct Table {
     tracks: HashMap<[u8; 5], Track>,
-    rows: VecDeque<Row>,
+    /// The latest packets, newest first: \[0\] the others, \[1\] those of [`is_upkeep`]. Apart,
+    /// because the latter come up to 250 times a second and would push the others out at once.
+    rows: [VecDeque<Row>; 2],
     /// time listened
     pub seconds: f64,
 }
@@ -592,7 +602,8 @@ impl Table {
         d.mhz = mhz;
         d.last_s = t;
         tr.heard |= 1 << ((mhz.saturating_sub(2402) / 3).min(31));
-        self.rows.push_front(Row {
+        let rows = &mut self.rows[is_upkeep(kind) as usize];
+        rows.push_front(Row {
             t,
             mhz,
             addr: p.addr,
@@ -602,7 +613,7 @@ impl Table {
             rssi_db: p.rssi_db,
             repeat,
         });
-        self.rows.truncate(200);
+        rows.truncate(MAX_ROWS);
     }
 
     /// Forgets chance finds: one packet of an address, nothing else within a minute.
@@ -623,10 +634,13 @@ impl Table {
         list
     }
 
-    /// The latest packets of the devices listed, newest first.
+    /// The latest packets of the devices listed, newest first. The other packets can reach
+    /// further back than those of [`is_upkeep`].
     pub fn rows(&self) -> Vec<Row> {
         let listed = |r: &&Row| self.tracks.get(&r.addr).is_some_and(|t| t.sure());
-        self.rows.iter().filter(listed).cloned().collect()
+        let mut rows: Vec<Row> = self.rows.iter().flatten().filter(listed).cloned().collect();
+        rows.sort_by(|a, b| b.t.total_cmp(&a.t));
+        rows
     }
 }
 
@@ -940,6 +954,16 @@ pub mod tests {
         assert_eq!(t.devices(9.0)[0].what, "Keyboard with touchpad or mouse");
         assert_eq!(t.devices(9.0)[0].per_s, 0);
         assert_eq!(t.rows().len(), 5);
+        // upkeep doesn't push the other packets out
+        for k in 0..1000 {
+            let at = 3.0 + k as f64 * 0.004;
+            t.add(&p(k as u8 & 3, Some(0x40), 5, -30.0), 2408, at);
+            t.add(&p(k as u8 & 3, None, 0, -50.0), 2408, at + 0.0002);
+        }
+        let rows = t.rows();
+        assert_eq!(rows.len(), MAX_ROWS + 4);
+        assert_eq!(rows.iter().filter(|r| !is_upkeep(r.kind)).count(), 4);
+        assert!(rows.windows(2).all(|r| r[0].t >= r[1].t));
         // the receiver's own address
         for number in 0..2 {
             let mut call = p(number, Some(0xC2), 10, -30.0);

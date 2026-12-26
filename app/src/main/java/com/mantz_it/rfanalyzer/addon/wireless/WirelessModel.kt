@@ -100,6 +100,8 @@ data class WirelessSettings(
     val threshold5: Float = 5f,
     val btChannel: Int = 37,
     val btDwellMs: Int = 2000,
+    /** Leave keep-alives and ACKs out of the list of Logitech packets. */
+    val logitechHideUpkeep: Boolean = false,
     /** The gains of these modes; null: never changed in them, so the ones of the other modes apply. */
     val gains: HackrfGains? = null,
 ) {
@@ -237,7 +239,11 @@ data class BtTables(
     val logitech: List<LogitechDevice> = emptyList(),
     @SerialName("logitech_packets") val logitechPackets: List<LogitechPacket> = emptyList(),
     val packets: List<BtPacket> = emptyList(),
-)
+) {
+    /** The latest Logitech packets, newest first, with or without those that only keep the connection up. */
+    fun logitechList(hideUpkeep: Boolean): List<LogitechPacket> =
+        (if (hideUpkeep) logitechPackets.filter { !it.upkeep } else logitechPackets).take(40)
+}
 
 @Serializable
 data class BtChannelStat(val channel: Int, val ok: Long, val bad: Long, val seconds: Double)
@@ -272,6 +278,8 @@ data class LogitechDevice(
 data class LogitechPacket(
     val ago: Double, val mhz: Int, val addr: String, @SerialName("from_receiver") val fromReceiver: Boolean,
     val kind: String, val bytes: Int, val snr: Float, val repeat: Boolean,
+    /** A keep-alive or ACK, which only keeps the connection up. */
+    val upkeep: Boolean = false,
 )
 
 @Serializable
