@@ -80,6 +80,8 @@ pub struct Packet {
     /// frequency, MHz
     pub mhz: u16,
     pub addr: u32,
+    /// start value of the checksum as read off this packet; right if `crc_ok`
+    pub crc_init: u32,
     /// 2 Mbit/s instead of 1
     pub fast: bool,
     pub crc_ok: bool,
@@ -183,8 +185,6 @@ pub struct Receiver {
 
 /// What could be read from a burst.
 struct Reading {
-    addr: u32,
-    crc_init: u32,
     packet: Packet,
 }
 
@@ -302,7 +302,7 @@ impl Receiver {
         let mut kept: Vec<Reading> = Vec::new();
         for r in found {
             let copy = |q: &Reading| {
-                q.addr == r.addr && (q.packet.t_us - r.packet.t_us).abs() < 20.0
+                q.packet.addr == r.packet.addr && (q.packet.t_us - r.packet.t_us).abs() < 20.0
             };
             if !kept.iter().any(copy) {
                 kept.push(r);
@@ -311,16 +311,16 @@ impl Receiver {
         kept.sort_by(|a, b| a.packet.t_us.total_cmp(&b.packet.t_us));
         for r in kept {
             let t = r.packet.t_us;
-            let k = self.known.entry(r.addr).or_insert(Known {
-                crc_init: r.crc_init,
+            let k = self.known.entry(r.packet.addr).or_insert(Known {
+                crc_init: r.packet.crc_init,
                 sure: false,
                 fast: r.packet.fast,
                 last_us: f64::NEG_INFINITY,
             });
-            let agrees = k.crc_init == r.crc_init;
+            let agrees = k.crc_init == r.packet.crc_init;
             if !k.sure {
                 k.sure = agrees && k.last_us.is_finite();
-                k.crc_init = r.crc_init;
+                k.crc_init = r.packet.crc_init;
             }
             k.last_us = t;
             if k.sure {
@@ -412,8 +412,8 @@ impl Receiver {
     }
 
     fn fits_known(&self, r: &Reading) -> bool {
-        let k = self.known.get(&r.addr);
-        k.is_some_and(|k| k.crc_init == r.crc_init && k.fast == r.packet.fast)
+        let k = self.known.get(&r.packet.addr);
+        k.is_some_and(|k| k.crc_init == r.packet.crc_init && k.fast == r.packet.fast)
     }
 
     /// Reads `z`, 4 samples per bit, with `margin` samples of surroundings.
@@ -551,13 +551,12 @@ impl Receiver {
         let start = reader.edge - preamble * SPS;
         let rate = if fast { 8.0 } else { 4.0 };
         Some(Reading {
-            addr,
-            crc_init: crc_start(crc, &bytes[..2 + len]),
             packet: Packet {
                 t_us: start as f64 / rate,
                 dur_us: ((end - start) as f64 / rate) as f32,
                 mhz,
                 addr,
+                crc_init: crc_start(crc, &bytes[..2 + len]),
                 fast,
                 crc_ok: false,
                 bytes: len,
@@ -596,6 +595,8 @@ const MAX_ROWS: usize = 200;
 #[derive(Clone, Debug, Default)]
 pub struct Connection {
     pub addr: u32,
+    /// start value of the checksum
+    pub crc_init: u32,
     pub fast: bool,
     /// with a good CRC, and with a bad one
     pub packets: u64,
@@ -732,7 +733,7 @@ impl Table {
             tr.last = Some((end, p.mhz, from_peripheral, p.rssi_db));
             return;
         }
-        c.fast = p.fast;
+        (c.fast, c.crc_init) = (p.fast, p.crc_init);
         c.packets += 1;
         c.rssi_db = if c.packets == 1 {
             p.rssi_db
@@ -784,13 +785,17 @@ impl Table {
     }
 
     /// The preamble looks like the bits next to it, so now and then a packet is read a few bits
-    /// off, and always with the same result: that is no other connection.
+    /// off, and always with the same result: that is no other connection. Neither is one with the
+    /// same start value of the checksum, which is random and has 24 bits: there a bit of the
+    /// address was misread, which the checksum doesn't cover.
     fn is_ghost(&self, addr: u32) -> bool {
-        let packets = |a: u32| self.tracks.get(&a).map_or(0, |t| t.con.packets);
-        let own = packets(addr);
-        self.tracks
-            .keys()
-            .any(|&a| a != addr && shifted(a, addr) && packets(a) > own)
+        let Some(own) = self.tracks.get(&addr).map(|t| &t.con) else {
+            return false;
+        };
+        self.tracks.values().map(|t| &t.con).any(|c| {
+            let same_start = c.packets > 0 && own.packets > 0 && c.crc_init == own.crc_init;
+            c.addr != addr && c.packets > own.packets && (same_start || shifted(c.addr, addr))
+        })
     }
 
     /// Forgets connections of which hardly anything was heard for a minute.
@@ -950,6 +955,24 @@ pub mod tests {
     fn shifted_addresses() {
         assert!(shifted(0xB936_6F15, 0x5C9B_378A) && shifted(0xB066_6D15, 0x5833_368A));
         assert!(shifted(0xB936_6F15, 0x9366_F155) && !shifted(0xB936_6F15, 0xB066_6D15));
+    }
+
+    /// The checksum doesn't cover the address, so one read wrong twice looks like a connection.
+    #[test]
+    fn misread_address() {
+        let mut x = noise(3_000_000, 25.0, 12);
+        let other = (LINK.0 ^ 0x6000_0000, LINK.1);
+        for (k, link) in [LINK, LINK, other, LINK, other, LINK].into_iter().enumerate() {
+            add_packet(&mut x, 100_000 + k * 300_000, 2451, 2450, 0.0, false, link, &[1, 0]);
+        }
+        let mut t = Table::default();
+        for p in receive(&x, 2451) {
+            t.add(&p, 0.0);
+        }
+        assert_eq!(t.tracks.len(), 2);
+        let addrs: Vec<u32> = t.connections(0.2).iter().map(|c| c.addr).collect();
+        assert_eq!(addrs, [LINK.0]);
+        assert!(t.rows().iter().all(|r| r.addr == LINK.0));
     }
 
     #[test]
