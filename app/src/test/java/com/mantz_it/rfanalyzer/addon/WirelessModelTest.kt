@@ -1,10 +1,12 @@
 package com.mantz_it.rfanalyzer.addon
 
 import com.mantz_it.rfanalyzer.addon.wireless.BtTables
+import com.mantz_it.rfanalyzer.addon.wireless.HackrfGains
 import com.mantz_it.rfanalyzer.addon.wireless.WifiTables
 import com.mantz_it.rfanalyzer.addon.wireless.WirelessChannels
 import com.mantz_it.rfanalyzer.addon.wireless.WirelessSettings
 import com.mantz_it.rfanalyzer.addon.wireless.parseWirelessTables
+import com.mantz_it.rfanalyzer.addon.wireless.wirelessJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,5 +75,15 @@ class WirelessModelTest {
         assertTrue(s.toParams(wifi = true).contains("\"threshold_db\":8.0"))
         assertTrue(s.copy(band5 = true).toParams(wifi = true).contains("\"threshold_db\":5.0"))
         assertTrue(s.toParams(wifi = false).contains("\"mode\":\"bt\""))
+    }
+
+    @Test
+    fun gainsChangedInTheModesStayTheirs() {
+        val others = HackrfGains(amp = true, lna = 32, vga = 42)
+        assertEquals(null, WirelessSettings().keepingGains(now = others, before = others).gains)
+        val changed = WirelessSettings().keepingGains(now = HackrfGains.recommended, before = others)
+        assertEquals(HackrfGains.recommended, changed.gains)
+        assertEquals(others, changed.keepingGains(now = others, before = others).gains)
+        assertEquals(changed, wirelessJson.decodeFromString<WirelessSettings>(wirelessJson.encodeToString(WirelessSettings.serializer(), changed)))
     }
 }

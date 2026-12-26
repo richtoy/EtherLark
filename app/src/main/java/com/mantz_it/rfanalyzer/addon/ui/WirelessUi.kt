@@ -33,6 +33,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -59,11 +60,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.mantz_it.rfanalyzer.addon.wireless.BtClassicNet
 import com.mantz_it.rfanalyzer.addon.wireless.BtDevice
 import com.mantz_it.rfanalyzer.addon.wireless.BtTables
+import com.mantz_it.rfanalyzer.addon.wireless.HackrfGains
 import com.mantz_it.rfanalyzer.addon.wireless.LocalWireless
 import com.mantz_it.rfanalyzer.addon.wireless.WifiNetwork
 import com.mantz_it.rfanalyzer.addon.wireless.WifiTables
 import com.mantz_it.rfanalyzer.addon.wireless.WirelessChannels
 import com.mantz_it.rfanalyzer.addon.wireless.WirelessSettings
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
@@ -124,10 +127,17 @@ private fun Warnings(rateOk: Boolean, dropped: Long, load: Float) {
 @Composable
 private fun Gains() {
     val radio = LocalWireless.radio?.takeIf { it.canTune() } ?: return
-    var shown by remember { mutableStateOf(radio.gains()) }
+    var shown by remember { mutableStateOf(radio.gains) }
+    // they can change elsewhere: in the Source tab, or on entering the mode
+    LaunchedEffect(radio) {
+        while (true) {
+            shown = radio.gains
+            delay(500)
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Gain: $shown", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        TextButton(onClick = { radio.setRecommendedGains(); shown = radio.gains() }) { Text("Use recommended") }
+        Text("Gain: amp ${if (shown.amp) "on" else "off"}, LNA ${shown.lna} dB, VGA ${shown.vga} dB", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = { radio.gains = HackrfGains.recommended; shown = radio.gains }) { Text("Use recommended") }
     }
 }
 

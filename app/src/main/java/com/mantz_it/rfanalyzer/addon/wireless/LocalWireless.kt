@@ -52,17 +52,11 @@ object LocalWireless {
         fun isFile(): Boolean
         /** While an IQ recording runs the frequency stays. */
         fun isRecording(): Boolean
-        fun tuning(): Tuning
-        fun tune(tuning: Tuning)
-        /** E.g. "amp on, LNA 32 dB, VGA 20 dB". */
-        fun gains(): String
-        fun setRecommendedGains()
+        fun tuning(): RadioTuning
+        fun tune(tuning: RadioTuning)
+        /** The HackRF's gains, also while another source is chosen. */
+        var gains: HackrfGains
     }
-
-    /** The source's rate and frequency, the visible band and the channel. */
-    data class Tuning(
-        val rate: Long, val source: Long, val viewSpan: Long, val viewCenter: Long, val channel: Long, val channelWidth: Int? = null,
-    )
 
     @Volatile var radio: Radio? = null
 
@@ -87,8 +81,12 @@ object LocalWireless {
     private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var loop: Job? = null
-    /** The tuning before the mode was chosen, for going back to it. */
-    private var before: Tuning? = null
+    /** Kept over restarts: the app may be ended in one of the modes. */
+    private var before: RadioBefore? = null
+        set(value) {
+            field = value
+            prefs?.edit()?.putString("before", value?.let { wirelessJson.encodeToString(RadioBefore.serializer(), it) })?.apply()
+        }
     private var lastSource = 0L
 
     fun DemodulationMode.isWireless() = this == DemodulationMode.WIFI || this == DemodulationMode.BT
@@ -96,13 +94,17 @@ object LocalWireless {
     fun init(context: Context) {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs?.getString("settings", null)?.let {
-            try {
-                _settings.value = wirelessJson.decodeFromString<WirelessSettings>(it)
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "init: unreadable settings: ${e.message}")
-            }
+        try {
+            prefs?.getString("settings", null)?.let { _settings.value = wirelessJson.decodeFromString<WirelessSettings>(it) }
+            prefs?.getString("before", null)?.let { before = wirelessJson.decodeFromString<RadioBefore>(it) }
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "init: unreadable settings: ${e.message}")
         }
+    }
+
+    private fun save(newSettings: WirelessSettings) {
+        _settings.value = newSettings
+        prefs?.edit()?.putString("settings", wirelessJson.encodeToString(WirelessSettings.serializer(), newSettings))?.apply()
     }
 
     // ------------------------------------------------------------------ from AnalyzerService (main thread)
@@ -111,15 +113,22 @@ object LocalWireless {
     fun onModeChanged(newMode: DemodulationMode) {
         val r = radio ?: return
         if (newMode.isWireless()) {
-            if (mode == null && !r.isFile()) before = r.tuning()
+            if (mode == null && before == null && !r.isFile()) { // before is set if the app was ended in the mode
+                before = RadioBefore(r.tuning(), r.gains)
+                _settings.value.gains?.let { r.gains = it }
+            }
             mode = newMode
             nativeLock.read { native?.setParams(_settings.value.toParams(wifiMode)) }
             tuneTo(_settings.value.sourceFrequency(wifiMode))
         } else if (mode != null) {
             mode = null
             stop()
-            // unless something else was tuned already (a bookmark, an FM preset)
-            before?.let { if (r.tuning().source == lastSource && !r.isRecording()) r.tune(it) }
+            before?.let {
+                save(_settings.value.keepingGains(now = r.gains, before = it.gains))
+                r.gains = it.gains
+                // unless something else was tuned already (a bookmark, an FM preset)
+                if (r.tuning().source == lastSource && !r.isRecording()) r.tune(it.tuning)
+            }
             before = null
         }
     }
@@ -177,14 +186,14 @@ object LocalWireless {
         val t = r.tuning()
         val classic = !wifiMode && WirelessChannels.isClassic(_settings.value.btChannel)
         val channel = if (wifiMode || classic) source else source + WirelessChannels.BLE_TUNE_OFFSET
-        if (t.source == source && t.rate == WIRELESS_RATE && t.channel == channel) return
         if (r.isRecording() && (t.source != source || t.rate != WIRELESS_RATE)) return
         lastSource = source
+        if (t.source == source && t.rate == WIRELESS_RATE && t.channel == channel) return
         // The visible band moves along with the channel; coming from elsewhere, all of it is shown.
         val followed = t.viewCenter + (source - t.source)
         val fits = t.rate == WIRELESS_RATE && t.source > 2_000_000_000 &&
             followed - t.viewSpan / 2 >= source - WIRELESS_RATE / 2 && followed + t.viewSpan / 2 <= source + WIRELESS_RATE / 2
-        r.tune(Tuning(
+        r.tune(RadioTuning(
             WIRELESS_RATE, source, if (fits) t.viewSpan else WIRELESS_RATE, if (fits) followed else source, channel,
             channelWidth = if (wifiMode) 20_000_000 else if (classic) 19_000_000 else 2_000_000,
         ))
@@ -201,8 +210,7 @@ object LocalWireless {
 
     fun change(newSettings: WirelessSettings) {
         if (newSettings == _settings.value) return
-        _settings.value = newSettings
-        prefs?.edit()?.putString("settings", wirelessJson.encodeToString(WirelessSettings.serializer(), newSettings))?.apply()
+        save(newSettings)
         if (mode == null) return
         val running = nativeLock.read { native?.setParams(newSettings.toParams(wifiMode)) != null }
         if (!running) tuneTo(newSettings.sourceFrequency(wifiMode)) // else the loop does

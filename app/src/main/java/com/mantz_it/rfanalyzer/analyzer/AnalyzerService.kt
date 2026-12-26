@@ -53,7 +53,9 @@ import com.mantz_it.rfanalyzer.BuildConfig
 import com.mantz_it.rfanalyzer.database.AppStateRepository
 import com.mantz_it.rfanalyzer.digiext.DigitalExtensionConnection
 import com.mantz_it.rfanalyzer.digiext.ExtensionLink
+import com.mantz_it.rfanalyzer.addon.wireless.HackrfGains
 import com.mantz_it.rfanalyzer.addon.wireless.LocalWireless
+import com.mantz_it.rfanalyzer.addon.wireless.RadioTuning
 import com.mantz_it.rfanalyzer.addon.wireless.LocalWireless.isWireless
 import com.mantz_it.rfanalyzer.digiext.LocalDecoders
 import com.mantz_it.rfanalyzer.addon.LocalExtensionConnection
@@ -353,9 +355,9 @@ class AnalyzerService : Service() {
         override fun canTune() = asr.sourceType.value == SourceType.HACKRF
         override fun isFile() = asr.sourceType.value == SourceType.FILESOURCE
         override fun isRecording() = asr.recordingRunning.value
-        override fun tuning() = LocalWireless.Tuning(asr.sourceSampleRate.value, asr.sourceFrequency.value,
+        override fun tuning() = RadioTuning(asr.sourceSampleRate.value, asr.sourceFrequency.value,
             asr.viewportSampleRate.value, asr.viewportFrequency.value, asr.channelFrequency.value)
-        override fun tune(tuning: LocalWireless.Tuning) {
+        override fun tune(tuning: RadioTuning) {
             asr.sourceSampleRate.set(tuning.rate)
             asr.sourceFrequency.set(tuning.source)
             tuning.channelWidth?.let { asr.channelWidth.set(it) }
@@ -363,14 +365,14 @@ class AnalyzerService : Service() {
             asr.viewportFrequency.set(tuning.viewCenter)
             asr.channelFrequency.set(tuning.channel)
         }
-        override fun gains() = "amp ${if (asr.hackrfAmplifierEnabled.value) "on" else "off"}, " +
-            "LNA ${asr.hackrfLnaGainSteps[asr.hackrfLnaGainIndex.value]} dB, VGA ${asr.hackrfVgaGainSteps[asr.hackrfVgaGainIndex.value]} dB"
-        // Measured with the Windows app, 2.4 and 5 GHz: more gain overloads the HackRF
-        override fun setRecommendedGains() {
-            asr.hackrfAmplifierEnabled.set(true)
-            asr.hackrfLnaGainIndex.set(asr.hackrfLnaGainSteps.indexOf(32))
-            asr.hackrfVgaGainIndex.set(asr.hackrfVgaGainSteps.indexOf(20))
-        }
+        override var gains: HackrfGains
+            get() = HackrfGains(asr.hackrfAmplifierEnabled.value, asr.hackrfLnaGainSteps[asr.hackrfLnaGainIndex.value],
+                asr.hackrfVgaGainSteps[asr.hackrfVgaGainIndex.value])
+            set(value) {
+                asr.hackrfAmplifierEnabled.set(value.amp)
+                asr.hackrfLnaGainIndex.set(asr.hackrfLnaGainSteps.indexOf(value.lna).coerceAtLeast(0))
+                asr.hackrfVgaGainIndex.set(asr.hackrfVgaGainSteps.indexOf(value.vga).coerceAtLeast(0))
+            }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

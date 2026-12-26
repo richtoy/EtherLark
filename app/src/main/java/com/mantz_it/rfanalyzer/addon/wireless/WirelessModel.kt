@@ -55,6 +55,25 @@ object WirelessChannels {
     fun btSourceFrequency(channel: Int) = btFrequency(channel) - if (isClassic(channel)) 0 else BLE_TUNE_OFFSET
 }
 
+/** The HackRF's gains, dB. */
+@Serializable
+data class HackrfGains(val amp: Boolean, val lna: Int, val vga: Int) {
+    companion object {
+        /** Measured with the Windows app on 2.4 and 5 GHz: more gain overloads the HackRF. */
+        val recommended = HackrfGains(amp = true, lna = 32, vga = 20)
+    }
+}
+
+/** The source's rate and frequency, the visible band and the channel. */
+@Serializable
+data class RadioTuning(
+    val rate: Long, val source: Long, val viewSpan: Long, val viewCenter: Long, val channel: Long, val channelWidth: Int? = null,
+)
+
+/** What the radio was set to before a WiFi or Bluetooth mode was chosen, for going back to it. */
+@Serializable
+data class RadioBefore(val tuning: RadioTuning, val gains: HackrfGains)
+
 /** What the user chose; kept over restarts. */
 @Serializable
 data class WirelessSettings(
@@ -68,10 +87,16 @@ data class WirelessSettings(
     val threshold5: Float = 5f,
     val btChannel: Int = 37,
     val btDwellMs: Int = 2000,
+    /** The gains of these modes; null: never changed in them, so the ones of the other modes apply. */
+    val gains: HackrfGains? = null,
 ) {
     val wifiChannel get() = if (band5) wifiChannel5 else wifiChannel24
     val threshold get() = if (band5) threshold5 else threshold24
     val btCycling get() = btChannel == WirelessChannels.BLE_CYCLE || btChannel == WirelessChannels.CLASSIC_CYCLE
+
+    /** After leaving the modes with the gains [now], entered with [before]: a change stays theirs. */
+    fun keepingGains(now: HackrfGains, before: HackrfGains) =
+        if (gains != null || now != before) copy(gains = now) else this
 
     fun withWifiChannel(channel: Int) =
         if (channel > 14) copy(band5 = true, wifiChannel5 = channel, wifiScan = false)
