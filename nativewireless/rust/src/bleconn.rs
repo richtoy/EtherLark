@@ -168,6 +168,9 @@ pub struct Receiver {
     patterns: Vec<[C32; WINDOW_LEN]>,
     /// addresses heard, the sure ones and candidates
     known: HashMap<u32, Known>,
+    /// DIAG: bursts: start µs, MHz, steps, level dB, stage reached (0 = duration), address
+    pub trace: Option<Vec<(f64, u16, usize, f32, u8, u32)>>,
+    stage: std::cell::Cell<u8>,
 }
 
 /// What could be read from a burst.
@@ -206,6 +209,8 @@ impl Receiver {
             noise: [0.0; CHANNELS],
             patterns: bit_patterns(MOD_INDEX),
             known: HashMap::new(),
+            trace: None,
+            stage: Default::default(),
         }
     }
 
@@ -331,14 +336,22 @@ impl Receiver {
                 break;
             }
             let mut next = i + 1;
+            self.stage.set(0);
+            let mut got = 0;
             if (MIN_STEPS..=MAX_STEPS).contains(&steps) {
                 let z = &y[i * AVG - MARGIN..(i + steps) * AVG + MARGIN];
                 if let Some(mut r) = self.burst(z, self.mhz(ch)) {
                     r.packet.t_us +=
                         (self.base[ch] + (i * AVG - MARGIN) as u64) as f64 / PER_US as f64;
+                    got = r.addr;
                     out.push(r);
                     next = i + steps;
                 }
+            }
+            let t = (self.base[ch] + (i * AVG) as u64) as f64 / PER_US as f64;
+            let (mhz, stage) = (self.mhz(ch), self.stage.get());
+            if let Some(l) = &mut self.trace {
+                l.push((t, mhz, steps, 10.0 * level.log10(), stage, got));
             }
             i = next;
         }
@@ -381,8 +394,10 @@ impl Receiver {
             .collect();
         let body = &v[first + SPS..v.len().min(last)];
         if body.iter().map(|v| v.abs()).sum::<f32>() > MAX_ADVANCE * body.len() as f32 {
+            self.stage.set(self.stage.get().max(1));
             return None;
         }
+        self.stage.set(self.stage.get().max(2));
         // Preamble and the address's first bit alternate. Nine bits, the outer ones counted
         // half, so that a frequency error cancels out.
         let full = mean_power(&z[first + SPS..last - SPS]);
@@ -454,6 +469,7 @@ impl Receiver {
             let b = (0..8).fold(0, |b, k| b | ((reader.bit(40 + k) > 0.0) as u8) << k);
             w.byte(b) as usize
         };
+        self.stage.set(self.stage.get().max(3));
         if !fits(length(&reader)) {
             return None;
         }
@@ -464,6 +480,7 @@ impl Receiver {
             (0..8).fold(0, |b, k| b | ((reader.bit(from + k) > 0.0) as u8) << k)
         };
         let addr = u32::from_le_bytes(std::array::from_fn(|i| byte(8 * i)));
+        self.stage.set(self.stage.get().max(4));
         if !valid_address(addr) {
             return None;
         }
@@ -472,6 +489,7 @@ impl Receiver {
             return None;
         }
         let mut white = Whitener::new(data_channel(mhz)?);
+        self.stage.set(self.stage.get().max(5));
         let header = [white.byte(byte(32)), white.byte(byte(40))];
         let len = header[1] as usize;
         let end = reader.edge + size(len);
