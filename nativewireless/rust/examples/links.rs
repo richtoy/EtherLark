@@ -64,9 +64,9 @@ fn main() {
                 let off = (t - m) - ((t - m) / 7500.0).round() * 7500.0;
                 if got == c.addr {
                     read += 1;
-                } else if off.abs() < 12.0 && db > -30.0 {
+                } else if (-22.0..12.0).contains(&off) && stage > 1 && !trace.iter().any(|o| (o.0 - t).abs() < 70.0 && o.1 != mhz && o.3 > db + 6.0) {
                     stages[stage as usize] += 1;
-                    if shown < 25 {
+                    if shown < 20 {
                         shown += 1;
                         println!("      {:9.0} (+{:6.0}) {mhz} MHz {steps} steps {db:.0} dB stage {stage} off {off:.0} got {got:08X}", t, t - last);
                     }

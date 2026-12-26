@@ -61,8 +61,10 @@ const MAX_ADVANCE: f32 = 1.42;
 const MIN_CLEAR: f32 = 2.4;
 /// Alignments tried per burst besides those at its very start.
 const MAX_TRIES: usize = 6;
-/// How far the packet's end may be from the burst's, bits.
-const END_SLACK: usize = 7;
+/// How far the packet's end may be from the burst's, µs.
+const END_SLACK_US: usize = 6;
+/// Some transmitters send a bare carrier before the packet: Logi Bolt 14 µs.
+const CARRIER_US: usize = 20;
 /// Of advertising, which is no connection.
 const ADVERTISING: u32 = 0x8E89_BED6;
 /// A candidate address is forgotten after this time, µs.
@@ -278,8 +280,19 @@ impl Receiver {
                 self.y[ch].clear();
             }
         }
-        found.sort_by(|a, b| a.packet.t_us.total_cmp(&b.packet.t_us));
+        // a strong packet is also heard on the channels beside its own: keep the strongest
+        found.sort_by(|a, b| b.packet.rssi_db.total_cmp(&a.packet.rssi_db));
+        let mut kept: Vec<Reading> = Vec::new();
         for r in found {
+            let copy = |q: &Reading| {
+                q.addr == r.addr && (q.packet.t_us - r.packet.t_us).abs() < 20.0
+            };
+            if !kept.iter().any(copy) {
+                kept.push(r);
+            }
+        }
+        kept.sort_by(|a, b| a.packet.t_us.total_cmp(&b.packet.t_us));
+        for r in kept {
             let t = r.packet.t_us;
             let k = self.known.entry(r.addr).or_insert(Known {
                 crc_init: r.crc_init,
@@ -404,10 +417,18 @@ impl Receiver {
         let w: Vec<f32> = (0..v.len())
             .map(|n| if n < SPS { 0.0 } else { turn(n).im / full })
             .collect();
+        // The longer preamble has the same again before that.
         let clear = |s: usize| {
-            let at = |b: usize| w[s + (b + 1) * SPS];
-            let sum = |from: usize| (from..9).step_by(2).map(at).sum::<f32>();
-            (sum(0) - 0.5 * (at(0) + at(8)) - sum(1)).abs()
+            let nine = |s: usize| {
+                let at = |b: usize| w[s + (b + 1) * SPS];
+                let sum = |from: usize| (from..9).step_by(2).map(at).sum::<f32>();
+                sum(0) - 0.5 * (at(0) + at(8)) - sum(1)
+            };
+            match s.checked_sub(8 * SPS) {
+                Some(b) if fast => (nine(s) + nine(b)).abs() / 2.0,
+                _ if fast => 0.0,
+                _ => nine(s).abs(),
+            }
         };
         // Where the address starts follows from the nine bits' end. The burst may start with bare
         // carrier; its end is known.
@@ -419,7 +440,8 @@ impl Receiver {
             .filter(|&i| c[i] > c[i - 1] && c[i] >= c[i + 1] && c[i] > MIN_CLEAR)
             .collect();
         // Usually it is where the power rises. Other places alternate too, often more clearly.
-        let usual = first + (preamble - 4) * SPS - earliest;
+        let carrier = CARRIER_US * if fast { 2 * SPS } else { SPS };
+        let usual = first + (preamble - 4) * SPS + carrier - earliest;
         starts.sort_by(|&a, &b| (a > usual).cmp(&(b > usual)).then(c[b].total_cmp(&c[a])));
         starts.truncate(starts.iter().filter(|&&i| i <= usual).count() + MAX_TRIES);
         let mut best: Option<Reading> = None;
@@ -462,7 +484,8 @@ impl Receiver {
             return None;
         }
         // the length first: that rules out most wrong starts
-        let fits = |len: usize| (reader.edge + size(len)).abs_diff(last) <= END_SLACK * SPS;
+        let slack = END_SLACK_US * if fast { 2 * PER_US } else { PER_US };
+        let fits = |len: usize| (reader.edge + size(len)).abs_diff(last) <= slack;
         let length = |reader: &BitReader| {
             let mut w = Whitener::new(data_channel(mhz).unwrap_or(0));
             w.byte(0);
@@ -496,7 +519,7 @@ impl Receiver {
         // LLID 0 and the header's top bits are reserved
         if header[0] & 3 == 0
             || header[0] & 0xC0 != 0
-            || end.abs_diff(last) > END_SLACK * SPS
+            || end.abs_diff(last) > slack
             || end + 2 * SPS >= z.len()
         {
             return None;
@@ -894,6 +917,26 @@ pub mod tests {
                 let cfo = if k % 3 == 0 { 60e3 } else { -40e3 };
                 assert!((p.cfo_hz - cfo).abs() < 10e3, "{}", p.cfo_hz);
             }
+        }
+    }
+
+    /// Logi Bolt's transmitters send a bare carrier for 14 µs before the packet.
+    #[test]
+    fn carrier_before_the_packet() {
+        for (fast, snr) in [(false, 30.0), (true, 30.0), (false, 16.0), (true, 16.0)] {
+            let mut x = noise(4_100_000, snr, 21);
+            for k in 0..100 {
+                let at = 20_000 + k * 40_000;
+                let phase = |i: usize| -std::f32::consts::TAU * 5e6 * i as f32 / 20e6;
+                for i in 0..280 {
+                    x[at - 280 + i] += C32::from_polar(0.1, phase(i));
+                }
+                let pdu = if k % 3 == 0 { data(18) } else { vec![1, 0] };
+                add_packet(&mut x, at, 2451, 2446, 0.0, fast, LINK, &pdu);
+            }
+            let p = receive(&x, 2451);
+            assert!(p.len() >= 95, "fast {fast}, {snr} dB: {}", p.len());
+            assert!(p.iter().all(|p| p.crc_ok && p.mhz == 2446));
         }
     }
 
