@@ -86,9 +86,11 @@ impl Session {
     }
 
     /// Centre frequency the radio should be on now. While scanning, call it often enough for
-    /// the dwell time: a step is taken when the time on the current channel is over.
+    /// the dwell time: a step is taken when the time on the current channel is over, unless a
+    /// Logitech device is in use there.
     pub fn tune_freq(&mut self) -> u64 {
-        if self.params.scanning() && self.since.elapsed() >= self.params.dwell() {
+        let due = self.params.scanning() && self.since.elapsed() >= self.params.dwell();
+        if due && !worker::scan_held(&self.tables) {
             self.step += 1;
             self.since = Instant::now();
         }
@@ -253,6 +255,7 @@ fn bt_json(s: &BleStatus) -> Value {
             })
         }).collect::<Vec<_>>(),
         "logitech_s": s.logitech_s,
+        "held": s.held,
         "logitech": s.logitech.iter().take(MAX_DEVICES).map(|d| json!({
             "addr": logitech::fmt_addr(&d.addr), "what": d.what, "packets": d.packets,
             "repeats": d.repeats, "answers": d.answers, "per_s": d.per_s, "max_per_s": d.max_per_s,
@@ -400,6 +403,21 @@ mod tests {
         let packets = v["logitech_packets"].as_array().unwrap();
         assert_eq!(packets.len(), 8);
         assert_eq!(packets.iter().filter(|p| p["upkeep"] == true).count(), 4);
+    }
+
+    #[test]
+    fn cycle_stays_with_a_device_in_use() {
+        let mut s = Session::new(params_from_json(r#"{"mode":"bt","bt_channel":110,"bt_dwell_ms":200}"#));
+        let first = s.tune_freq();
+        // no samples come in, so the decoder's own tables stay out of the way until it publishes
+        let hold = |s: &Session, held| {
+            s.tables.lock().ble = Some(BleStatus { held, ..Default::default() });
+        };
+        std::thread::sleep(Duration::from_millis(210));
+        hold(&s, true);
+        assert_eq!(s.tune_freq(), first);
+        hold(&s, false);
+        assert_ne!(s.tune_freq(), first);
     }
 
     #[test]

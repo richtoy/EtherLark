@@ -236,6 +236,8 @@ data class BtTables(
     @SerialName("is_logitech") val isLogitech: Boolean = false,
     /** Seconds listened for Logitech's devices. */
     @SerialName("logitech_s") val logitechS: Double = 0.0,
+    /** Cycling, but staying on this range because a Logitech device is in use here. */
+    val held: Boolean = false,
     val logitech: List<LogitechDevice> = emptyList(),
     @SerialName("logitech_packets") val logitechPackets: List<LogitechPacket> = emptyList(),
     val packets: List<BtPacket> = emptyList(),

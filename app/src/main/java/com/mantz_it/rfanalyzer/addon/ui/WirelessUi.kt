@@ -458,7 +458,7 @@ private fun BluetoothStatus(s: BtTables, set: WirelessSettings) {
         else -> "Channel $now · ${WirelessChannels.btFrequency(now) / 1_000_000} MHz"
     }
     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-    if (logitech) Hint("Listened for %.0f s".format(Locale.US, s.logitechS))
+    if (logitech) Hint("Listened for %.0f s".format(Locale.US, s.logitechS) + if (!set.btCycling) "" else if (s.held) " · staying here while a device is in use" else " · cycling through the ranges")
     else if (!classic) Hint("${s.perChannel.sumOf { it.ok }} packets, ${s.perChannel.sumOf { it.bad }} with errors")
     else Hint("Listened for %.0f s".format(Locale.US, s.classicS))
     Warnings(s.rateOk, s.dropped, s.load)
