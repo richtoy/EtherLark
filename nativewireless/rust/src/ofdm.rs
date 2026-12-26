@@ -424,7 +424,8 @@ fn demod_inner(x: &[C32], payload: bool) -> OfdmResult {
     let deint: Vec<f32> = (0..48).map(|k| llr[perm[k]]).collect();
     let bits = viterbi(&deint, 24);
     let parity = bits[..17].iter().fold(0u8, |a, &b| a ^ b);
-    if parity != bits[17] || bits[18..24].iter().any(|&b| b != 0) || bits[4] != 0 {
+    // (the last tail bit has only one pair of coded bits: with deep fades it is often wrong)
+    if parity != bits[17] || bits[18..23].iter().any(|&b| b != 0) || bits[4] != 0 {
         return OfdmResult::BadSignal;
     }
     let Some(rate) = rate_from_bits([bits[0], bits[1], bits[2], bits[3]]) else {
@@ -586,20 +587,13 @@ fn synchronise(x: &[C32]) -> Option<(Vec<C32>, Sync)> {
     if hi <= lo {
         return None;
     }
-    let (mut best, mut bp) = (0f32, 0usize);
-    for n in lo..hi {
-        let v = corr(n, &y);
-        if v > best {
-            best = v;
-            bp = n;
-        }
-    }
-    // the LTF has two identical symbols: the peak may be the second one
-    let t1 = if bp >= 64 && corr(bp - 64, &y) > 0.6 * best {
-        bp - 64
-    } else {
-        bp
-    };
+    // The LTF has two identical symbols: only at the first one is there a match both here and 64
+    // samples later. (Judging the match 64 samples before the best one by its size failed with
+    // strong echoes: the end of the STF and the cyclic prefix look alike enough.)
+    let first = lo - 64;
+    let match_at: Vec<f32> = (first..hi + 64).map(|n| corr(n, &y)).collect();
+    let pair = |n: usize| match_at[n - first] + match_at[n - first + 64];
+    let t1 = (first..hi).max_by(|&a, &b| pair(a).total_cmp(&pair(b)))?;
     if t1 + 128 + 80 > x.len() || t1 + 128 > y.len() {
         return None;
     }
@@ -926,6 +920,41 @@ pub mod tests {
             assert_eq!(f.psdu, psdu);
             assert!((f.cfo_hz - 37_000.0).abs() < 5_000.0, "cfo {}", f.cfo_hz);
         }
+    }
+
+    /// Beacons (6 Mbit/s) through an echo nearly as strong as the direct signal: it leaves parts of
+    /// the channel some 25 dB weaker, whichever its delay (0.05 to 0.6 µs) and phase.
+    #[test]
+    fn strong_echoes() {
+        let psdu = super::super::wifi::tests::beacon_psdu("echo", [0x02, 7, 7, 7, 7, 7], 44);
+        let sig = ofdm_packet(&psdu, 6);
+        let (mut ok, mut all) = (0, 0);
+        for delay in 1..=12usize {
+            for phase in 0..8 {
+                let e = C32::from_polar(0.9, std::f32::consts::TAU * phase as f32 / 8.0);
+                let mut y = sig.clone();
+                y.resize(sig.len() + delay, C32::new(0.0, 0.0));
+                for n in 0..sig.len() {
+                    y[n + delay] += sig[n] * e;
+                }
+                let x = channel(&y, 15_000.0, 25.0, (delay * 8 + phase) as u32);
+                all += 1;
+                ok += matches!(ofdm_demod(&x[960..]), OfdmResult::Frame(f) if f.fcs_ok) as u32;
+            }
+        }
+        eprintln!("{ok} of {all} read");
+        assert!(ok * 100 >= all * 97, "{ok} of {all} read");
+    }
+
+    /// Noise has no header.
+    #[test]
+    fn noise_is_no_packet() {
+        let x = channel(&vec![C32::new(1e-3, 0.0); 200_000], 0.0, -40.0, 3);
+        let found = (0..x.len() - 2000)
+            .step_by(400)
+            .filter(|&at| matches!(ofdm_demod(&x[at..at + 2000]), OfdmResult::Frame(_)))
+            .count();
+        assert_eq!(found, 0);
     }
 
     #[test]
