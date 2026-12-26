@@ -144,6 +144,11 @@ fn wifi_json(s: &WifiStatus) -> Value {
             ]
         })
         .collect();
+    // a network's signal goes with the noise of the channel it was heard on, not of the current one
+    let noise_on = |ch: u8| {
+        let c = s.channels.iter().find(|c| c.channel == ch && c.seconds > 0.0);
+        c.map_or(s.noise_db, |c| c.noise_db)
+    };
     json!({
         "mode": "wifi",
         "channel": s.channel,
@@ -166,7 +171,7 @@ fn wifi_json(s: &WifiStatus) -> Value {
         "networks": s.networks.iter().take(MAX_DEVICES).map(|n| json!({
             "bssid": fmt_mac(&n.bssid), "ssid": n.ssid,
             "channel": if n.channel > 0 { n.channel } else { n.heard_on },
-            "security": n.security, "snr": n.rssi_db - s.noise_db, "dbfs": n.rssi_db,
+            "security": n.security, "snr": n.rssi_db - noise_on(n.heard_on), "dbfs": n.rssi_db,
             "beacons": n.beacons + n.probe_responses, "nominal_ms": n.nominal_ms,
             "measured_ms": n.measured_ms, "rate_kbps": n.rate_kbps, "ago": ago(s.now, n.last_s),
         })).collect::<Vec<_>>(),
@@ -294,6 +299,48 @@ mod tests {
         assert_eq!(v["networks"][0]["bssid"], "02:00:00:00:00:1F");
         assert_eq!(v["channels"].as_array().unwrap().len(), 13);
         assert_eq!(v["strip"].as_array().unwrap().len() % 4, 0);
+    }
+
+    /// While scanning, the signal over the noise once jumped to that of a receiver just started.
+    #[test]
+    fn signal_over_noise_survives_a_channel_change() {
+        let mut x = dsss_packet(&beacon_psdu("Scan", [2, 0, 0, 0, 0, 1], 6), false, 0.0, 20.0, 0.0, 1);
+        // the packet, then noise like its own, 20 dB below it
+        let power = x.iter().map(|s| s.norm_sqr()).sum::<f32>() / x.len() as f32;
+        let mut seed = 1u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((seed >> 8) as f32 / (1 << 23) as f32 - 1.0) * (power / 100.0 * 1.5).sqrt()
+        };
+        x.resize_with(1_500_000, || C32::new(noise(), noise()));
+        let mut s = Session::new(params_from_json(r#"{"mode":"wifi","wifi_channel":6}"#));
+        let feed = |s: &Session, x: &[C32], ch| {
+            for b in x.chunks(131_072) {
+                let iq: Vec<f32> = b.iter().flat_map(|s| [s.re, s.im]).collect();
+                s.feed(&iq, channel_freq(ch), worker::RATE);
+            }
+        };
+        let snr = |s: &mut Session, ch: u64| {
+            let t0 = Instant::now();
+            loop {
+                assert!(t0.elapsed() < Duration::from_secs(20), "no table for channel {ch}");
+                std::thread::sleep(Duration::from_millis(50));
+                let Some(t) = s.tables() else { continue };
+                let v: Value = serde_json::from_str(&t).unwrap();
+                if v["channel"] == ch && v["networks"][0]["ssid"] == "Scan" {
+                    return v["networks"][0]["snr"].as_f64().unwrap();
+                }
+            }
+        };
+        let silence = vec![C32::new(0.0, 0.0); 131_072 * worker::SETTLE_BLOCKS as usize];
+        feed(&s, &silence, 6);
+        feed(&s, &x, 6);
+        let before = snr(&mut s, 6);
+        feed(&s, &silence, 11);
+        feed(&s, &vec![C32::new(0.0, 0.0); 262_144], 11);
+        let after = snr(&mut s, 11);
+        assert!((5.0..35.0).contains(&before), "{before}");
+        assert!((after - before).abs() < 1.0, "{before} then {after}");
     }
 
     #[test]
