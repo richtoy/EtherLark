@@ -35,8 +35,8 @@ fn main() {
         );
         for c in table.connections(seconds) {
             println!(
-                "{} {}M  good {} bad {}  data from central {} peripheral {} (max {}/s)  dBFS {:.0?} / {:.0?}  interval {:?} ms  {} channels  {:+.0} kHz",
-                fmt_addr(c.addr), 1 + c.fast as u8, c.packets, c.bad, c.data[0], c.data[1], c.max_data_per_s,
+                "{} {}M  good {} bad {}  data {} (max {}/s)  {}  dBFS {:.0?} / {:.0?}  interval {:?} ms  {} channels  {:+.0} kHz",
+                fmt_addr(c.addr), 1 + c.fast as u8, c.packets, c.bad, c.data, c.max_data_per_s, c.guess(),
                 c.central_db, c.peripheral_db, c.interval_ms, c.channels, c.cfo_khz
             );
             let kinds = lengths.iter().filter(|l| l.0.0 == c.addr);

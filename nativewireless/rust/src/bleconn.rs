@@ -600,22 +600,40 @@ pub struct Connection {
     /// with a good CRC, and with a bad one
     pub packets: u64,
     pub bad: u64,
-    /// packets with contents, from the central and from the peripheral
-    pub data: [u64; 2],
-    /// packets with contents from the peripheral in the last second heard, and the most in one
+    /// packets with contents
+    pub data: u64,
+    /// those of the last second heard, and the most in one
     pub data_per_s: u32,
     pub max_data_per_s: u32,
     /// packets in the last second heard
     pub per_s: u32,
-    /// signal, dBFS: the central (PC, phone, receiver), and the peripheral (mouse, headphones…)
+    /// signal of either side, dBFS
+    pub rssi_db: f32,
+    /// likewise, where it is known who sent: the central (PC, phone, receiver), and the peripheral (mouse, headphones…)
     pub central_db: Option<f32>,
     pub peripheral_db: Option<f32>,
     /// time between two meetings, ms, if known
     pub interval_ms: Option<f32>,
+    /// longest packet with data, bytes
+    pub longest: usize,
     /// channels heard on, of 37
     pub channels: u32,
     pub cfo_khz: f32,
     pub last_s: f64,
+}
+
+impl Connection {
+    /// Mice and keyboards meet as often as the standard allows and send a few bytes. Hardly
+    /// anything else does both.
+    pub fn guess(&self) -> &'static str {
+        let quick = self.interval_ms.is_some_and(|i| i <= 15.0);
+        match self.longest {
+            _ if !quick => "",
+            1..=40 => "Probably a mouse or keyboard",
+            0 => "Perhaps a mouse or keyboard at rest",
+            _ => "",
+        }
+    }
 }
 
 /// A line of the packet list.
@@ -653,13 +671,13 @@ struct Track {
     con: Connection,
     /// data channels heard on, a bit each
     heard: u64,
-    /// the last packet: its end, µs, its frequency, who sent it, level and whether it was data
-    last: Option<(f64, u16, Option<bool>, f32, bool)>,
+    /// the last packet: its end, µs, its frequency, who sent it and level
+    last: Option<(f64, u16, Option<bool>, f32)>,
     /// start of the last meeting, µs
     meeting: Option<f64>,
     /// times between the latest meetings heard, µs
     gaps: VecDeque<f64>,
-    /// time of the latest packets, and whether they are data of the peripheral
+    /// time of the latest packets, and whether they have contents
     recent: VecDeque<(f64, bool)>,
 }
 
@@ -708,29 +726,31 @@ impl Table {
         }
         let from_peripheral = before.map(|l| !l.2.unwrap_or(false));
         let data = p.crc_ok && p.bytes > 0 && p.llid != 3;
+        c.longest = c.longest.max(if data { p.bytes } else { 0 });
         if !p.crc_ok {
             c.bad += 1;
-            tr.last = Some((end, p.mhz, from_peripheral, p.rssi_db, false));
+            tr.last = Some((end, p.mhz, from_peripheral, p.rssi_db));
             return;
         }
         c.fast = p.fast;
         c.packets += 1;
+        c.rssi_db = if c.packets == 1 {
+            p.rssi_db
+        } else {
+            c.rssi_db * 0.9 + p.rssi_db * 0.1
+        };
         c.cfo_khz = p.cfo_hz / 1000.0;
-        let mut told = |peripheral: bool, db: f32, data: bool, t: f64| {
+        let mut told = |peripheral: bool, db: f32| {
             let level = if peripheral {
                 &mut c.peripheral_db
             } else {
                 &mut c.central_db
             };
             *level = Some(level.map_or(db, |l| l * 0.9 + db * 0.1));
-            c.data[peripheral as usize] += data as u64;
-            if data && peripheral {
-                tr.recent.push_back((t, true));
-            }
         };
         // the answer tells who sent the packet before it
-        if let Some((_, _, None, db, data)) = before {
-            told(false, db, data, t);
+        if let Some((_, _, None, db)) = before {
+            told(false, db);
             let mut rows = self.rows.iter_mut().flat_map(|r| r.iter_mut().take(20));
             let first = tr.meeting.unwrap_or(0.0);
             let same = |r: &&mut Row| r.addr == p.addr && (r.t - t0 - first / 1e6).abs() < 1e-7;
@@ -739,15 +759,16 @@ impl Table {
             }
         }
         if let Some(side) = from_peripheral {
-            told(side, p.rssi_db, data, t);
+            told(side, p.rssi_db);
         }
-        tr.recent.push_back((t, false));
+        c.data += data as u64;
+        tr.recent.push_back((t, data));
         while tr.recent.front().is_some_and(|r| r.0 <= t - 1.0) {
             tr.recent.pop_front();
         }
         let per_s = tr.recent.iter().filter(|r| r.1).count() as u32;
         c.max_data_per_s = c.max_data_per_s.max(per_s);
-        tr.last = Some((end, p.mhz, from_peripheral, p.rssi_db, data));
+        tr.last = Some((end, p.mhz, from_peripheral, p.rssi_db));
         let kind = kind_name(p.llid, p.bytes);
         let rows = &mut self.rows[(kind == EMPTY) as usize];
         rows.push_front(Row {
@@ -800,11 +821,9 @@ impl Table {
 impl Track {
     fn snapshot(&self, now: f64) -> Connection {
         let mut c = self.con.clone();
-        let count = |peripheral: bool| {
-            let last_second = |r: &&(f64, bool)| r.0 > now - 1.0 && r.1 == peripheral;
-            self.recent.iter().filter(last_second).count() as u32
-        };
-        (c.per_s, c.data_per_s) = (count(false), count(true));
+        let last_second = || self.recent.iter().filter(|r| r.0 > now - 1.0);
+        c.per_s = last_second().count() as u32;
+        c.data_per_s = last_second().filter(|r| r.1).count() as u32;
         c.channels = self.heard.count_ones();
         c.interval_ms = self.interval();
         c
@@ -1050,8 +1069,9 @@ pub mod tests {
         }
         let c = &t.connections(5.9)[0];
         assert_eq!(c.packets, 2 * heard - 1);
-        assert_eq!((c.interval_ms, c.bad, c.data[0]), (Some(7.5), 0, 0));
-        assert!(c.data[1] > heard / 3 && c.data_per_s > 0 && c.per_s > c.data_per_s);
+        assert_eq!((c.interval_ms, c.bad), (Some(7.5), 0));
+        assert_eq!((c.guess(), c.longest), ("Probably a mouse or keyboard", 11));
+        assert!(c.data > heard / 3 && c.data_per_s > 0 && c.per_s > c.data_per_s);
         assert!(c.channels > 5 && c.central_db.is_some() && c.peripheral_db.is_some());
         let rows = t.rows();
         assert_eq!(rows.len() as u64, c.packets);

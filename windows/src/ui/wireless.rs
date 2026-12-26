@@ -10,11 +10,12 @@
 
 use crate::app::RfaApp;
 use crate::dsp::ble::{addr_kind, fmt_addr};
-use crate::dsp::logitech;
+use crate::dsp::{bleconn, logitech};
 use crate::dsp::wifi::{band_channels, channel_freq, fmt_mac};
 use crate::settings::SourceKind;
 use crate::wireless::{
-    BleStatus, CLASSIC_CYCLE, LOGITECH_CYCLE, WifiStatus, bt_freq, is_classic, is_cycle, is_logitech,
+    BleStatus, CLASSIC_CYCLE, LINK_CYCLE, LOGITECH_CYCLE, WifiStatus, bt_freq, is_classic, is_cycle,
+    is_link, is_logitech,
 };
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, pos2, vec2};
 
@@ -411,11 +412,15 @@ impl RfaApp {
         let ch = self.ble_channel_now();
         let classic = is_classic(ch);
         let logitech = is_logitech(ch);
+        let link = is_link(ch);
         ui.horizontal_wrapped(|ui| {
             let mhz = bt_freq(ch) / 1_000_000;
             let (title, freq) = if logitech {
                 // six channels of 3 MHz around 2412.5, 2430.5...
                 ("Logitech".into(), format!("{}–{} MHz", mhz - 7, mhz + 8))
+            } else if link {
+                // ten channels of 2 MHz
+                ("Connections".into(), format!("{}–{} MHz", mhz - 9, mhz + 9))
             } else if classic {
                 ("Classic".into(), format!("{}–{} MHz", mhz - 9, mhz + 9))
             } else {
@@ -435,6 +440,8 @@ impl RfaApp {
         let bad: u64 = s.per_channel.iter().map(|c| c.1).sum();
         let summary = if logitech {
             format!("{} devices in {:.0} s", s.logitech.len(), s.logitech_s)
+        } else if link {
+            format!("{} connections in {:.0} s", s.links.len(), s.links_s)
         } else if classic {
             format!("{} piconets in {:.0} s", s.classic.len(), s.classic_s)
         } else {
@@ -449,13 +456,17 @@ impl RfaApp {
         {
             let w = &mut self.s.wireless;
             ui.horizontal_wrapped(|ui| {
-                let low_energy = !classic && !logitech;
+                let low_energy = !classic && !logitech && !link;
                 ui.selectable_label(low_energy, "Low Energy")
                     .on_hover_text(
                         "Devices announcing themselves: phones, watches, trackers, sensors",
                     )
                     .clicked()
                     .then(|| w.ble_channel = if low_energy { w.ble_channel } else { 37 });
+                ui.selectable_label(link, "Connections")
+                    .on_hover_text("Low Energy devices in use: mice and keyboards (also Logi Bolt, green), watches, headphones. While connected they don't announce themselves.")
+                    .clicked()
+                    .then(|| w.ble_channel = if link { w.ble_channel } else { LINK_CYCLE });
                 ui.selectable_label(classic, "Classic")
                     .on_hover_text("Connections of headphones, car kits and the like")
                     .clicked()
@@ -486,6 +497,15 @@ impl RfaApp {
                         (113, "2441–2456"),
                         (114, "2459–2474"),
                         (LOGITECH_CYCLE, "Cycle"),
+                    ]
+                } else if link {
+                    ui.label("Range (MHz)");
+                    &[
+                        (121, "2404–2422"),
+                        (122, "2424–2442"),
+                        (123, "2444–2462"),
+                        (124, "2460–2478"),
+                        (LINK_CYCLE, "Cycle"),
                     ]
                 } else if classic {
                     ui.label("Range (MHz)");
@@ -526,6 +546,10 @@ impl RfaApp {
         }
         if logitech {
             logitech_tables(ui, &s, &mut self.s.wireless.logitech_hide_upkeep);
+            return;
+        }
+        if link {
+            link_tables(ui, &s, &mut self.s.wireless.logitech_hide_upkeep);
             return;
         }
         if classic {
@@ -828,7 +852,7 @@ fn timing_strip(ui: &mut egui::Ui, s: &WifiStatus, ms: u32) {
 
 /// Mice and keyboards with a Unifying receiver, and their latest packets.
 fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus, hide_upkeep: &mut bool) {
-    ui.label(RichText::new("Move the mouse or press a key: a device at rest sends nothing. It stays on one channel until that gets bad, so cycling stops on its range while it is in use. Shown is what kind of packets are sent, never their contents. Devices with a Logi Bolt receiver (green) use Bluetooth Low Energy and don't show up here.").weak().small());
+    ui.label(RichText::new("Move the mouse or press a key: a device at rest sends nothing. It stays on one channel until that gets bad, so cycling stops on its range while it is in use. Shown is what kind of packets are sent, never their contents. Devices with a Logi Bolt receiver (green) use Bluetooth Low Energy: see \"Connections\".").weak().small());
     ui.add_space(4.0);
     if s.logitech.is_empty() {
         ui.label(RichText::new("None yet.").weak());
@@ -893,6 +917,86 @@ fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus, hide_upkeep: &mut bool) {
                 ui.label(if r.repeat { format!("{} (again)", r.kind) } else { r.kind.into() });
                 ui.label(format!("{} B", r.bytes));
                 ui.label(format!("{:.0} dB", r.rssi_db - s.noise_db));
+                ui.end_row();
+            }
+        });
+}
+
+/// Active Low Energy connections and their latest packets.
+fn link_tables(ui: &mut egui::Ui, s: &BleStatus, hide_upkeep: &mut bool) {
+    ui.label(RichText::new("Connected devices hop over 37 channels, of which ten are heard at a time, so about a quarter of the packets. A mouse or keyboard sends data only while it is used: that tells which one is yours. The address is a random number that lasts as long as the connection. Names are not sent, and contents are not shown; most are encrypted.").weak().small());
+    ui.add_space(4.0);
+    if s.links.is_empty() {
+        ui.label(RichText::new("None yet.").weak());
+        return;
+    }
+    let snr = |l: f32| format!("{:.0} dB", l - s.noise_db);
+    egui::Grid::new("blelinks")
+        .striped(true)
+        .num_columns(8)
+        .spacing([10.0, 2.0])
+        .show(ui, |ui| {
+            hdr(
+                ui,
+                &["Address", "Data/s", "Packets", "SNR", "Interval", "Rate", "Seen", "Device"],
+            );
+            for c in s.links.iter().take(40) {
+                ui.label(mono(bleconn::fmt_addr(c.addr)))
+                    .on_hover_text("Access address: random, new with every connection.");
+                ui.label(c.data_per_s.to_string()).on_hover_text(format!(
+                    "packets with contents in the last second; at most {}\n{} so far, the longest with {} bytes",
+                    c.max_data_per_s, c.data, c.longest
+                ));
+                ui.label(c.packets.to_string()).on_hover_text(format!(
+                    "{} in the last second, {} with errors so far\nheard on {} of 37 channels",
+                    c.per_s, c.bad, c.channels
+                ));
+                let side = |l: Option<f32>| l.map_or("not known".into(), snr);
+                ui.label(snr(c.rssi_db)).on_hover_text(format!(
+                    "over the noise\nPC, phone or receiver: {}\nthe device: {}\nfrequency error {:+.0} kHz",
+                    side(c.central_db),
+                    side(c.peripheral_db),
+                    c.cfo_khz
+                ));
+                ui.label(c.interval_ms.map_or("—".into(), |i| format!("{i} ms")))
+                    .on_hover_text("Time from one meeting of the two sides to the next");
+                ui.label(if c.fast { "2 Mbit/s" } else { "1 Mbit/s" });
+                ui.label(ago(s.now, c.last_s));
+                ui.label(RichText::new(c.guess()).small())
+                    .on_hover_text("A guess from the interval and the length of the packets.");
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Latest packets").strong());
+        ui.checkbox(hide_upkeep, "Hide keep-alive")
+            .on_hover_text("Packets without contents. The table above still counts them.");
+    });
+    let shown = |r: &&bleconn::Row| !(*hide_upkeep && r.kind == bleconn::EMPTY);
+    if !s.link_packets.iter().any(|r| shown(&r)) {
+        ui.label(RichText::new("Only keep-alive so far.").weak());
+        return;
+    }
+    egui::Grid::new("blelinkpk")
+        .striped(true)
+        .num_columns(7)
+        .spacing([8.0, 1.0])
+        .show(ui, |ui| {
+            hdr(ui, &["Time", "MHz", "Address", "From", "Type", "Length", "SNR"]);
+            for r in s.link_packets.iter().filter(shown).take(60) {
+                ui.label(mono(format!("{:9.3}", r.t)));
+                ui.label(r.mhz.to_string());
+                ui.label(mono(bleconn::fmt_addr(r.addr)));
+                ui.label(match r.from_peripheral {
+                    Some(true) => "device",
+                    Some(false) => "PC, phone…",
+                    None => "?",
+                })
+                .on_hover_text("Known if both sides were heard in the same meeting.");
+                ui.label(r.kind);
+                ui.label(format!("{} B", r.bytes));
+                ui.label(snr(r.rssi_db));
                 ui.end_row();
             }
         });

@@ -199,6 +199,7 @@ object LocalWireless {
                 wifiMode -> 20_000_000
                 WirelessChannels.isClassic(bt) -> 19_000_000
                 WirelessChannels.isLogitech(bt) -> 18_000_000
+                WirelessChannels.isLink(bt) -> 20_000_000
                 else -> 2_000_000
             },
         ))
