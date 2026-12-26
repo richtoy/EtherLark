@@ -44,10 +44,12 @@ const FIR_TAPS: usize = 64;
 /// Sync word correlation, 0–1, above which a packet is tried. Noise alone passes 0.5 a few
 /// times per second; a packet at the decoder's limit reaches about 0.6.
 const SYNC_MIN: f32 = 0.52;
+/// Modulation index of Bluetooth Low Energy: ±250 kHz at 1 Mbit/s.
+const MOD_INDEX: f32 = 0.5;
 /// Bits compared at once when deciding one bit (the one in the middle).
 const WINDOW: usize = 5;
 /// Samples across that window, both edges included.
-const WINDOW_LEN: usize = WINDOW * SPS + 1;
+pub(crate) const WINDOW_LEN: usize = WINDOW * SPS + 1;
 /// When the CRC fails, this many of the least certain bits are tried flipped, one or two at a
 /// time. 21 tries against a 24-bit CRC let a wrong packet through about once in 800 000.
 const WEAK_BITS: usize = 6;
@@ -105,9 +107,9 @@ pub struct BleReceiver {
     pub t: u64,
 }
 
-/// Ideal GFSK waveform (BT 0.5, modulation index 0.5) for a bit sequence, sampled from the first
-/// bit's start to the last bit's end. The bits outside count as "no deviation".
-fn waveform(bits: &[f32]) -> Vec<C32> {
+/// Ideal GFSK waveform (BT 0.5, modulation index `h`) for a bit sequence, 4 samples per bit from the
+/// first bit's start to the last bit's end. The bits outside count as "no deviation".
+pub(crate) fn waveform(bits: &[f32], h: f32) -> Vec<C32> {
     const OVER: usize = 8;
     let per_bit = SPS * OVER;
     // Gaussian filter's impulse response, in steps of 1/(SPS·OVER) bit
@@ -134,12 +136,22 @@ fn waveform(bits: &[f32]) -> Vec<C32> {
             })
             .sum::<f32>()
             / norm;
-        phase += std::f32::consts::FRAC_PI_2 * f / per_bit as f32;
+        phase += std::f32::consts::PI * h * f / per_bit as f32;
         if (i + 1) % OVER == 0 {
             out.push(C32::from_polar(1.0, phase));
         }
     }
     out
+}
+
+/// The ideal waveforms of all 32 patterns of five bits, for [`BitReader`].
+pub(crate) fn bit_patterns(h: f32) -> Vec<[C32; WINDOW_LEN]> {
+    (0..1u64 << WINDOW)
+        .map(|p| {
+            let bits: Vec<f32> = (0..WINDOW).map(|j| sign(p, j)).collect();
+            waveform(&bits, h).try_into().expect("window length")
+        })
+        .collect()
 }
 
 fn sign(word: u64, bit: usize) -> f32 {
@@ -164,12 +176,6 @@ impl BleReceiver {
             *t /= g;
         }
         let sync: Vec<f32> = (0..SYNC_LEN).map(|j| sign(SYNC_BITS, j)).collect();
-        let patterns = (0..1u64 << WINDOW)
-            .map(|p| {
-                let bits: Vec<f32> = (0..WINDOW).map(|j| sign(p, j)).collect();
-                waveform(&bits).try_into().expect("window length")
-            })
-            .collect();
         Self {
             channel,
             taps,
@@ -183,8 +189,8 @@ impl BleReceiver {
             base: 0,
             next: HISTORY,
             corr: Vec::new(),
-            sync_ref: waveform(&sync),
-            patterns,
+            sync_ref: waveform(&sync, MOD_INDEX),
+            patterns: bit_patterns(MOD_INDEX),
             noise: 0.0,
             t: 0,
         }
@@ -359,14 +365,15 @@ impl BleReceiver {
     /// Decodes the packet whose access address ends at sample `n` (a bit edge).
     fn decode(&self, n: usize) -> Option<BlePacket> {
         let step = self.frequency_error(n);
-        let mut bits = BitReader {
-            rx: self,
+        let bits = BitReader {
+            z: &self.z,
+            patterns: &self.patterns,
             edge: n,
             step,
         };
         let mut soft: Vec<f32> = Vec::with_capacity(400);
         let mut air: Vec<u8> = Vec::with_capacity(48);
-        let mut read = |count: usize, air: &mut Vec<u8>, soft: &mut Vec<f32>| {
+        let read = |count: usize, air: &mut Vec<u8>, soft: &mut Vec<f32>| {
             for _ in 0..count {
                 let mut b = 0u8;
                 for k in 0..8 {
@@ -447,25 +454,30 @@ fn dot(a: &[f32; FIR_TAPS], b: &[f32]) -> f32 {
 /// signal with the ideal waveform of all 32 patterns, without needing the carrier's phase, and
 /// takes the middle bit of the best match. That is several dB better than looking at the frequency of
 /// one bit at a time, because a bit's waveform is smeared over its neighbours.
-struct BitReader<'a> {
-    rx: &'a BleReceiver,
-    edge: usize,
-    step: f32,
+pub(crate) struct BitReader<'a> {
+    /// samples, 4 per bit
+    pub z: &'a [C32],
+    pub patterns: &'a [[C32; WINDOW_LEN]],
+    /// sample at which bit 0 starts
+    pub edge: usize,
+    /// frequency error, radians per sample
+    pub step: f32,
 }
 
 impl BitReader<'_> {
-    /// Bit `q` after the access address: positive for a 1, larger = more certain.
-    fn bit(&mut self, q: usize) -> f32 {
+    /// Bit `q` from the edge on: positive for a 1, larger = more certain. Looks two bits further
+    /// on both sides.
+    pub fn bit(&self, q: usize) -> f32 {
         let from = self.edge + SPS * q - SPS * (WINDOW / 2);
         let mut x = [C32::new(0.0, 0.0); WINDOW_LEN];
         let turn = C32::from_polar(1.0, -self.step);
         let mut r = C32::new(1.0, 0.0);
-        for (x, z) in x.iter_mut().zip(&self.rx.z[from..from + WINDOW_LEN]) {
+        for (x, z) in x.iter_mut().zip(&self.z[from..from + WINDOW_LEN]) {
             *x = z * r;
             r *= turn;
         }
         let mut best = [0f32; 2];
-        for (p, w) in self.rx.patterns.iter().enumerate() {
+        for (p, w) in self.patterns.iter().enumerate() {
             let s: C32 = x.iter().zip(w).map(|(x, w)| x * w.conj()).sum();
             let b = &mut best[(p >> (WINDOW / 2)) & 1];
             *b = b.max(s.norm());

@@ -40,6 +40,32 @@ class WirelessModelTest {
     }
 
     @Test
+    fun logitechTablesFromTheDecoder() {
+        val t = tables("logitech") as BtTables
+        assertTrue(t.isLogitech)
+        val d = t.logitech.single()
+        assertEquals("Mouse", d.what)
+        assertEquals(2411, d.mhz)
+        assertEquals(4, d.answers)
+        assertEquals(8, t.logitechPackets.size)
+        assertEquals(4, t.logitechPackets.count { it.fromReceiver })
+        assertEquals(8, t.logitechList(hideUpkeep = false).size)
+        assertEquals(List(4) { "Mouse" }, t.logitechList(hideUpkeep = true).map { it.kind })
+    }
+
+    @Test
+    fun logitechRanges() {
+        assertEquals(listOf("2405–2420", "2423–2438", "2441–2456", "2459–2474"), WirelessChannels.logitech.map(WirelessChannels::btName))
+        // tuned between two of the channels, not beside them
+        assertEquals(2_430_500_000, WirelessChannels.btSourceFrequency(112))
+        assertFalse(WirelessChannels.isClassic(WirelessChannels.LOGITECH_CYCLE))
+        val s = WirelessSettings(btChannel = WirelessChannels.LOGITECH_CYCLE)
+        assertTrue(s.btCycling)
+        assertEquals(113, s.stepped(wifi = false, dir = 1, now = 112).btChannel)
+        assertEquals(114, s.nearest(wifi = false, frequencyHz = 2_470_000_000).btChannel)
+    }
+
+    @Test
     fun channelFrequencies() {
         assertEquals(2_412_000_000, WirelessChannels.wifiFrequency(1))
         assertEquals(5_220_000_000, WirelessChannels.wifiFrequency(44))

@@ -12,6 +12,7 @@
 //! seconds ago, the long lists cut to their first rows.
 
 use crate::ble::{addr_kind, fmt_addr};
+use crate::logitech;
 use crate::wifi::{channel_freq, fmt_mac};
 use crate::worker::{self, BleStatus, Mode, Shared, WifiStatus, WirelessParams, Worker, bt_freq};
 use crate::C32;
@@ -192,6 +193,16 @@ fn wifi_json(s: &WifiStatus) -> Value {
     })
 }
 
+/// The latest packets of all, and after them enough others for a list without upkeep.
+fn logitech_rows(rows: &[logitech::Row]) -> impl Iterator<Item = &logitech::Row> {
+    let mut others = 0;
+    rows.iter().enumerate().filter_map(move |(i, r)| {
+        let other = !logitech::is_upkeep(r.kind);
+        others += other as usize;
+        (i < MAX_PACKETS || other && others <= MAX_PACKETS).then_some(r)
+    })
+}
+
 fn bt_json(s: &BleStatus) -> Value {
     // the last 10 s of good packets, as [ms ago, channel, dB over the noise] one after the other
     let strip: Vec<i64> = s
@@ -210,6 +221,7 @@ fn bt_json(s: &BleStatus) -> Value {
         "channel": s.channel,
         "mhz": if s.channel == 0 { 0 } else { bt_freq(s.channel) / 1_000_000 },
         "is_classic": worker::is_classic(s.channel),
+        "is_logitech": worker::is_logitech(s.channel),
         "rate_ok": s.rate_ok,
         "scanning": s.cycling,
         "noise_db": s.noise_db,
@@ -240,6 +252,20 @@ fn bt_json(s: &BleStatus) -> Value {
                 "types": c.kinds.iter().take(3).map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>(),
             })
         }).collect::<Vec<_>>(),
+        "logitech_s": s.logitech_s,
+        "logitech": s.logitech.iter().take(MAX_DEVICES).map(|d| json!({
+            "addr": logitech::fmt_addr(&d.addr), "what": d.what, "packets": d.packets,
+            "repeats": d.repeats, "answers": d.answers, "per_s": d.per_s, "max_per_s": d.max_per_s,
+            "snr": d.rssi_db.map(|l| l - s.noise_db), "receiver_snr": d.receiver_db.map(|l| l - s.noise_db),
+            "cfo_khz": d.cfo_khz, "mhz": d.mhz, "channels": d.channels, "ago": ago(s.now, d.last_s),
+            "kinds": d.kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "logitech_packets": logitech_rows(&s.logitech_packets).map(|r| json!({
+            "ago": ago(s.now, r.t), "mhz": r.mhz, "addr": logitech::fmt_addr(&r.addr),
+            "from_receiver": r.from_receiver, "kind": r.kind, "bytes": r.bytes,
+            "snr": r.rssi_db - s.noise_db, "repeat": r.repeat,
+            "upkeep": logitech::is_upkeep(r.kind),
+        })).collect::<Vec<_>>(),
         "packets": s.packets.iter().take(MAX_PACKETS).map(|p| json!({
             "ago": ago(s.now, p.t), "channel": p.channel,
             "type": match p.aux {
@@ -278,7 +304,11 @@ mod tests {
             if let Some(t) = s.tables().filter(|t| t.contains(want)) {
                 // RFA_JSON=<directory>: writes the tables the Android app's unit tests read
                 if let Ok(dir) = std::env::var("RFA_JSON") {
-                    let name = if params.contains("\"bt\"") { "bt" } else { "wifi" };
+                    let name = match params {
+                        p if p.contains(":111") => "logitech",
+                        p if p.contains("\"bt\"") => "bt",
+                        _ => "wifi",
+                    };
                     std::fs::write(format!("{dir}/{name}.json"), &t).unwrap();
                 }
                 return serde_json::from_str(&t).unwrap();
@@ -351,6 +381,25 @@ mod tests {
         assert_eq!(v["devices"][0]["name"], "Test tag");
         assert_eq!(v["channel"], 38);
         assert_eq!(v["strip"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn logitech_tables_as_json() {
+        use crate::logitech::tests::{ADDR, add_packet, mouse, noise};
+        let mut x = noise(800_000, 25.0, 1);
+        for k in 0..4 {
+            let at = 50_000 + k * 160_000;
+            add_packet(&mut x, at, 2, 0.0, (ADDR, k as u8, &mouse()));
+            add_packet(&mut x, at + 6000, 2, 0.0, (ADDR, k as u8, &[]));
+        }
+        let v = run(r#"{"mode":"bt","bt_channel":111}"#, &x, "\"packets\":4");
+        let d = &v["logitech"][0];
+        assert_eq!((&d["what"], &d["mhz"], &d["answers"]), (&json!("Mouse"), &json!(2411), &json!(4)));
+        assert_eq!(v["is_logitech"], true);
+        assert_eq!(v["is_classic"], false);
+        let packets = v["logitech_packets"].as_array().unwrap();
+        assert_eq!(packets.len(), 8);
+        assert_eq!(packets.iter().filter(|p| p["upkeep"] == true).count(), 4);
     }
 
     #[test]

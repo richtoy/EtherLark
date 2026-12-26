@@ -10,9 +10,12 @@
 
 use crate::app::RfaApp;
 use crate::dsp::ble::{addr_kind, fmt_addr};
+use crate::dsp::logitech;
 use crate::dsp::wifi::{band_channels, channel_freq, fmt_mac};
 use crate::settings::SourceKind;
-use crate::wireless::{BleStatus, CLASSIC_CYCLE, WifiStatus, bt_freq, is_classic};
+use crate::wireless::{
+    BleStatus, CLASSIC_CYCLE, LOGITECH_CYCLE, WifiStatus, bt_freq, is_classic, is_cycle, is_logitech,
+};
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, pos2, vec2};
 
 const GOOD: Color32 = Color32::from_rgb(46, 157, 87);
@@ -407,9 +410,13 @@ impl RfaApp {
         let s = self.ble.clone().unwrap_or_default();
         let ch = self.ble_channel_now();
         let classic = is_classic(ch);
+        let logitech = is_logitech(ch);
         ui.horizontal_wrapped(|ui| {
             let mhz = bt_freq(ch) / 1_000_000;
-            let (title, freq) = if classic {
+            let (title, freq) = if logitech {
+                // six channels of 3 MHz around 2412.5, 2430.5...
+                ("Logitech".into(), format!("{}–{} MHz", mhz - 7, mhz + 8))
+            } else if classic {
                 ("Classic".into(), format!("{}–{} MHz", mhz - 9, mhz + 9))
             } else {
                 (format!("Channel {ch}"), format!("{mhz} MHz"))
@@ -423,7 +430,9 @@ impl RfaApp {
         });
         let good: u64 = s.per_channel.iter().map(|c| c.0).sum();
         let bad: u64 = s.per_channel.iter().map(|c| c.1).sum();
-        let summary = if classic {
+        let summary = if logitech {
+            format!("{} devices in {:.0} s", s.logitech.len(), s.logitech_s)
+        } else if classic {
             format!("{} piconets in {:.0} s", s.classic.len(), s.classic_s)
         } else {
             let n = s.devices.len();
@@ -437,12 +446,13 @@ impl RfaApp {
         {
             let w = &mut self.s.wireless;
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_label(!classic, "Low Energy")
+                let low_energy = !classic && !logitech;
+                ui.selectable_label(low_energy, "Low Energy")
                     .on_hover_text(
                         "Devices announcing themselves: phones, watches, trackers, sensors",
                     )
                     .clicked()
-                    .then(|| w.ble_channel = if classic { 37 } else { w.ble_channel });
+                    .then(|| w.ble_channel = if low_energy { w.ble_channel } else { 37 });
                 ui.selectable_label(classic, "Classic")
                     .on_hover_text("Connections of headphones, car kits and the like")
                     .clicked()
@@ -453,9 +463,28 @@ impl RfaApp {
                             CLASSIC_CYCLE
                         }
                     });
+                ui.selectable_label(logitech, "Logitech")
+                    .on_hover_text("Mice and keyboards with a Unifying receiver (orange star): not Bluetooth, but in the same band")
+                    .clicked()
+                    .then(|| {
+                        w.ble_channel = if logitech {
+                            w.ble_channel
+                        } else {
+                            LOGITECH_CYCLE
+                        }
+                    });
             });
             ui.horizontal_wrapped(|ui| {
-                let list: &[(u8, &str)] = if classic {
+                let list: &[(u8, &str)] = if logitech {
+                    ui.label("Range (MHz)");
+                    &[
+                        (111, "2405–2420"),
+                        (112, "2423–2438"),
+                        (113, "2441–2456"),
+                        (114, "2459–2474"),
+                        (LOGITECH_CYCLE, "Cycle"),
+                    ]
+                } else if classic {
                     ui.label("Range (MHz)");
                     &[
                         (101, "2402–2420"),
@@ -471,7 +500,7 @@ impl RfaApp {
                 for &(c, name) in list {
                     ui.selectable_value(&mut w.ble_channel, c, name);
                 }
-                if matches!(w.ble_channel, 0 | CLASSIC_CYCLE) {
+                if is_cycle(w.ble_channel) {
                     ui.add(
                         egui::DragValue::new(&mut w.ble_dwell_ms)
                             .range(200..=20_000)
@@ -491,6 +520,10 @@ impl RfaApp {
         }
         if reset {
             self.engine.send(crate::engine::Cmd::WirelessReset);
+        }
+        if logitech {
+            logitech_tables(ui, &s, &mut self.s.wireless.logitech_hide_upkeep);
+            return;
         }
         if classic {
             classic_table(ui, &s);
@@ -788,6 +821,78 @@ fn timing_strip(ui: &mut egui::Ui, s: &WifiStatus, ms: u32) {
         egui::FontId::proportional(10.0),
         Color32::GRAY,
     );
+}
+
+/// Mice and keyboards with a Unifying receiver, and their latest packets.
+fn logitech_tables(ui: &mut egui::Ui, s: &BleStatus, hide_upkeep: &mut bool) {
+    ui.label(RichText::new("Move the mouse or press a key: a device at rest sends nothing. It stays on one channel until that gets bad, so cycle until it shows up, then stay on its range. Shown is what kind of packets are sent, never their contents. Devices with a Logi Bolt receiver (green) use Bluetooth Low Energy and don't show up here.").weak().small());
+    ui.add_space(4.0);
+    if s.logitech.is_empty() {
+        ui.label(RichText::new("None yet.").weak());
+        return;
+    }
+    let snr = |l: Option<f32>| l.map_or("—".into(), |l| format!("{:.0} dB", l - s.noise_db));
+    egui::Grid::new("logitech")
+        .striped(true)
+        .num_columns(8)
+        .spacing([10.0, 2.0])
+        .show(ui, |ui| {
+            hdr(
+                ui,
+                &["Address", "Device", "MHz", "SNR", "Receiver", "Packets", "Per s", "Seen"],
+            );
+            for d in s.logitech.iter().take(40) {
+                ui.label(mono(logitech::fmt_addr(&d.addr))).on_hover_text(
+                    "Shared with its receiver. Devices with the same first four bytes belong to the same receiver. An address ending in 00 is the receiver's own: devices call it after waking up.",
+                );
+                let kinds: Vec<_> = d.kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect();
+                ui.label(d.what).on_hover_text(kinds.join("\n"));
+                ui.label(d.mhz.to_string())
+                    .on_hover_text(format!("heard on {} of 24 channels", d.channels));
+                ui.label(snr(d.rssi_db)).on_hover_text(format!(
+                    "the mouse or keyboard, over the noise\nfrequency error {:+.0} kHz",
+                    d.cfo_khz
+                ));
+                ui.label(snr(d.receiver_db))
+                    .on_hover_text("its receiver, over the noise");
+                ui.label(d.packets.to_string()).on_hover_text(format!(
+                    "{} of them sent again because the answer didn't arrive\n{} packets from the receiver",
+                    d.repeats, d.answers
+                ));
+                ui.label(d.per_s.to_string())
+                    .on_hover_text(format!("in the last second; at most {}", d.max_per_s));
+                ui.label(ago(s.now, d.last_s));
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Latest packets").strong());
+        ui.checkbox(hide_upkeep, "Hide keep-alive and ACK")
+            .on_hover_text("Packets that only keep the connection up. The table above still counts them.");
+    });
+    let shown = |r: &&logitech::Row| !(*hide_upkeep && logitech::is_upkeep(r.kind));
+    if !s.logitech_packets.iter().any(|r| shown(&r)) {
+        ui.label(RichText::new("Only keep-alive and ACK so far.").weak());
+        return;
+    }
+    egui::Grid::new("logitechpk")
+        .striped(true)
+        .num_columns(7)
+        .spacing([8.0, 1.0])
+        .show(ui, |ui| {
+            hdr(ui, &["Time", "MHz", "Address", "From", "Type", "Length", "SNR"]);
+            for r in s.logitech_packets.iter().filter(shown).take(60) {
+                ui.label(mono(format!("{:9.3}", r.t)));
+                ui.label(r.mhz.to_string());
+                ui.label(mono(logitech::fmt_addr(&r.addr)));
+                ui.label(if r.from_receiver { "receiver" } else { "device" });
+                ui.label(if r.repeat { format!("{} (again)", r.kind) } else { r.kind.into() });
+                ui.label(format!("{} B", r.bytes));
+                ui.label(format!("{:.0} dB", r.rssi_db - s.noise_db));
+                ui.end_row();
+            }
+        });
 }
 
 /// Classic Bluetooth connections, from the access codes their packets start with.

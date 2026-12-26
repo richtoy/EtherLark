@@ -13,6 +13,7 @@
 use crate::C32;
 use crate::ble::{self, BlePacket, BleReceiver};
 use crate::btclassic::{self, ClassicPacket, ClassicReceiver, Piconet};
+use crate::logitech;
 use crate::wifi::{self, Burst, BurstKind, DsssResult, WifiReceiver};
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
 use parking_lot::Mutex;
@@ -31,22 +32,38 @@ pub const SETTLE_BLOCKS: u32 = 4;
 pub const CLASSIC_CYCLE: u8 = 100;
 pub const CLASSIC_RANGES: [u8; 4] = [101, 102, 103, 104];
 
+/// Likewise for Logitech's mice and keyboards: 110 cycles through four ranges of six channels.
+pub const LOGITECH_CYCLE: u8 = 110;
+pub const LOGITECH_RANGES: [u8; 4] = [111, 112, 113, 114];
+
 pub fn is_classic(ch: u8) -> bool {
-    ch >= CLASSIC_CYCLE
+    (CLASSIC_CYCLE..LOGITECH_CYCLE).contains(&ch)
 }
-/// The channels of the same kind (BLE advertising or classic ranges) as `ch`.
+pub fn is_logitech(ch: u8) -> bool {
+    ch >= LOGITECH_CYCLE
+}
+/// Whether `ch` means taking all channels of a kind in turn.
+pub fn is_cycle(ch: u8) -> bool {
+    matches!(ch, 0 | CLASSIC_CYCLE | LOGITECH_CYCLE)
+}
+/// The channels of the same kind (BLE advertising, classic or Logitech ranges) as `ch`.
 pub fn bt_channels(ch: u8) -> &'static [u8] {
     if is_classic(ch) {
         &CLASSIC_RANGES
+    } else if is_logitech(ch) {
+        &LOGITECH_RANGES
     } else {
         &[37, 38, 39]
     }
 }
-/// Centre frequency of a BLE advertising channel or classic range.
+/// Centre frequency of a BLE advertising channel or a classic or Logitech range.
 pub fn bt_freq(ch: u8) -> u64 {
     match ch {
         101..=104 => 2_411_000_000 + (ch - 101) as u64 * 20_000_000,
         CLASSIC_CYCLE => 2_411_000_000,
+        // 2405–2420, 2423–2438, 2441–2456 and 2459–2474 MHz
+        111..=114 => 2_412_500_000 + (ch - 111) as u64 * 18_000_000,
+        LOGITECH_CYCLE => 2_412_500_000,
         _ => ble::adv_freq(ch),
     }
 }
@@ -56,7 +73,7 @@ pub fn bt_freq(ch: u8) -> u64 {
 pub enum Mode {
     /// Wi-Fi, 2.4 or 5 GHz
     Wifi,
-    /// Bluetooth: Low Energy advertising or classic connections
+    /// Bluetooth (Low Energy advertising or classic connections) or Logitech's own radio
     Bt,
 }
 
@@ -74,7 +91,8 @@ pub struct WirelessParams {
     /// burst detector threshold above the noise floor
     pub threshold_db: f32,
     /// BLE advertising channel 37/38/39, or 0 to cycle through all three; for classic Bluetooth
-    /// one of [`CLASSIC_RANGES`], or [`CLASSIC_CYCLE`]
+    /// one of [`CLASSIC_RANGES`], or [`CLASSIC_CYCLE`]; for Logitech's devices one of
+    /// [`LOGITECH_RANGES`], or [`LOGITECH_CYCLE`]
     pub ble_channel: u8,
     pub ble_dwell_ms: u32,
 }
@@ -103,7 +121,7 @@ impl WirelessParams {
     pub fn scanning(&self) -> bool {
         match self.mode {
             Mode::Wifi => self.wifi_scan,
-            _ => matches!(self.ble_channel, 0 | CLASSIC_CYCLE),
+            _ => is_cycle(self.ble_channel),
         }
     }
     pub fn dwell(&self) -> Duration {
@@ -116,7 +134,7 @@ impl WirelessParams {
     pub fn tune_freq(&self, ch: u8) -> u64 {
         match self.mode {
             Mode::Wifi => wifi::channel_freq(ch),
-            _ if is_classic(ch) => bt_freq(ch),
+            _ if is_classic(ch) || is_logitech(ch) => bt_freq(ch),
             _ => ble::adv_freq(ch) - ble::TUNE_OFFSET,
         }
     }
@@ -394,6 +412,10 @@ pub struct BleStatus {
     pub classic: Vec<ClassicNet>,
     /// time listened for classic Bluetooth, s
     pub classic_s: f64,
+    /// Logitech's mice and keyboards, busiest first, their latest packets and the time listened
+    pub logitech: Vec<logitech::Device>,
+    pub logitech_packets: Vec<logitech::Row>,
+    pub logitech_s: f64,
     pub devices: Vec<BleDevice>,
     /// newest first
     pub packets: Vec<BlePacketRow>,
@@ -521,6 +543,9 @@ struct Decoder {
     classic_s: f64,
     /// signal time at which `classic_rx` started
     classic_t0: f64,
+    /// with the signal time at which it started
+    logitech_rx: Option<(logitech::Receiver, f64)>,
+    logitech: logitech::Table,
     // publishing
     serial: u64,
     published: Instant,
@@ -569,6 +594,8 @@ impl Decoder {
             classic: HashMap::new(),
             classic_s: 0.0,
             classic_t0: 0.0,
+            logitech_rx: None,
+            logitech: Default::default(),
             serial: 0,
             published: Instant::now(),
             busy_acc: 0.0,
@@ -607,6 +634,7 @@ impl Decoder {
                         self.wifi_rx = None;
                         self.ble_rx = None;
                         self.classic_rx = None;
+                        self.logitech_rx = None;
                     }
                     if p.mode != self.params.mode {
                         *self.dropped.lock() = 0;
@@ -641,6 +669,7 @@ impl Decoder {
         self.ble_timeline.clear();
         self.classic.clear();
         self.classic_s = 0.0;
+        self.logitech = Default::default();
         *self.dropped.lock() = 0;
     }
 
@@ -653,6 +682,7 @@ impl Decoder {
             self.wifi_rx = None;
             self.ble_rx = None;
             self.classic_rx = None;
+            self.logitech_rx = None;
         }
         if rate != RATE {
             self.clock += dt;
@@ -969,6 +999,20 @@ impl Decoder {
             .retain(|_, c| c.net.packets > 1 || now - c.last_s < 60.0);
     }
 
+    fn logitech_block(&mut self, x: &[C32]) {
+        self.logitech.seconds += x.len() as f64 / RATE as f64;
+        // the packets' times count from the receiver's first block
+        let (rx, t0) = self.logitech_rx.get_or_insert_with(|| (logitech::Receiver::new(), self.clock));
+        let mut found = Vec::new();
+        rx.process(x, &mut found);
+        self.noise_db = rx.noise_db();
+        for p in &found {
+            let hz = self.center as i64 + logitech::Receiver::offset_hz(p.channel);
+            self.logitech.add(p, (hz / 1_000_000) as u16, *t0 + p.t_us / 1e6);
+        }
+        self.logitech.tidy(self.clock);
+    }
+
     fn ble_block(&mut self, x: &[C32], center: u64) {
         if let Some(ch) = CLASSIC_RANGES.into_iter().find(|&c| bt_freq(c) == center) {
             self.channel = ch;
@@ -976,6 +1020,11 @@ impl Decoder {
                 self.classic_t0 = self.clock;
             }
             self.classic_block(x);
+            return;
+        }
+        if let Some(ch) = LOGITECH_RANGES.into_iter().find(|&c| bt_freq(c) == center) {
+            self.channel = ch;
+            self.logitech_block(x);
             return;
         }
         let ch = [37u8, 38, 39]
@@ -1180,6 +1229,9 @@ impl Decoder {
                     now: self.clock,
                     devices,
                     packets: self.ble_rows.iter().take(200).cloned().collect(),
+                    logitech: self.logitech.devices(self.clock),
+                    logitech_packets: self.logitech.rows(),
+                    logitech_s: self.logitech.seconds,
                     noise_db: self.noise_db,
                     per_channel: self.ble_per_ch,
                     timeline: self.ble_timeline.iter().copied().collect(),
@@ -1217,6 +1269,33 @@ mod tests {
             ble_channel: 37,
             ble_dwell_ms: 2000,
         }
+    }
+
+    #[test]
+    fn logitech_ranges_and_table() {
+        use crate::logitech::tests::{ADDR, add_packet, mouse, noise};
+        let status: Shared = Arc::new(Mutex::new(Snapshot::default()));
+        let mut p = params(Mode::Bt);
+        p.ble_channel = LOGITECH_CYCLE;
+        assert!(p.scanning() && !is_classic(LOGITECH_CYCLE));
+        let mhz: Vec<u64> = (0..5).map(|k| p.tune_freq(p.channel_at(k)) / 100_000).collect();
+        assert_eq!(mhz, [24125, 24305, 24485, 24665, 24125]);
+
+        let mut d = Decoder::new(status.clone(), p.clone(), Arc::new(Mutex::new(0)));
+        let mut x = noise(800_000, 25.0, 1);
+        for k in 0..4 {
+            add_packet(&mut x, 50_000 + k * 160_000, 5, 0.0, (ADDR, k as u8, &mouse()));
+        }
+        let center = p.tune_freq(112);
+        settle(&mut d, center);
+        x.chunks(131_072).for_each(|b| d.block(b, center, RATE));
+        d.publish();
+        let st = status.lock();
+        let b = st.ble.as_ref().unwrap();
+        assert_eq!((b.channel, b.logitech.len(), b.logitech_packets.len()), (112, 1, 4));
+        let dev = &b.logitech[0];
+        assert_eq!((dev.what, dev.mhz, dev.packets), ("Mouse", 2438, 4));
+        assert!(b.noise_db < -40.0 && b.logitech_s > 0.03);
     }
 
     #[test]

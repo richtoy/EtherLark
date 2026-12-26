@@ -33,7 +33,15 @@ object WirelessChannels {
     /** Classic Bluetooth's 79 channels in four ranges of 19 MHz; [CLASSIC_CYCLE] takes them in turn. */
     val classic = listOf(101, 102, 103, 104)
     const val CLASSIC_CYCLE = 100
-    fun isClassic(channel: Int) = channel >= CLASSIC_CYCLE
+    /** Logitech's mice and keyboards: 24 channels in four ranges of six; [LOGITECH_CYCLE] takes them in turn. */
+    val logitech = listOf(111, 112, 113, 114)
+    const val LOGITECH_CYCLE = 110
+    fun isLogitech(channel: Int) = channel >= LOGITECH_CYCLE
+    fun isClassic(channel: Int) = channel in CLASSIC_CYCLE until LOGITECH_CYCLE
+    fun isCycle(channel: Int) = channel == BLE_CYCLE || channel == CLASSIC_CYCLE || channel == LOGITECH_CYCLE
+    /** The channels of the same kind (Low Energy, classic, Logitech) as [channel], without the cycle. */
+    fun btKind(channel: Int) = if (isLogitech(channel)) logitech else if (isClassic(channel)) classic else ble
+    fun btCycleOf(channel: Int) = if (isLogitech(channel)) LOGITECH_CYCLE else if (isClassic(channel)) CLASSIC_CYCLE else BLE_CYCLE
 
     /** The middle of what is received on [channel] (for a cycle: on its first one). */
     fun btFrequency(channel: Int): Long = when (channel) {
@@ -41,10 +49,13 @@ object WirelessChannels {
         39 -> 2_480_000_000
         in classic -> 2_411_000_000L + (channel - 101) * 20_000_000L
         CLASSIC_CYCLE -> 2_411_000_000
+        in logitech -> 2_412_500_000L + (channel - 111) * 18_000_000L
+        LOGITECH_CYCLE -> 2_412_500_000
         else -> 2_402_000_000
     }
     fun btName(channel: Int): String = when (channel) {
-        BLE_CYCLE, CLASSIC_CYCLE -> "Cycle"
+        BLE_CYCLE, CLASSIC_CYCLE, LOGITECH_CYCLE -> "Cycle"
+        in logitech -> (2405 + (channel - 111) * 18).let { "$it–${it + 15}" }
         in classic -> btFrequency(channel).let { "${it / 1_000_000 - 9}–${it / 1_000_000 + 9}" }
         else -> "$channel"
     }
@@ -52,7 +63,9 @@ object WirelessChannels {
     /** The radio is tuned this far below a BLE channel, to keep its DC spike off the signal. */
     const val BLE_TUNE_OFFSET = 5_000_000L
     /** The radio's frequency for a channel at [channelHz], and back. */
-    fun btSourceFrequency(channel: Int) = btFrequency(channel) - if (isClassic(channel)) 0 else BLE_TUNE_OFFSET
+    fun btSourceFrequency(channel: Int) = btFrequency(channel) - btTuneOffset(channel)
+    /** How far below the middle of the reception the radio is tuned. */
+    fun btTuneOffset(channel: Int) = if (isClassic(channel) || isLogitech(channel)) 0L else BLE_TUNE_OFFSET
 }
 
 /** The HackRF's gains, dB. */
@@ -87,12 +100,14 @@ data class WirelessSettings(
     val threshold5: Float = 5f,
     val btChannel: Int = 37,
     val btDwellMs: Int = 2000,
+    /** Leave keep-alives and ACKs out of the list of Logitech packets. */
+    val logitechHideUpkeep: Boolean = false,
     /** The gains of these modes; null: never changed in them, so the ones of the other modes apply. */
     val gains: HackrfGains? = null,
 ) {
     val wifiChannel get() = if (band5) wifiChannel5 else wifiChannel24
     val threshold get() = if (band5) threshold5 else threshold24
-    val btCycling get() = btChannel == WirelessChannels.BLE_CYCLE || btChannel == WirelessChannels.CLASSIC_CYCLE
+    val btCycling get() = WirelessChannels.isCycle(btChannel)
 
     /** After leaving the modes with the gains [now], entered with [before]: a change stays theirs. */
     fun keepingGains(now: HackrfGains, before: HackrfGains) =
@@ -123,8 +138,7 @@ data class WirelessSettings(
     fun stepped(wifi: Boolean, dir: Int, now: Int): WirelessSettings {
         val list = when {
             wifi -> WirelessChannels.wifi(band5)
-            WirelessChannels.isClassic(btChannel) -> WirelessChannels.classic
-            else -> WirelessChannels.ble
+            else -> WirelessChannels.btKind(btChannel)
         }
         val i = list.indexOf(now)
         val next = if (i < 0) list.first() else list[(i + dir).coerceIn(0, list.lastIndex)]
@@ -135,7 +149,7 @@ data class WirelessSettings(
     fun nearest(wifi: Boolean, frequencyHz: Long): WirelessSettings {
         fun List<Int>.closest(f: (Int) -> Long) = minBy { kotlin.math.abs(f(it) - frequencyHz) }
         return if (wifi) withWifiChannel((WirelessChannels.wifi24 + WirelessChannels.wifi5).closest(WirelessChannels::wifiFrequency))
-        else copy(btChannel = (if (WirelessChannels.isClassic(btChannel)) WirelessChannels.classic else WirelessChannels.ble)
+        else copy(btChannel = WirelessChannels.btKind(btChannel)
             .closest(WirelessChannels::btFrequency))
     }
 }
@@ -219,8 +233,17 @@ data class BtTables(
     @SerialName("per_channel") val perChannel: List<BtChannelStat> = emptyList(),
     val devices: List<BtDevice> = emptyList(),
     val classic: List<BtClassicNet> = emptyList(),
+    @SerialName("is_logitech") val isLogitech: Boolean = false,
+    /** Seconds listened for Logitech's devices. */
+    @SerialName("logitech_s") val logitechS: Double = 0.0,
+    val logitech: List<LogitechDevice> = emptyList(),
+    @SerialName("logitech_packets") val logitechPackets: List<LogitechPacket> = emptyList(),
     val packets: List<BtPacket> = emptyList(),
-)
+) {
+    /** The latest Logitech packets, newest first, with or without those that only keep the connection up. */
+    fun logitechList(hideUpkeep: Boolean): List<LogitechPacket> =
+        (if (hideUpkeep) logitechPackets.filter { !it.upkeep } else logitechPackets).take(40)
+}
 
 @Serializable
 data class BtChannelStat(val channel: Int, val ok: Long, val bad: Long, val seconds: Double)
@@ -240,6 +263,23 @@ data class BtDevice(
 data class BtClassicNet(
     val addr: String, val state: String, val packets: Long, val dbfs: Float, val channels: Int,
     @SerialName("longest_us") val longestUs: Float, val ago: Double, val types: List<String>,
+)
+
+/** A Logitech mouse or keyboard with its receiver; both use the same address. */
+@Serializable
+data class LogitechDevice(
+    val addr: String, val what: String, val packets: Long, val repeats: Long, val answers: Long,
+    @SerialName("per_s") val perS: Int, @SerialName("max_per_s") val maxPerS: Int,
+    val snr: Float? = null, @SerialName("receiver_snr") val receiverSnr: Float? = null,
+    @SerialName("cfo_khz") val cfoKhz: Float, val mhz: Int, val channels: Int, val ago: Double, val kinds: List<String>,
+)
+
+@Serializable
+data class LogitechPacket(
+    val ago: Double, val mhz: Int, val addr: String, @SerialName("from_receiver") val fromReceiver: Boolean,
+    val kind: String, val bytes: Int, val snr: Float, val repeat: Boolean,
+    /** A keep-alive or ACK, which only keeps the connection up. */
+    val upkeep: Boolean = false,
 )
 
 @Serializable

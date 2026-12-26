@@ -509,12 +509,18 @@ impl RfaApp {
             _ => self.wireless_params().channel_at(0),
         }
     }
-    /// BLE advertising channel or classic Bluetooth range being received.
+    /// BLE advertising channel, classic Bluetooth range or Logitech range being received.
     pub fn ble_channel_now(&self) -> u8 {
-        use crate::wireless::CLASSIC_CYCLE;
-        match (&self.ble, self.s.wireless.ble_channel) {
-            (Some(b), 0 | CLASSIC_CYCLE) if b.channel > 0 => b.channel,
-            _ => self.wireless_params().channel_at(0),
+        let first = self.wireless_params().channel_at(0);
+        match &self.ble {
+            // just after a change to another kind, the status is still of the old one
+            Some(b)
+                if crate::wireless::is_cycle(self.s.wireless.ble_channel)
+                    && crate::wireless::bt_channels(first).contains(&b.channel) =>
+            {
+                b.channel
+            }
+            _ => first,
         }
     }
 
@@ -901,11 +907,12 @@ impl RfaApp {
                 return;
             }
             Mode::Bt => {
-                let ch = [37u8, 38, 39]
-                    .into_iter()
-                    .min_by_key(|&c| crate::dsp::ble::adv_freq(c).abs_diff(f))
+                let ch = &mut self.s.wireless.ble_channel;
+                *ch = crate::wireless::bt_channels(*ch)
+                    .iter()
+                    .copied()
+                    .min_by_key(|&c| crate::wireless::bt_freq(c).abs_diff(f))
                     .unwrap_or(37);
-                self.s.wireless.ble_channel = ch;
                 return;
             }
             Mode::Sa => {
