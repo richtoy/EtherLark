@@ -23,12 +23,10 @@
 //! Only what kind of packet it is gets out of here: the payload is dropped after the CRC.
 //! Mice, keyboards and most others encrypt it anyway.
 
-use super::C32;
-use crate::ble::{BitReader, WINDOW_LEN, Whitener, bit_patterns, waveform};
+use super::{C32, mul_add};
+use crate::ble::{BitReader, Patterns, Whitener, waveform};
 use crate::logitech::{double_rate, mean_power};
-use rustfft::{Fft, FftPlanner};
 use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
 
 /// Channels received at once, 2 MHz apart. The hardware is tuned between the middle two, so the
 /// HackRF's DC spike is in none of them.
@@ -36,8 +34,10 @@ pub const CHANNELS: usize = 10;
 /// 20 MS/s in, 4 MS/s out for each channel.
 const DECIM: usize = 5;
 const TAPS: usize = 60;
-/// Filter hops done together: faster, and still inside the cache.
-const BATCH: usize = 32;
+/// Outputs of the filter bank done together, an even number.
+const BATCH: usize = 64;
+/// Groups of five samples the filter needs besides the current one.
+const HISTORY: usize = TAPS / DECIM - 1;
 /// Channel samples per microsecond.
 const PER_US: usize = 4;
 /// Samples per bit when reading, for both rates.
@@ -163,24 +163,36 @@ struct Known {
     last_us: f64,
 }
 
+/// Splits 20 MS/s samples into the channels: a filter and a 10-point DFT for every fifth sample.
+///
+/// It runs all the time and takes most of the receiver's time, so it is laid out for the
+/// processor's vector units: each step is a loop over [`BATCH`] hops, on real and imaginary parts
+/// kept apart. The channels are at odd MHz, half a point beside those of the DFT. Turning the
+/// input by a quarter every five samples puts them right, and leaves nothing complex to multiply
+/// by outside of the two 5-point DFTs.
+pub struct FilterBank {
+    taps: [f32; TAPS],
+    /// Input by its place among five samples, first the real and then the imaginary parts. Holds
+    /// the [`HISTORY`] last values, followed by new ones.
+    lanes: Box<[[f32; HISTORY + BATCH]; 2 * DECIM]>,
+    /// new values in the lanes
+    fill: usize,
+    /// input that doesn't make five samples yet
+    rest: Vec<C32>,
+    /// quarter turns of the next five samples
+    turn: usize,
+    /// outputs to leave out at the start, for which the filter isn't full yet
+    skip: usize,
+}
+
 pub struct Receiver {
     center_mhz: u16,
-    /// The low-pass filter, each tap twice, for real and imaginary part. Every other ten taps
-    /// are negative, see [`Receiver::filter_bank`].
-    taps: [[f32; 2 * CHANNELS]; TAPS / CHANNELS],
-    fft: Arc<dyn Fft<f32>>,
-    scratch: Vec<C32>,
-    /// e^(-jπn/10), which moves the channels, at odd MHz, onto the points of a 10-point FFT
-    twist: [C32; CHANNELS],
-    /// input not yet used by the filter bank
-    x: Vec<C32>,
-    /// hops done, modulo 4: the channels turn by odd multiples of 1/4 per hop
-    turn: usize,
+    filter: FilterBank,
     /// samples of each channel, from sample `base` on
     y: Vec<Vec<C32>>,
     base: [u64; CHANNELS],
     noise: [f32; CHANNELS],
-    patterns: Vec<[C32; WINDOW_LEN]>,
+    patterns: Patterns,
     /// addresses heard, the sure ones and candidates
     known: HashMap<u32, Known>,
 }
@@ -190,9 +202,16 @@ struct Reading {
     packet: Packet,
 }
 
-impl Receiver {
-    /// `center_mhz` is the hardware's frequency, an odd number.
-    pub fn new(center_mhz: u16) -> Self {
+impl Default for FilterBank {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+type Batch = [f32; BATCH];
+
+impl FilterBank {
+    pub fn new() -> Self {
         use std::f64::consts::{PI, TAU};
         // 2 Mbit/s packets are about 2 MHz wide, as far apart as the channels
         let m = (TAPS - 1) as f64 / 2.0;
@@ -203,25 +222,142 @@ impl Receiver {
         });
         let gain: f32 = taps.iter().sum();
         taps.iter_mut().for_each(|t| *t /= gain);
-        let taps = std::array::from_fn(|k| {
-            let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
-            std::array::from_fn(|i| sign * taps[k * CHANNELS + i / 2])
-        });
-        let fft = FftPlanner::new().plan_fft_forward(CHANNELS);
+        Self {
+            taps,
+            lanes: Box::new([[0.0; HISTORY + BATCH]; 2 * DECIM]),
+            fill: 0,
+            rest: Vec::new(),
+            turn: 0,
+            skip: HISTORY,
+        }
+    }
+
+    /// Splits 20 MS/s samples into the channels and appends to theirs, lowest first.
+    pub fn process(&mut self, x: &[C32], y: &mut [Vec<C32>]) {
+        let missing = (DECIM - self.rest.len()) % DECIM;
+        let (head, x) = x.split_at(missing.min(x.len()));
+        self.rest.extend_from_slice(head);
+        if self.rest.len() == DECIM {
+            let five = std::mem::take(&mut self.rest);
+            self.add(&five, y);
+        }
+        let whole = x.len() / DECIM * DECIM;
+        self.add(&x[..whole], y);
+        self.rest.extend_from_slice(&x[whole..]);
+    }
+
+    /// `x`: a multiple of five samples.
+    fn add(&mut self, mut x: &[C32], y: &mut [Vec<C32>]) {
+        while !x.is_empty() {
+            let n = (BATCH - self.fill).min(x.len() / DECIM);
+            let (now, later) = x.split_at(n * DECIM);
+            x = later;
+            for (i, five) in now.chunks_exact(DECIM).enumerate() {
+                // times (-j)^turn
+                let (c, s) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][self.turn];
+                self.turn = (self.turn + 1) % 4;
+                for (p, v) in five.iter().enumerate() {
+                    self.lanes[p][HISTORY + self.fill + i] = v.re * c + v.im * s;
+                    self.lanes[DECIM + p][HISTORY + self.fill + i] = v.im * c - v.re * s;
+                }
+            }
+            self.fill += n;
+            if self.fill == BATCH {
+                self.batch(y);
+                self.skip = 0;
+                self.lanes.iter_mut().for_each(|l| l.copy_within(BATCH.., 0));
+                self.fill = 0;
+            }
+        }
+    }
+
+    /// With w = e^(-jπ/10), v(n) the filtered sum of samples n, n+10, … (every other one of them
+    /// negative), channel k is Σ v(n) w^(n(2k+1)), n from 0 to 9, turned by (-j)^(hop (2k+1)).
+    ///
+    /// Samples 5 later have been turned a quarter further. That undoes the signs, and n and n+5
+    /// combine to a sum for even k and a difference for odd k. What is left for n up to 4 is
+    /// w^(n(4m+1)) = (-j)^n e^(-j2πn(m-1)/5) for k = 2m, and
+    /// w^(n(4m+3)) = j^n e^(-j2πn(m-3)/5) for k = 2m+1: 5-point DFTs.
+    fn batch(&self, y: &mut [Vec<C32>]) {
+        let mut sums = [[[0f32; BATCH]; 2 * DECIM]; 2];
+        for (lane, l) in self.lanes.iter().enumerate() {
+            // the filter's taps for this lane, alternating between n and n+5
+            let mut u = [[0f32; BATCH]; 2];
+            for k in 0..TAPS / DECIM {
+                let tap = self.taps[lane % DECIM + DECIM * k];
+                let l: &Batch = l[k..][..BATCH].try_into().unwrap();
+                for (u, v) in u[k % 2].iter_mut().zip(l) {
+                    *u = mul_add(tap, *v, *u);
+                }
+            }
+            for i in 0..BATCH {
+                sums[0][lane][i] = u[0][i] + u[1][i];
+                sums[1][lane][i] = u[0][i] - u[1][i];
+            }
+        }
+        // odd channels turn the other way: every other hop is negative
+        let first = (self.turn + 4 - BATCH % 4) % 4 + 4 - HISTORY % 4;
+        for (odd, sums) in sums.iter().enumerate() {
+            let (re, im) = sums.split_at(DECIM);
+            let out = dft5(re.try_into().unwrap(), im.try_into().unwrap(), odd == 1);
+            for (point, (re, im)) in out.iter().enumerate() {
+                let m = (point + if odd == 1 { 3 } else { 1 }) % DECIM;
+                // point k is the channel at 2k+1 MHz, from 11 on the negative ones
+                let y = &mut y[(2 * m + odd + CHANNELS / 2) % CHANNELS];
+                let sign = if odd == 1 && first % 2 == 1 { -1.0 } else { 1.0 };
+                let signs = [sign, if odd == 1 { -sign } else { sign }];
+                y.extend((self.skip..BATCH).map(|i| C32::new(re[i], im[i]) * signs[i % 2]));
+            }
+        }
+    }
+}
+
+/// [`BATCH`] 5-point DFTs of x(n) (-j)^n, or of x(n) j^n if `back`. Gives real and imaginary part
+/// of each point.
+fn dft5(re: &[Batch; 5], im: &[Batch; 5], back: bool) -> [(Batch, Batch); 5] {
+    // cos and sin of 72° and 144°
+    const C: [f32; 2] = [0.309_017, -0.809_017];
+    const S: [f32; 2] = [0.951_056_5, 0.587_785_25];
+    let mut out = [([0f32; BATCH], [0f32; BATCH]); 5];
+    let q = if back { -1.0 } else { 1.0 };
+    for i in 0..BATCH {
+        let x0 = (re[0][i], im[0][i]);
+        let x1 = (q * im[1][i], -q * re[1][i]);
+        let x2 = (-re[2][i], -im[2][i]);
+        let x3 = (-q * im[3][i], q * re[3][i]);
+        let x4 = (re[4][i], im[4][i]);
+        let (a, b) = ((x1.0 + x4.0, x1.1 + x4.1), (x2.0 + x3.0, x2.1 + x3.1));
+        let (d, e) = ((x1.0 - x4.0, x1.1 - x4.1), (x2.0 - x3.0, x2.1 - x3.1));
+        let even = |c1: f32, c2: f32| {
+            (
+                mul_add(c1, a.0, mul_add(c2, b.0, x0.0)),
+                mul_add(c1, a.1, mul_add(c2, b.1, x0.1)),
+            )
+        };
+        let odd = |s1: f32, s2: f32| {
+            (mul_add(s1, d.0, s2 * e.0), mul_add(s1, d.1, s2 * e.1))
+        };
+        let (m1, m2) = (even(C[0], C[1]), even(C[1], C[0]));
+        let (n1, n2) = (odd(S[0], S[1]), odd(S[1], -S[0]));
+        (out[0].0[i], out[0].1[i]) = (x0.0 + a.0 + b.0, x0.1 + a.1 + b.1);
+        (out[1].0[i], out[1].1[i]) = (m1.0 + n1.1, m1.1 - n1.0);
+        (out[2].0[i], out[2].1[i]) = (m2.0 + n2.1, m2.1 - n2.0);
+        (out[3].0[i], out[3].1[i]) = (m2.0 - n2.1, m2.1 + n2.0);
+        (out[4].0[i], out[4].1[i]) = (m1.0 - n1.1, m1.1 + n1.0);
+    }
+    out
+}
+
+impl Receiver {
+    /// `center_mhz` is the hardware's frequency, an odd number.
+    pub fn new(center_mhz: u16) -> Self {
         Self {
             center_mhz,
-            taps,
-            scratch: vec![C32::new(0.0, 0.0); fft.get_inplace_scratch_len()],
-            fft,
-            twist: std::array::from_fn(|n| {
-                C32::from_polar(1.0, -std::f32::consts::PI * n as f32 / CHANNELS as f32)
-            }),
-            x: Vec::new(),
-            turn: 0,
+            filter: FilterBank::new(),
             y: vec![Vec::new(); CHANNELS],
             base: [0; CHANNELS],
             noise: [0.0; CHANNELS],
-            patterns: bit_patterns(MOD_INDEX),
+            patterns: Patterns::new(MOD_INDEX),
             known: HashMap::new(),
         }
     }
@@ -237,51 +373,9 @@ impl Receiver {
         10.0 * mean.max(1e-10).log10()
     }
 
-    /// Splits 20 MS/s samples into the channels.
-    fn filter_bank(&mut self, x: &[C32]) {
-        self.x.extend_from_slice(x);
-        let hops = (self.x.len() + DECIM).saturating_sub(TAPS) / DECIM;
-        let mut f = [C32::new(0.0, 0.0); BATCH * CHANNELS];
-        for first in (0..hops).step_by(BATCH) {
-            let n = BATCH.min(hops - first);
-            for (hop, f) in f.chunks_exact_mut(CHANNELS).take(n).enumerate() {
-                let w: &[C32; TAPS] = self.x[(first + hop) * DECIM..][..TAPS].try_into().unwrap();
-                // Fold the windowed samples onto 10 points. The channels are half a point off, so
-                // every other ten samples count negative.
-                let mut sum = [0f32; 2 * CHANNELS];
-                for (w, taps) in w.chunks_exact(CHANNELS).zip(&self.taps) {
-                    for i in 0..CHANNELS {
-                        sum[2 * i] += w[i].re * taps[2 * i];
-                        sum[2 * i + 1] += w[i].im * taps[2 * i + 1];
-                    }
-                }
-                for (i, f) in f.iter_mut().enumerate() {
-                    *f = C32::new(sum[2 * i], sum[2 * i + 1]) * self.twist[i];
-                }
-            }
-            let f = &mut f[..n * CHANNELS];
-            self.fft.process_with_scratch(f, &mut self.scratch);
-            for k in 0..CHANNELS {
-                // point k is the channel at 2k+1 MHz, from 11 on the negative ones
-                let y = &mut self.y[(k + CHANNELS / 2) % CHANNELS];
-                y.extend((0..n).map(|hop| {
-                    let v = f[hop * CHANNELS + k];
-                    match (self.turn + first + hop) * (2 * k + 1) % 4 {
-                        0 => v,
-                        1 => C32::new(v.im, -v.re),
-                        2 => -v,
-                        _ => C32::new(-v.im, v.re),
-                    }
-                }));
-            }
-        }
-        self.turn = (self.turn + hops) % 4;
-        self.x.drain(..hops * DECIM);
-    }
-
     /// Processes 20 MS/s samples and appends the packets of connections, in order of time.
     pub fn process(&mut self, x: &[C32], out: &mut Vec<Packet>) {
-        self.filter_bank(x);
+        self.filter.process(x, &mut self.y);
         let mut found = Vec::new();
         let power: Vec<Vec<f32>> = self
             .y
@@ -515,14 +609,19 @@ impl Receiver {
         // the length first: that rules out most wrong starts
         let slack = END_SLACK_US * if fast { 2 * PER_US } else { PER_US };
         let fits = |len: usize| (reader.edge + size(len)).abs_diff(last) <= slack;
-        let length = |reader: &BitReader| {
-            let mut w = Whitener::new(data_channel(mhz).unwrap_or(0));
-            w.byte(0);
-            let b = (0..8).fold(0, |b, k| b | ((reader.bit(40 + k) > 0.0) as u8) << k);
-            w.byte(b) as usize
-        };
-        if !fits(length(&reader)) {
-            return None;
+        let mut w = Whitener::new(data_channel(mhz)?);
+        w.byte(0);
+        let mask = w.byte(0);
+        // Only a few lengths fit. Their highest bits are the same, so one bit is often enough.
+        let about = last.saturating_sub(reader.edge + size(0)) / (8 * SPS);
+        let lengths = about.saturating_sub(3)..=(about + 3).min(255);
+        let mut read = 0;
+        for k in (0..8).rev() {
+            read = read << 1 | (reader.bit(40 + k) > 0.0) as u8;
+            let agrees = |len: usize| fits(len) && (len as u8 ^ mask) >> k == read;
+            if !lengths.clone().any(agrees) {
+                return None;
+            }
         }
         // a better frequency estimate, from address and header
         let head: Vec<f32> = (0..HEAD_BITS).map(|q| reader.bit(q).signum()).collect();

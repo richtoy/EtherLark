@@ -24,7 +24,7 @@
 //! are Bluetooth Low Energy and can't be heard this way.
 
 use super::C32;
-use crate::ble::{BitReader, WINDOW_LEN, bit_patterns, waveform};
+use crate::ble::{BitReader, Patterns, waveform};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Channels received at once, 3 MHz apart, and none in the middle, where the HackRF's DC spike is.
@@ -136,7 +136,7 @@ pub struct Receiver {
     y: Vec<Vec<C32>>,
     base: [u64; CHANNELS],
     noise: [f32; CHANNELS],
-    patterns: Vec<[C32; WINDOW_LEN]>,
+    patterns: Patterns,
 }
 
 impl Default for Receiver {
@@ -174,7 +174,7 @@ impl Receiver {
             y: vec![Vec::new(); CHANNELS],
             base: [0; CHANNELS],
             noise: [0.0; CHANNELS],
-            patterns: bit_patterns(MOD_INDEX),
+            patterns: Patterns::new(MOD_INDEX),
         }
     }
 

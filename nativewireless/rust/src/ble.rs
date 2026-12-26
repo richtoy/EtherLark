@@ -13,7 +13,7 @@
 //!
 //! [`parse_adv`] reads the advertising PDU: advertiser address, name, manufacturer, services.
 
-use super::C32;
+use super::{C32, mul_add};
 
 /// Advertising channel index → centre frequency.
 pub fn adv_freq(ch: u8) -> u64 {
@@ -49,7 +49,7 @@ const MOD_INDEX: f32 = 0.5;
 /// Bits compared at once when deciding one bit (the one in the middle).
 const WINDOW: usize = 5;
 /// Samples across that window, both edges included.
-pub(crate) const WINDOW_LEN: usize = WINDOW * SPS + 1;
+const WINDOW_LEN: usize = WINDOW * SPS + 1;
 /// When the CRC fails, this many of the least certain bits are tried flipped, one or two at a
 /// time. 21 tries against a 24-bit CRC let a wrong packet through about once in 800 000.
 const WEAK_BITS: usize = 6;
@@ -101,7 +101,7 @@ pub struct BleReceiver {
     /// ideal waveform of the sync word, bit edges included
     sync_ref: Vec<C32>,
     /// ideal waveforms of every bit pattern in the window
-    patterns: Vec<[C32; WINDOW_LEN]>,
+    patterns: Patterns,
     noise: f32,
     /// input samples (20 MS/s) processed so far
     pub t: u64,
@@ -144,14 +144,51 @@ pub(crate) fn waveform(bits: &[f32], h: f32) -> Vec<C32> {
     out
 }
 
-/// The ideal waveforms of all 32 patterns of five bits, for [`BitReader`].
-pub(crate) fn bit_patterns(h: f32) -> Vec<[C32; WINDOW_LEN]> {
-    (0..1u64 << WINDOW)
-        .map(|p| {
+/// The ideal waveforms of the 16 patterns of five bits with a 1 in the middle, for [`BitReader`].
+/// Those of the opposite bits are the same with negative imaginary parts.
+pub(crate) struct Patterns {
+    /// by sample and pattern
+    re: [[f32; 16]; WINDOW_LEN],
+    im: [[f32; 16]; WINDOW_LEN],
+}
+
+impl Patterns {
+    /// `h` is the modulation index.
+    pub fn new(h: f32) -> Self {
+        let mut all = Self {
+            re: [[0.0; 16]; WINDOW_LEN],
+            im: [[0.0; 16]; WINDOW_LEN],
+        };
+        let one = (0..1u64 << WINDOW).filter(|p| p >> (WINDOW / 2) & 1 == 1);
+        for (k, p) in one.enumerate() {
             let bits: Vec<f32> = (0..WINDOW).map(|j| sign(p, j)).collect();
-            waveform(&bits, h).try_into().expect("window length")
-        })
-        .collect()
+            for (i, v) in waveform(&bits, h).into_iter().enumerate() {
+                (all.re[i][k], all.im[i][k]) = (v.re, v.im);
+            }
+        }
+        all
+    }
+
+    /// How well the best pattern with a 1 in the middle fits, less that with a 0.
+    fn compare(&self, x: &[C32; WINDOW_LEN]) -> f32 {
+        // the products of real and imaginary parts, summed for each pattern
+        let (mut rr, mut ii) = ([0f32; 16], [0f32; 16]);
+        let (mut ir, mut ri) = ([0f32; 16], [0f32; 16]);
+        for ((x, re), im) in x.iter().zip(&self.re).zip(&self.im) {
+            for k in 0..16 {
+                rr[k] = mul_add(x.re, re[k], rr[k]);
+                ii[k] = mul_add(x.im, im[k], ii[k]);
+                ir[k] = mul_add(x.im, re[k], ir[k]);
+                ri[k] = mul_add(x.re, im[k], ri[k]);
+            }
+        }
+        let (mut one, mut zero) = (0f32, 0f32);
+        for k in 0..16 {
+            one = one.max((rr[k] + ii[k]).powi(2) + (ir[k] - ri[k]).powi(2));
+            zero = zero.max((rr[k] - ii[k]).powi(2) + (ir[k] + ri[k]).powi(2));
+        }
+        one.sqrt() - zero.sqrt()
+    }
 }
 
 fn sign(word: u64, bit: usize) -> f32 {
@@ -190,7 +227,7 @@ impl BleReceiver {
             next: HISTORY,
             corr: Vec::new(),
             sync_ref: waveform(&sync, MOD_INDEX),
-            patterns: bit_patterns(MOD_INDEX),
+            patterns: Patterns::new(MOD_INDEX),
             noise: 0.0,
             t: 0,
         }
@@ -457,7 +494,7 @@ fn dot(a: &[f32; FIR_TAPS], b: &[f32]) -> f32 {
 pub(crate) struct BitReader<'a> {
     /// samples, 4 per bit
     pub z: &'a [C32],
-    pub patterns: &'a [[C32; WINDOW_LEN]],
+    pub patterns: &'a Patterns,
     /// sample at which bit 0 starts
     pub edge: usize,
     /// frequency error, radians per sample
@@ -476,13 +513,7 @@ impl BitReader<'_> {
             *x = z * r;
             r *= turn;
         }
-        let mut best = [0f32; 2];
-        for (p, w) in self.patterns.iter().enumerate() {
-            let s: C32 = x.iter().zip(w).map(|(x, w)| x * w.conj()).sum();
-            let b = &mut best[(p >> (WINDOW / 2)) & 1];
-            *b = b.max(s.norm());
-        }
-        best[1] - best[0]
+        self.patterns.compare(&x)
     }
 }
 

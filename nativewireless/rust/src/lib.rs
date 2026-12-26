@@ -24,3 +24,13 @@ pub mod session;
 
 /// One complex IQ sample (re = I, im = Q), 32-bit floats, full scale ±1.
 pub type C32 = rustfft::num_complex::Complex32;
+
+/// a · b + c. ARM has it as one instruction; elsewhere it could be a slow function.
+#[inline(always)]
+pub(crate) fn mul_add(a: f32, b: f32, c: f32) -> f32 {
+    if cfg!(target_arch = "aarch64") {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}

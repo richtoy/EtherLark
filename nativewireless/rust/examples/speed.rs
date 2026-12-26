@@ -8,7 +8,7 @@
 //! adb push target/aarch64-unknown-linux-musl/release/examples/speed /data/local/tmp/
 //! adb shell /data/local/tmp/speed wifi /data/local/tmp/recording.cs8
 //! ```
-use rfa_wireless::{C32, ble::BleReceiver, btclassic::ClassicReceiver, logitech, wifi::WifiReceiver};
+use rfa_wireless::{C32, ble::BleReceiver, bleconn, btclassic::ClassicReceiver, logitech, wifi::WifiReceiver};
 use std::time::Instant;
 
 const BLOCK: usize = 131_072;
@@ -16,7 +16,7 @@ const BLOCK: usize = 131_072;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let [mode, file, ..] = &a[..] else {
-        eprintln!("speed wifi|wifi5|ble37|ble38|ble39|classic|logitech recording.cs8 (20 MS/s)");
+        eprintln!("speed wifi|wifi5|ble37|ble38|ble39|classic|logitech|links|split recording.cs8 (20 MS/s)");
         std::process::exit(2);
     };
     let raw = std::fs::read(file).expect("recording");
@@ -51,6 +51,27 @@ fn main() {
                 out.clear();
                 rx.process(b, &mut out);
                 out.len()
+            })
+        }
+        // connections; the range doesn't matter much for the time, but none is found in a wrong one
+        "links" => {
+            let mhz = a.get(2).and_then(|m| m.parse().ok()).expect("links recording.cs8 <centre MHz>");
+            let mut rx = bleconn::Receiver::new(mhz);
+            let mut out = Vec::new();
+            Box::new(move |b| {
+                out.clear();
+                rx.process(b, &mut out);
+                out.len()
+            })
+        }
+        // the first part of it, splitting into channels
+        "split" => {
+            let mut filter = bleconn::FilterBank::new();
+            let mut y = vec![Vec::new(); bleconn::CHANNELS];
+            Box::new(move |b| {
+                y.iter_mut().for_each(Vec::clear);
+                filter.process(b, &mut y);
+                0
             })
         }
         m => {
