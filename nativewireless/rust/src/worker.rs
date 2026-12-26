@@ -527,6 +527,8 @@ struct Decoder {
     busy_acc: f64,
     sig_acc: f64,
     load: f32,
+    /// the noise level last measured: right after a retune, that of the channel before
+    noise_db: f32,
     /// OFDM payloads skipped because the decoder is behind
     reduced: bool,
 }
@@ -572,6 +574,7 @@ impl Decoder {
             busy_acc: 0.0,
             sig_acc: 0.0,
             load: 0.0,
+            noise_db: -100.0,
             reduced: false,
         }
     }
@@ -681,6 +684,7 @@ impl Decoder {
         rx.process(x, &mut self.bursts);
         let busy = (rx.busy - busy0) as f64 / wifi::FS;
         let noise = rx.noise_db();
+        self.noise_db = noise;
         if let Some(c) = self.chans.get_mut(&ch) {
             c.seconds += x.len() as f64 / wifi::FS;
             c.busy_s += busy;
@@ -988,6 +992,7 @@ impl Decoder {
         let rx_t0 = rx.t;
         self.packets.clear();
         rx.process(x, &mut self.packets);
+        self.noise_db = rx.noise_db();
         let packets = std::mem::take(&mut self.packets);
         for p in &packets {
             let t = self.clock + (p.t as f64 - rx_t0 as f64) / RATE as f64;
@@ -1143,11 +1148,7 @@ impl Decoder {
                         .collect(),
                     timeline: self.timeline.iter().copied().collect(),
                     frames: self.frames.iter().take(200).cloned().collect(),
-                    noise_db: self
-                        .wifi_rx
-                        .as_ref()
-                        .map(|r| r.noise_db())
-                        .unwrap_or(-100.0),
+                    noise_db: self.noise_db,
                     bursts_per_s: self.burst_count_window.len() as f32,
                     dropped_blocks: dropped,
                     frames_ok: self.frames_ok,
@@ -1179,7 +1180,7 @@ impl Decoder {
                     now: self.clock,
                     devices,
                     packets: self.ble_rows.iter().take(200).cloned().collect(),
-                    noise_db: self.ble_rx.as_ref().map(|r| r.noise_db()).unwrap_or(-100.0),
+                    noise_db: self.noise_db,
                     per_channel: self.ble_per_ch,
                     timeline: self.ble_timeline.iter().copied().collect(),
                     dropped_blocks: dropped,
