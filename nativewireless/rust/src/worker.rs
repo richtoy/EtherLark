@@ -677,7 +677,7 @@ impl Decoder {
         self.ble_timeline.clear();
         self.classic.clear();
         self.classic_s = 0.0;
-        self.logitech = Default::default();
+        self.logitech.clear();
         *self.dropped.lock() = 0;
     }
 
@@ -1310,7 +1310,7 @@ mod tests {
         assert!(b.held, "the cycle stays with a mouse in use");
         drop(st);
         // quiet for longer: the cycle goes on
-        d.clock += 11.0;
+        d.clock += 31.0;
         d.publish();
         assert!(!scan_held(&status));
     }

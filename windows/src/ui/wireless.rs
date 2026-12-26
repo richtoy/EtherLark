@@ -425,7 +425,7 @@ impl RfaApp {
             ui.label(RichText::new(freq).weak());
             if s.held {
                 ui.label(RichText::new("cycle on hold").color(WARN))
-                    .on_hover_text("A device is in use on this range. The cycle goes on after 10 s without a key or movement.");
+                    .on_hover_text("A device is in use on this range. The cycle goes on after 30 s without a key or movement.");
             } else if s.cycling {
                 ui.label(RichText::new("cycling").color(WARN));
             }

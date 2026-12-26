@@ -25,7 +25,7 @@
 
 use super::C32;
 use crate::ble::{BitReader, WINDOW_LEN, bit_patterns, waveform};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Channels received at once, 3 MHz apart, and none in the middle, where the HackRF's DC spike is.
 pub const CHANNELS: usize = 6;
@@ -523,8 +523,9 @@ pub fn is_upkeep(kind: &str) -> bool {
     matches!(kind, "Keep-alive" | "Keep-alive setting" | "ACK")
 }
 
-/// A device counts as in use for this long after a key, movement or the like, s.
-const IN_USE_S: f64 = 10.0;
+/// A device counts as in use for this long after a key, movement or the like, s. Longer finds
+/// the next key at once after a pause; shorter finds a device sooner that changed its channel.
+const IN_USE_S: f64 = 30.0;
 
 /// Lines kept of each of the two kinds of packets, see [`is_upkeep`].
 const MAX_ROWS: usize = 200;
@@ -557,6 +558,9 @@ struct Track {
 #[derive(Default)]
 pub struct Table {
     tracks: HashMap<[u8; 5], Track>,
+    /// Addresses heard more than once. A 16-bit CRC is right by chance now and then, but not
+    /// twice for the same address, so only these are shown.
+    sure: HashSet<[u8; 5]>,
     /// The latest packets, newest first: \[0\] the others, \[1\] those of [`is_upkeep`]. Apart,
     /// because the latter come up to 250 times a second and would push the others out at once.
     rows: [VecDeque<Row>; 2],
@@ -567,6 +571,16 @@ pub struct Table {
 }
 
 impl Table {
+    /// Empties the tables. What is known of the devices stays: the next packet of one is shown
+    /// at once, and the cycle stays with a device in use.
+    pub fn clear(&mut self) {
+        *self = Self {
+            sure: std::mem::take(&mut self.sure),
+            used: self.used,
+            ..Default::default()
+        };
+    }
+
     pub fn add(&mut self, p: &Packet, mhz: u16, t: f64) {
         let tr = self.tracks.entry(p.addr).or_default();
         let d = &mut tr.dev;
@@ -604,6 +618,9 @@ impl Table {
             Some(k) => k.1 += 1,
             None => d.kinds.push((kind, 1)),
         }
+        if d.packets + d.answers > 1 {
+            self.sure.insert(p.addr);
+        }
         d.mhz = mhz;
         d.last_s = t;
         tr.heard |= 1 << ((mhz.saturating_sub(2402) / 3).min(31));
@@ -629,7 +646,7 @@ impl Table {
     /// Forgets chance finds: one packet of an address, nothing else within a minute.
     pub fn tidy(&mut self, now: f64) {
         self.tracks
-            .retain(|_, t| t.sure() || now - t.dev.last_s < 60.0);
+            .retain(|a, t| self.sure.contains(a) || now - t.dev.last_s < 60.0);
     }
 
     /// The devices, busiest first.
@@ -637,7 +654,7 @@ impl Table {
         let mut list: Vec<Device> = self
             .tracks
             .values()
-            .filter(|t| t.sure())
+            .filter(|t| self.sure.contains(&t.dev.addr))
             .map(|t| t.snapshot(now))
             .collect();
         list.sort_by_key(|d| (std::cmp::Reverse(d.packets + d.answers), d.addr));
@@ -648,14 +665,14 @@ impl Table {
     /// they go on for a while after the last key.
     pub fn in_use(&self, now: f64) -> bool {
         self.used.is_some_and(|(addr, t)| {
-            now - t < IN_USE_S && self.tracks.get(&addr).is_some_and(|t| t.sure())
+            now - t < IN_USE_S && self.sure.contains(&addr)
         })
     }
 
     /// The latest packets of the devices listed, newest first. The other packets can reach
     /// further back than those of [`is_upkeep`].
     pub fn rows(&self) -> Vec<Row> {
-        let listed = |r: &&Row| self.tracks.get(&r.addr).is_some_and(|t| t.sure());
+        let listed = |r: &&Row| self.sure.contains(&r.addr);
         let mut rows: Vec<Row> = self.rows.iter().flatten().filter(listed).cloned().collect();
         rows.sort_by(|a, b| b.t.total_cmp(&a.t));
         rows
@@ -665,11 +682,6 @@ impl Table {
 const NOT_LOGITECH: &str = "Not Logitech";
 
 impl Track {
-    /// A 16-bit CRC is right by chance now and then, but not twice for the same address.
-    fn sure(&self) -> bool {
-        self.dev.packets + self.dev.answers > 1
-    }
-
     fn snapshot(&self, now: f64) -> Device {
         let mut d = self.dev.clone();
         d.kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
@@ -972,14 +984,14 @@ pub mod tests {
         assert_eq!(t.devices(9.0)[0].what, "Keyboard with touchpad or mouse");
         assert_eq!(t.devices(9.0)[0].per_s, 0);
         assert_eq!(t.rows().len(), 5);
-        assert!(t.in_use(11.0) && !t.in_use(12.5));
+        assert!(t.in_use(31.0) && !t.in_use(32.5));
         // upkeep doesn't push the other packets out
         for k in 0..1000 {
             let at = 3.0 + k as f64 * 0.004;
             t.add(&p(k as u8 & 3, Some(0x40), 5, -30.0), 2408, at);
             t.add(&p(k as u8 & 3, None, 0, -50.0), 2408, at + 0.0002);
         }
-        assert!(!t.in_use(12.5), "keep-alives don't count as use");
+        assert!(!t.in_use(32.5), "keep-alives don't count as use");
         let rows = t.rows();
         assert_eq!(rows.len(), MAX_ROWS + 4);
         assert_eq!(rows.iter().filter(|r| !is_upkeep(r.kind)).count(), 4);
@@ -1000,5 +1012,11 @@ pub mod tests {
         assert!(calls.devices(9.0).len() == 1 && !calls.in_use(9.1));
         t.tidy(100.0);
         assert_eq!(t.devices(100.0).len(), 2);
+        // cleared, a known device shows with its first packet, and the cycle stays with it
+        t.add(&p(1, Some(0xD3), 22, -30.0), 2408, 101.0);
+        t.clear();
+        assert!(t.devices(102.0).is_empty() && t.rows().is_empty() && t.in_use(102.0));
+        t.add(&p(2, Some(0xD3), 22, -30.0), 2408, 103.0);
+        assert_eq!((t.devices(103.0).len(), t.rows().len()), (1, 1));
     }
 }
