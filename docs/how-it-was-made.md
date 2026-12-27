@@ -19,7 +19,8 @@ this page shows where they come from.
 ## Richard's Time
 
 Nobody kept a timesheet. The figure comes from the times of Richard's messages
-to Claude and of the changes merged into the fork.
+to Claude and of the changes merged into the fork. Richard has confirmed that
+it sounds right.
 
 | Part of the work | How it was estimated | Hours |
 |---|---|---|
