@@ -155,6 +155,9 @@ Here are multiple ways to figure out which demodulation mode to use:
 
 ## Demodulation Mode Characteristics
 
+This section shows what each kind of signal looks like. How the sound gets out
+of it is shown in [How the Demodulators Work](./how-demodulators-work.md).
+
 ### AM - Amplitude Modulation
 
 <img alt="AM Example" src="./assets/am.png" style="height: 500px" />

@@ -5,6 +5,9 @@ their **RDS** data (station name, radio text and more) and can scan the whole
 band for stations. All of it runs inside the app, without the Digital
 Extension.
 
+How it works, in pictures: [stereo](./how-demodulators-work.md#wide-fm-in-stereo)
+and [RDS](./how-demodulators-work.md#rds).
+
 ---
 
 ## Getting Started

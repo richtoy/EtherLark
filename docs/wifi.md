@@ -6,6 +6,8 @@ a free channel for your own router, or to see why a network is slow. It needs a
 [HackRF](./decoders.md#what-you-need) and only receives: it never joins a
 network or sends anything.
 
+How it works, in pictures: [Wi-Fi](./how-demodulators-work.md#wi-fi).
+
 ---
 
 ## Getting Started

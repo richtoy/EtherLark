@@ -22,11 +22,19 @@ from Google Play or F-Droid: to use it, [build it from source](#building-from-so
 | [Spectrum analyser](windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | ✓ |
 | [Test signals](windows/README.md#lab-mode-test-signals) and [measurements](windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | ✓ |
 
+**New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the
+screen in pictures, and [how the demodulators work](docs/how-demodulators-work.md) shows each mode
+step by step.
+
 **Start here:** [Decoders of this fork](docs/decoders.md) for the phone, or the
 [Windows guide](windows/README.md) for the PC.
 
 The decoders only receive. They show technical details of the signals, not the contents of
 encrypted packets.
+
+<p align="center">
+  <a href="docs/how-it-works.md"><img src="docs/assets/how/overview.svg" width="560" alt="From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen"></a>
+</p>
 
 ## About RF Analyzer
 

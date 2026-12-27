@@ -15,6 +15,17 @@
   </div>
 </div>
 
+## How It Works
+
+New to radio? This is what happens between the antenna and your screen:
+
+[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.svg)](./how-it-works.md)
+
+[How It Works](./how-it-works.md) explains it step by step, without assuming
+that you know anything about radio.
+[How the Demodulators Work](./how-demodulators-work.md) shows for every mode how
+sound, text or data come out of the numbers.
+
 ## Quick Start Tutorial (YouTube)
 
 <div style="text-align: center;">

@@ -17,6 +17,9 @@ The Windows app also has modes for test signals, measurements, spectrum
 analysis and cable TV. They are described in the
 [Windows guide](https://github.com/richtoy/RFAnalyzer/blob/master/windows/README.md).
 
+How each of them gets its message out of the received signal is shown in
+[How the Demodulators Work](./how-demodulators-work.md).
+
 The pages here describe the Android app. The Windows app shows the same
 information, arranged for a large screen, and a few labels differ: **Clear** is
 called **Reset** there, and **Channel use** is **Channel occupancy**.

@@ -39,6 +39,9 @@ recordings go to `%USERPROFILE%\RFAnalyzer recordings` by default.
 
 ## Modes
 
+How each mode gets its message out of the received signal is shown in pictures in
+[How the Demodulators Work](../docs/how-demodulators-work.md).
+
 ### FM stereo, RDS and station scan
 
 1. Choose **WFM** and tune to a station. Stereo and RDS can be switched on and off on the
