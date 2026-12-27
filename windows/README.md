@@ -360,7 +360,7 @@ the RRC filter (α = 0.15) as its interpolator, a 64-tap fractionally spaced wid
 with a PLL), the best of 16/64/256-QAM by MER. Then J.83 Annex A: differential quadrant decoding,
 byte packing, sync search (0x47 / inverted 0xB8), Forney deinterleaver (I = 12), RS(204,188) and
 energy-dispersal descrambling. The bit mapping that worked last (at first the one of the Ziggo network) is tried first
-on every other channel.
+on every channel.
 
 After Reed-Solomon the decoder makes up to eight more passes: the packets it could correct
 say which symbols were sent, and with those as known symbols the phase is tracked again through

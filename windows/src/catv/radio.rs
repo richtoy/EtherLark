@@ -711,16 +711,17 @@ pub fn stitch(all: &mut Vec<[u8; 188]>, next: Vec<[u8; 188]>) -> bool {
     let intact = |p: &[u8; 188]| p[1] & 0x80 == 0;
     let good = |p: &[u8; 188]| intact(p) && ((((p[1] & 0x1F) as u16) << 8) | p[2] as u16) != 0x1FFF;
     // the first intact packets of `next` that aren't null packets
-    let probes: Vec<usize> = (0..next.len()).filter(|&i| good(&next[i])).take(24).collect();
-    if probes.len() >= 6 {
-        let a = probes[0];
-        let tail = all.len().saturating_sub(20_000);
-        for j in (tail..all.len()).rev() {
-            if j < a || all[j] != next[a] {
+    let probes: Vec<usize> = (0..next.len()).filter(|&i| good(&next[i])).take(48).collect();
+    let tail = all.len().saturating_sub(20_000);
+    // any of them can be the one that shows where `next` belongs: with a weak signal the same
+    // packet is often errored in `all`
+    for &a in probes.iter().take(16) {
+        for j in (tail.max(a)..all.len()).rev() {
+            if all[j] != next[a] {
                 continue;
             }
             let base = j - a; // next[0] ↔ all[base]
-            // compare where both copies are intact: they must all agree
+            // compare where both copies are intact: they must agree (but for a rare false repair)
             let (mut agree, mut differ) = (0, 0);
             for &i in &probes {
                 if base + i >= all.len() || !intact(&all[base + i]) {
@@ -728,19 +729,20 @@ pub fn stitch(all: &mut Vec<[u8; 188]>, next: Vec<[u8; 188]>) -> bool {
                 }
                 if all[base + i] == next[i] { agree += 1 } else { differ += 1 }
             }
-            if agree >= 4 && differ == 0 {
-                for (k, p) in next.into_iter().enumerate() {
-                    let at = base + k;
-                    if at < all.len() {
-                        if intact(&p) || !intact(&all[at]) {
-                            all[at] = p;
-                        }
-                    } else {
-                        all.push(p);
-                    }
-                }
-                return true;
+            if agree < 4 || differ * 8 > agree {
+                continue;
             }
+            for (k, p) in next.into_iter().enumerate() {
+                let at = base + k;
+                if at < all.len() {
+                    if intact(&p) || !intact(&all[at]) {
+                        all[at] = p;
+                    }
+                } else {
+                    all.push(p);
+                }
+            }
+            return true;
         }
     }
     all.extend(next);
@@ -1132,4 +1134,40 @@ fn feed_loop(audio: Arc<AudioShared>, pcm: Arc<Mutex<VecDeque<[f32; 2]>>>, stop:
         audio.push(&buf);
     }
     audio.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stitch_joins_with_many_errors() {
+        let mut seed = 7u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            seed >> 16
+        };
+        let sent: Vec<[u8; 188]> = (0..3000).map(|_| {
+            let mut p: [u8; 188] = std::array::from_fn(|_| rnd() as u8);
+            (p[0], p[1]) = (0x47, 1);
+            p
+        }).collect();
+        // half of the packets are errored in either copy
+        let mut copy = |r: std::ops::Range<usize>| -> Vec<[u8; 188]> {
+            sent[r].iter().map(|p| {
+                let mut p = *p;
+                if rnd() % 2 == 0 {
+                    p[1] |= 0x80;
+                    p[50] ^= 1;
+                }
+                p
+            }).collect()
+        };
+        for start in [1000, 1200, 1400, 1600, 1800] {
+            let mut all = copy(0..2000);
+            assert!(stitch(&mut all, copy(start..3000)), "from {start}");
+            assert_eq!(all.len(), 3000);
+            assert!(all.iter().zip(&sent).all(|(a, s)| a == s || a[1] & 0x80 != 0));
+        }
+    }
 }
