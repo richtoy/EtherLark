@@ -162,7 +162,7 @@ fun BookmarkManagerScreen(
     }
 
     val exportBackupFileChooser = rememberCreateFilePicker(
-        suggestedFileName = "RFAnalyzer_Stations_Backup.json",
+        suggestedFileName = "Etherlark_Stations_Backup.json",
         mimeType = "application/json",
         onAbort = { },
         onFileCreated = { uri -> viewModel.exportBackup(uri) }
@@ -888,7 +888,7 @@ fun BookmarkManagerScreen(
                 AlertDialog(
                     onDismissRequest = { viewModel.dismissImportLegacyDialog() },
                     title = { Text("Import Old Bookmarks?") },
-                    text = { Text("A bookmark database from the legacy RF Analyzer 1.13 app has been found. Import these Bookmarks into RF Analyzer 2?\n\nNote: The import Option is also available under 'Settings'.") },
+                    text = { Text("A bookmark database from the legacy RF Analyzer 1.13 app has been found. Import these Bookmarks into Etherlark?\n\nNote: The import Option is also available under 'Settings'.") },
                     confirmButton = {
                         TextButton(onClick = { viewModel.startImportLegacy() }) {
                             Text("Import")

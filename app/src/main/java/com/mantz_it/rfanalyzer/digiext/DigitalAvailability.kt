@@ -275,7 +275,7 @@ enum class DigitalAction(val label: String) {
     UNLOCK_DIGITAL_MODES("Unlock digital modes"),
     INSTALL_EXTENSION("Install RFA Digital"),
     UPDATE_EXTENSION("Update RFA Digital"),
-    UPDATE_APP("Update RF Analyzer"),
+    UPDATE_APP("Update Etherlark"),
     GET_APP_FROM_PLAY("Open Google Play"),
     RETRY("Retry"),
 }
@@ -307,17 +307,17 @@ fun DigitalStatus.notice(): DigitalNotice? = if (unsupportedMode != null && avai
     )
     DigitalAvailability.FOREIGN_SIGNATURE -> DigitalNotice(
         "RFA Digital can't connect",
-        "This RF Analyzer and RFA Digital come from different sources, so Android doesn't let them connect. Digital modes work with RF Analyzer from Google Play.",
+        "Etherlark and RFA Digital come from different sources, so Android doesn't let them connect. Digital modes work with RF Analyzer from Google Play.",
         isError = true, DigitalAction.GET_APP_FROM_PLAY,
     )
     DigitalAvailability.UPDATE_EXTENSION -> DigitalNotice(
         "Update RFA Digital",
-        "The installed RFA Digital is too old for this RF Analyzer. Nothing is decoded until it is updated.",
+        "The installed RFA Digital is too old for Etherlark. Nothing is decoded until it is updated.",
         isError = true, DigitalAction.UPDATE_EXTENSION,
     )
     DigitalAvailability.UPDATE_APP -> DigitalNotice(
-        "Update RF Analyzer",
-        "This RF Analyzer is too old for the installed RFA Digital. Nothing is decoded until RF Analyzer is updated.",
+        "Update Etherlark",
+        "Etherlark is too old for the installed RFA Digital. Nothing is decoded until it is updated.",
         isError = true, DigitalAction.UPDATE_APP,
     )
     DigitalAvailability.READY -> when (link) {

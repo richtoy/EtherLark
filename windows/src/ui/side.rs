@@ -474,8 +474,7 @@ impl RfaApp {
         ui.label("Records the raw IQ from the source (cu8 for RTL-SDR, cs8 for HackRF). Play it back with the IQ file source.");
         ui.horizontal(|ui| {
             let dir = if self.s.record_dir.is_empty() {
-                crate::app::dirs_home()
-                    .join("RFAnalyzer recordings")
+                crate::folders::default_recordings_dir()
                     .to_string_lossy()
                     .into_owned()
             } else {
@@ -562,7 +561,7 @@ impl RfaApp {
             if ui.button("Export…").clicked() {
                 if let Some(p) = rfd::FileDialog::new()
                     .add_filter("JSON", &["json"])
-                    .set_file_name("rfanalyzer-bookmarks.json")
+                    .set_file_name("etherlark-bookmarks.json")
                     .save_file()
                 {
                     if let Ok(s) = serde_json::to_string_pretty(&self.s.bookmarks) {

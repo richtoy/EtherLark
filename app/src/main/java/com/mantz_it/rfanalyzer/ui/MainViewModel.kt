@@ -349,7 +349,7 @@ class MainViewModel @Inject constructor(
             "shown are the current settings, which may not match."
         sendActionToUi(UiAction.ShowDialog(
             title = "Unfinished recording",
-            msg = "RF Analyzer was closed while this recording was running, so it was never finished:\n\n$facts$guessed" +
+            msg = "Etherlark was closed while this recording was running, so it was never finished:\n\n$facts$guessed" +
                   "\n\nKeep it with your recordings, or delete it?",
             positiveButton = "Keep",
             negativeButton = "Delete",
@@ -1978,7 +1978,7 @@ class MainViewModel @Inject constructor(
             if (asr.manualFftSizeEnabled.value) add("Choose a smaller FFT Size in the Display tab, or turn Manual FFT Size off.")
             if (asr.sourceSupportedSampleRates.value.size > 1) add("Choose a lower sample rate in the Source tab.")
             if (!asr.enableLowPerformanceMode.value) add("Turn on Low-Performance Mode in the Settings tab.")
-            if (isEmpty()) add("Close RF Analyzer completely (swipe it away in the recent apps) and open it again.")
+            if (isEmpty()) add("Close Etherlark completely (swipe it away in the recent apps) and open it again.")
         }
         sendActionToUi(UiAction.ShowDialog(
             title = "Not enough memory",

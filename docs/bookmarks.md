@@ -1,6 +1,6 @@
 # Bookmarks
 
-RF Analyzer offers a comprehensive bookmarking feature which lets the user
+Etherlark offers a comprehensive bookmarking feature which lets the user
 bookmark various information about stations and bands:
 
 - Station: The word station is used for a generic RF transmitter or signal.
@@ -22,7 +22,7 @@ Additionally, it is possible to access online station lists. Currently supported
 ## Bookmark Manager
 
 The Bookmark Manager is the main screen to access all bookmark-related features
-of RF Analyzer. It can be entered via the Bookmark button which is floating
+of Etherlark. It can be entered via the Bookmark button which is floating
 above the control drawer. It is also available from the Bookmark Favorites
 dialog which can be entered via the button from the demodulation tab.
 
@@ -298,8 +298,8 @@ You can control how bookmarks appear as visual overlays on the waterfall:
 With the option **Import stations/bands** it is possible to import bookmarks from a file.
 Supported import formats/sources are:
 
-- **RF Analyzer JSON**: Import from a JSON file that was created via an export
-  from RF Analyzer.
+- **Etherlark JSON**: Import from a JSON file that was created via an export
+  from Etherlark.
 - **SDR# Frequencies**: Import the `Frequencies.xml` file usually found in the
   SDR# root directory.
 - **SDR++ JSON**: Import the `frequency_manager_config.json` file from the
@@ -382,7 +382,7 @@ bandwidth and settings it needs. Only the stations for your area are listed (see
 [Location](./settings.md#location)); they change when your country or region
 changes.
 
-RF Analyzer ships a copy of this list, so it works without a network, and
+Etherlark ships a copy of this list, so it works without a network, and
 checks for a newer one once a week (the list is maintained on
 [GitHub](https://github.com/demantz/rfanalyzer_lists), where corrections and
 additions are welcome). This list is only available while the RF Analyzer

@@ -85,7 +85,7 @@ data class AboutTabActions(
     val onCheckPurchasesClicked: () -> Unit,
     /** The license section came into view (prices for its upgrade button). */
     val onLicenseSectionShown: () -> Unit,
-    /** A page of the manual's Legal section ("legal/terms.html", …). */
+    /** A page of the manual's Legal section ("legal/privacy.html", …). */
     val onLegalPageClicked: (String) -> Unit,
 )
 
@@ -194,13 +194,10 @@ fun AboutTabComposable(
             ) { Text("Tutorials") }
         }
 
-        Text("RF Analyzer - Version $appVersion ($appBuildType)",
+        Text("Etherlark - Version $appVersion ($appBuildType)",
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp))
         Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-            // The Terms cover the Google Play version only (they say so)
-            if (!BuildConfig.IS_FOSS) TextButton(onClick = { aboutTabActions.onLegalPageClicked("legal/terms.html") }) { Text("Terms of Use") }
-            TextButton(onClick = { aboutTabActions.onLegalPageClicked("legal/privacy.html") }) { Text("Privacy Policy") }
-            TextButton(onClick = { aboutTabActions.onLegalPageClicked("legal/imprint.html") }) { Text("Imprint") }
+            TextButton(onClick = { aboutTabActions.onLegalPageClicked("legal/privacy.html") }) { Text("Privacy") }
         }
     }
 
@@ -210,7 +207,7 @@ fun AboutTabComposable(
             title = { Text("Select Tutorial") },
             text = {
                 Column {
-                    TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.WelcomeScreen) }) { Text("RF Analyzer Quick Start") }
+                    TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.WelcomeScreen) }) { Text("Etherlark Quick Start") }
                     TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.BookmarksTutorial) }) { Text("Bookmark Manager Tutorial") }
                     TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.WhatsNewScreen) }) { Text("What's New") }
                 }

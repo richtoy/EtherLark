@@ -1,4 +1,4 @@
-//! Persistent settings, saved to %APPDATA%\RFAnalyzer\settings.json whenever they change
+//! Persistent settings, saved to %APPDATA%\Etherlark\settings.json whenever they change
 //! (see `RfaApp::autosave_settings`).
 //!
 //! All structs derive serde's Serialize/Deserialize and most carry `#[serde(default)]`: a

@@ -39,7 +39,7 @@ You can explore the frequency spectrum in several ways:
   visibility. The Display tab also has a button to reset the scale and a slider to
   fine tune the vertical viewport.
 
-The FFT plot is the heart of the RF Analyzer, and these interactive tools help
+The FFT plot is the heart of Etherlark, and these interactive tools help
 you navigate and fine-tune your view of the spectrum.
 
 ---

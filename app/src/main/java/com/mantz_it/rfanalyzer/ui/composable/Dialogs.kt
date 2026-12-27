@@ -120,7 +120,7 @@ fun FossDonationOptionDialogContent(
     }
     Column(modifier = modifier) {
         columnWrapper {
-            Text("You've used RF Analyzer for $usageTimeStr - thank you! Every minute of that has been powered by late nights, debugging, and a lot of care. \uD83D\uDC9B",
+            Text("You've used Etherlark for $usageTimeStr - thank you! It is built on RF Analyzer by Dennis Mantz, and every minute of that has been powered by late nights, debugging, and a lot of care. \uD83D\uDC9B",
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -132,7 +132,7 @@ fun FossDonationOptionDialogContent(
                     .align(Alignment.CenterHorizontally)
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             )
-            Text("If you enjoy using it, please support the project - your donation helps keep it alive and accessible to everyone. \uD83D\uDE4F",
+            Text("If you enjoy using it, please support the original project - your donation goes to Dennis and helps keep it alive and accessible to everyone. \uD83D\uDE4F",
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)

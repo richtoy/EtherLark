@@ -173,30 +173,17 @@ pub struct RfaApp {
     next_default_check: f64,
 }
 
+/// The window and taskbar icon while the app runs. File Explorer shows assets/etherlark.ico
+/// instead, which build.rs puts into the exe.
 pub fn icon() -> egui::IconData {
-    // a simple generated icon: a spectrum peak on dark blue
-    let n = 64usize;
-    let mut rgba = vec![0u8; n * n * 4];
-    for y in 0..n {
-        for x in 0..n {
-            let i = (y * n + x) * 4;
-            let fx = (x as f32 - 32.0) / 10.0;
-            let curve = 52.0 - 38.0 * (-fx * fx).exp() - 4.0 * ((x as f32) * 0.7).sin().abs();
-            let (r, g, b) = if (y as f32) > curve {
-                (40, 170, 240)
-            } else {
-                (14, 22, 40)
-            };
-            rgba[i] = r;
-            rgba[i + 1] = g;
-            rgba[i + 2] = b;
-            rgba[i + 3] = 255;
-        }
-    }
+    let img = image::load_from_memory(include_bytes!("../assets/etherlark-64.png"))
+        .expect("the built-in icon is a valid PNG")
+        .into_rgba8();
+    let (width, height) = img.dimensions();
     egui::IconData {
-        rgba,
-        width: n as u32,
-        height: n as u32,
+        rgba: img.into_raw(),
+        width,
+        height,
     }
 }
 
@@ -205,11 +192,12 @@ impl RfaApp {
         // settings.json (written on every change) wins over eframe's store
         // Option chain: each step yields None on failure (no dir, no file, bad JSON), falling
         // through to eframe's stored copy and finally to the defaults.
-        let s: Settings = crate::config_dir()
+        let mut s: Settings = crate::config_dir()
             .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
             .and_then(|js| serde_json::from_str(&js).ok())
             .or_else(|| cc.storage.and_then(|st| eframe::get_value(st, "settings")))
             .unwrap_or_default();
+        crate::folders::move_old_recordings(&mut [&mut s.source.file_path, &mut s.record_dir]);
         let audio = AudioShared::new();
         let ctx = cc.egui_ctx.clone();
         // the engine wakes the UI (request_repaint) when it publishes new status
@@ -460,7 +448,7 @@ impl RfaApp {
         }
     }
 
-    /// Writes the settings to %APPDATA%\\RFAnalyzer\\settings.json whenever they change, so they
+    /// Writes the settings to %APPDATA%\\Etherlark\\settings.json whenever they change, so they
     /// survive even if the app is killed or eframe's own store isn't written.
     fn autosave_settings(&mut self) {
         if self.now() < self.next_settings_check {
@@ -1401,7 +1389,7 @@ impl RfaApp {
             return;
         }
         let dir = if self.s.record_dir.is_empty() {
-            dirs_home().join("RFAnalyzer recordings")
+            crate::folders::default_recordings_dir()
         } else {
             std::path::PathBuf::from(&self.s.record_dir)
         };
@@ -1939,7 +1927,7 @@ impl eframe::App for RfaApp {
     }
 }
 
-/// Appends a line to %APPDATA%\\RFAnalyzer\\dab_scan_log.txt (scan diagnostics).
+/// Appends a line to %APPDATA%\\Etherlark\\dab_scan_log.txt (scan diagnostics).
 fn scan_log_line(line: &str) {
     use std::io::Write;
     let Some(dir) = crate::config_dir() else {

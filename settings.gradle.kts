@@ -19,7 +19,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RFAnalyzer"
+rootProject.name = "Etherlark"
 include(":app")
 include(":nativedsp")
 include(":nativedab")

@@ -22,7 +22,7 @@
 //! 4. **Finish**: duplicates of a PI are marked (`mark_same_pi`), user-given names are carried
 //!    over from the old list, and the list replaces `settings.fm_presets` (saved to disk).
 //!
-//! Every step is also written to %APPDATA%\RFAnalyzer\fm_scan_log.txt for diagnosis.
+//! Every step is also written to %APPDATA%\Etherlark\fm_scan_log.txt for diagnosis.
 
 use crate::app::RfaApp;
 use crate::settings::{Mode, SourceKind};

@@ -81,7 +81,7 @@ There are several ways to set the **channel frequency**:
     The tuning wheel is great for small frequency changes. For larger jumps,
     it's faster to type the frequency or drag the selector in the FFT plot. It
     is possible to type a frequency which lies outside of the currently
-    received spectrum. RF Analyzer then automatically retunes the SDR if
+    received spectrum. Etherlark then automatically retunes the SDR if
     possible.
 
 ---
@@ -108,7 +108,7 @@ squelch of a handheld radio. It is available for the analog modes and disabled
 by default. Each mode keeps its own squelch: on or off, and its level (0 to
 40 dB above the noise, 10 dB by default).
 
-The squelch level is set in **dB above the noise**: RF Analyzer measures the
+The squelch level is set in **dB above the noise**: Etherlark measures the
 noise floor next to the channel all the time, so the same setting works with
 every SDR, gain and FFT size - also near the edge of the received band and in a
 recording that holds only part of its band (10 dB is a good start; lower opens

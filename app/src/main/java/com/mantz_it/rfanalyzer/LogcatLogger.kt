@@ -240,7 +240,7 @@ object LogcatLogger {
     private fun banner(what: String): String {
         val device = if (Build.MODEL?.startsWith(Build.MANUFACTURER ?: "", ignoreCase = true) == true) Build.MODEL
             else "${Build.MANUFACTURER} ${Build.MODEL}"
-        return "${timestamp(LocalDateTime.now())} ===== $what: RF Analyzer ${BuildConfig.VERSION_NAME} " +
+        return "${timestamp(LocalDateTime.now())} ===== $what: Etherlark ${BuildConfig.VERSION_NAME} " +
             "(${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR} ${BuildConfig.BUILD_TYPE}), $device, " +
             "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), pid ${android.os.Process.myPid()} ====="
     }

@@ -26,20 +26,14 @@ Possible reasons are:
 ## Network Sources (rtl_tcp, KiwiSDR)
 
 - **Android 17 and newer:** a server in your own network (rtl_tcp, a local
-  KiwiSDR) needs RF Analyzer's local network permission. If Android no longer
+  KiwiSDR) needs Etherlark's local network permission. If Android no longer
   asks, allow it in the app's settings under Permissions → Nearby devices.
 - Short network stalls (up to 15 seconds) are bridged; after that the source
   stops with "Streaming stopped unexpectedly".
 - A KiwiSDR with **no free channel slots** is busy: pick another receiver.
 - A KiwiSDR that **connected but sent no IQ stream**: its owner can limit how
   many apps (as opposed to the receiver's own web page) may use it, also to
-  none. RF Analyzer respects that: pick another receiver.
-
-## Purchase Not Recognized
-
-Purchases belong to the Google account that is active in the Play Store. Switch
-the Play Store to the account you bought with, return to RF Analyzer and tap
-**Check again** in the About tab.
+  none. Etherlark respects that: pick another receiver.
 
 ## SDR Stops During Use (USB Connection Lost)
 
@@ -49,11 +43,11 @@ SDR is connected again within 10 seconds, the analyzer restarts by itself - also
 with the app in the background, which stays there. Meanwhile the notification
 says "Waiting for ... to be reconnected"; its **Stop** button ends the wait.
 
-When the SDR comes back, Android asks whether to open RF Analyzer for it; tick
-**Always open RF Analyzer when ... is connected** so that later reconnects work
+When the SDR comes back, Android asks whether to open Etherlark for it; tick
+**Always open Etherlark when ... is connected** so that later reconnects work
 without the question. (Outside of these 10 seconds, and unless
 [Start When an SDR Is Plugged In](./settings.md#start-when-an-sdr-is-plugged-in)
-is enabled, Android doesn't offer RF Analyzer when an SDR is plugged in.)
+is enabled, Android doesn't offer Etherlark when an SDR is plugged in.)
 
 ## Performance Issues (Slow FFT, Choppy Audio)
 
@@ -103,7 +97,7 @@ signal was dropped and where.
 
 The waterfall's history and the sample buffers need a lot of memory, and
 Android gives each app only a part of the device's memory. If there isn't
-enough for the current settings, RF Analyzer stops the analyzer right after
+enough for the current settings, Etherlark stops the analyzer right after
 the start and shows **Not enough memory**. To use less:
 
 - With **Manual FFT Size** on, choose a smaller **FFT Size** in the
@@ -112,7 +106,7 @@ the start and shows **Not enough memory**. To use less:
 - Choose a lower **sample rate** in the Source tab.
 - Enable [Low Performance Mode](./settings.md#low-performance-mode): it keeps a
   shorter waterfall history and uses smaller FFTs.
-- Close RF Analyzer completely (swipe it away in the recent apps) and open it
+- Close Etherlark completely (swipe it away in the recent apps) and open it
   again.
 
 ## Poor Signal Quality / High Noise
@@ -124,4 +118,4 @@ the start and shows **Not enough memory**. To use less:
 ## App Crashes
 
 - If possible, submit crash reports via Android.
-- RF Analyzer can log system errors; check the [Settings](./settings.md#logging).
+- Etherlark can log system errors; check the [Settings](./settings.md#logging).

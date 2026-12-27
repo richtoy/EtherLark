@@ -1,79 +1,79 @@
-# Privacy Policy
+# Privacy
 
-*Last updated: November 20, 2026*
+*Last updated: December 27, 2026*
 
-This policy covers the apps RF Analyzer and RF Analyzer Digital Extension by Dennis Mantz
-(DM4NTZ). Contact: rfanalyzerapp -at- gmail.com (see also the [Imprint](./imprint.md)).
+This page is about Etherlark for Android and Windows, as built from
+[github.com/richtoy/Etherlark](https://github.com/richtoy/Etherlark). Etherlark is a hobby
+project, maintained by [richtoy](https://github.com/richtoy) on GitHub.
 
-Neither app has user accounts, advertising, analytics or a crash-reporting service, and neither
-sends data to the developer. Google Play may give the developer anonymous crash and performance
-statistics, depending on your device settings. If you write to the developer, your message is
-used only to answer it.
+**In short:** Etherlark has no accounts, advertising, analytics or crash reporting, and sends
+nothing to its maintainer. What it receives and saves stays on your device, apart from the backups
+and connections described below.
 
-## RF Analyzer
+RF Analyzer, the app that Etherlark is based on, has its
+[own privacy policy](https://demantz.github.io/RFAnalyzer/legal/privacy.html). It does not cover
+Etherlark.
 
-**Data on your device.** Settings, bookmarks, station lists, recordings and the packets decoded
-in the Digital tab are stored on your device only. Uninstalling the app, or clearing its storage
-in Android's settings, deletes all of it. Recordings and exports leave the device only where you
-share or save them. The same holds for the app's log file, which is written only while you turn
-logging on; it can contain file names, server addresses and bookmarks.
+## What the Android App Saves
 
-**Backups.** If backups are turned on, Android includes RF Analyzer's settings (among them the
-MeshCore channels you added) and bookmarks (with the list of your recordings: name, frequency,
-time) in your device backup in your Google account. Your location, the KiwiSDR password, the
-recording files, the decoded packets and the app's log file are left out of it. When you move to a new phone
-directly from the old one (by cable or Wi-Fi), Android copies all of the app's data to the new
-phone.
+- Settings, bookmarks, station lists, recordings and decoded data. The networks and devices in
+  the Wi-Fi and Bluetooth views are not saved.
+- The FM and DAB+ stations it found, and two small log files about those scans.
+- A general log file, only while you turn logging on. It can contain file names, server addresses
+  and bookmarks.
 
-**Location.** RF Analyzer estimates your country on the device (mobile network, SIM, time zone,
-language) to choose band plans and station lists. Optionally you can choose your country, enter a
-grid locator or allow access to the device location (approximate, to about 2 km), for the maps,
-distances and nearby stations. Your location stays on your device: it is not sent anywhere and not
-included in backups. Only the entries of the digital station list that apply to your country are
-added to your bookmarks, so a backup of the bookmarks reflects which country that was.
+Uninstalling the app, or clearing its storage in Android's settings, deletes all of this from the
+device. Files you saved or shared elsewhere stay there.
 
-**Internet connections.** RF Analyzer connects only to the servers below. Each of them sees your
-IP address and what is requested, under its own privacy policy:
+**Backups.** If backups are turned on in Android, your Google account's device backup includes the
+settings, bookmarks, and names and frequencies of recordings. Left out are your location, the
+KiwiSDR password, the recordings themselves, decoded data, the FM and DAB+ stations found, and all
+log files. After restoring such a backup, scan again to find the stations. When you move directly
+from an old phone to a new one, Android copies everything.
 
-- SDR servers you connect to: rtl_tcp servers and KiwiSDR receivers (a KiwiSDR's operator can
-  see the frequency you listen to), and the public KiwiSDR list (kiwisdr.com)
-- map tiles from OpenFreeMap (openfreemap.org) for the area you view
-- station lists: the digital station list (demantz.github.io, GitHub Pages; updated
-  automatically) and, if you enable them, EiBi (afu-base.de), POTA (pota.app) and SOTA
-  (sota.org.uk)
-- Google's time servers (time.android.com, time.google.com) for FT8's clock correction
-- Google Play, for purchases (Google Play version). Google's billing library, which handles them,
-  also reports technical information about the purchase process to Google.
+**Location.** The app estimates your country on the device, to choose band plans and station lists.
+You can also choose a country, enter a grid locator, or allow the approximate device location (to
+about 2 km). The app does not send your location anywhere. A map does show its server which area
+you look at.
 
-The user manual is part of the app and loads nothing from the internet. Links you tap (for
-example QRZ.com, aprs.fi or FlightAware) open in your browser.
+## What the Windows App Saves
 
-**Purchases** (Google Play version). Purchases are processed by Google Play under Google's privacy
-policy; the developer receives only the order information Google Play provides, no payment
-details.
+- Settings, bookmarks, the FM and DAB+ stations it found, and log files about scans and errors, in
+  `%APPDATA%\Etherlark`. If you used the app before it was called Etherlark, the old folder
+  `%APPDATA%\RFAnalyzer` is still there too.
+- Recordings, by default in `Etherlark recordings` in your user folder, and files you export.
 
-## RF Analyzer Digital Extension
+To remove all of it, delete those folders and your exported files.
 
-The extension (com.mantz_it.rfanalyzer_digital) decodes digital radio modes for RF Analyzer on
-the same device. It has no internet access (it doesn't request Android's INTERNET permission).
-It processes the radio samples RF Analyzer passes to it in memory only and returns the decoded
-results to RF Analyzer, which stores and shows them as described above. The only thing the
-extension stores itself is whether you have seen its tutorial.
+## Recordings Can Contain Other People's Data
 
-## Controller and your rights
+A raw recording holds everything that was on the air. A recording of Wi-Fi or Bluetooth contains
+the names and addresses of devices nearby. Think about that before you share one.
 
-The controller under the GDPR is Dennis Mantz (address in the [Imprint](./imprint.md)). The
-developer processes personal data only in two cases: when you write, your message and address
-are used to answer it (Art. 6(1)(f) GDPR, or (b) where it concerns a purchase) and deleted when
-no longer needed; for purchases, the order information Google Play provides is used to handle
-them (Art. 6(1)(b)) and kept as long as tax law requires (Art. 6(1)(c)).
+## Internet Connections
 
-You have the right to access, rectification, erasure, restriction of processing, data
-portability and objection (Art. 15-21 GDPR), and the right to lodge a complaint with a
-supervisory authority - for example the State Commissioner for Data Protection and Freedom of
-Information Baden-Württemberg.
+Each server below sees your IP address and what is requested, and has its own privacy policy.
+
+**Android:**
+
+- SDR servers that you connect to: rtl_tcp servers and KiwiSDR receivers. A KiwiSDR's operator can
+  see the frequency you listen to, and that you use Etherlark. The public KiwiSDR list comes from
+  kiwisdr.com.
+- Map tiles from OpenFreeMap (openfreemap.org), for the area you view
+- The digital station list from demantz.github.io (GitHub Pages). It is updated about once a week
+  by itself, unless you turn that off.
+- If you use them: the station lists of EiBi (afu-base.de), POTA (pota.app) and SOTA (sota.org.uk)
+- Google's time servers (time.android.com, time.google.com), when the clock is corrected for FT8
+
+**Windows:**
+
+- An rtl_tcp server, if you choose one as the source
+- An [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter on your own network, if you
+  turn on that link in LAB mode
+
+Links that you open, such as the video or the donation pages, open in your browser. The manual
+inside the Android app loads nothing from the internet.
 
 ## Changes
 
-If the apps start to process data differently, this policy is updated first; the date above
-shows the last change.
+If Etherlark starts to handle data differently, this page is updated, with a new date at the top.

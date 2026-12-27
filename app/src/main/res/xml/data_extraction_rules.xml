@@ -22,6 +22,12 @@
         <exclude domain="database" path="digital_packets_db-shm" />
         <!-- the rollback journal, used instead of the WAL on some devices -->
         <exclude domain="database" path="digital_packets_db-journal" />
+        <!-- the FM and DAB+ stations found, and the logs of those scans -->
+        <exclude domain="sharedpref" path="local_fm_scan.xml" />
+        <exclude domain="sharedpref" path="local_dab.xml" />
+        <exclude domain="file" path="fm_scan_log.txt" />
+        <exclude domain="file" path="dab_log.txt" />
+        <exclude domain="file" path="dab_log.txt.old" />
     </cloud-backup>
     <device-transfer>
         <!-- No excludes: everything moves to the new device. -->

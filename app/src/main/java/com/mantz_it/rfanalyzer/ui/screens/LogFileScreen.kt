@@ -57,7 +57,7 @@ fun LogFileScreen(navController: NavController, logContent: StateFlow<List<Strin
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("RF Analyzer Log") },
+                title = { Text("Etherlark Log") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

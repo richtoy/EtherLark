@@ -372,8 +372,8 @@ private fun HorizontalPagerIndicator(
 @Composable
 fun PrevTutorialScreen() {
     TutorialScreen(pages = listOf(
-        TutorialScreenCard("Welcome to RF Analyzer", image = R.drawable.rfanalyzer2, description =
-            "RF Analyzer turns your Android device into a real-time spectrum analyzer for " +
+        TutorialScreenCard("Welcome to Etherlark", image = R.drawable.etherlark, description =
+            "Etherlark turns your Android device into a real-time spectrum analyzer for " +
             "Software Defined Radio (SDR). \n\nVisualize and listen to radio signals around you" +
             " - from amateur radio to broadcast signals and beyond." +
             "\n\nThe TRIAL VERSION allows you to test compatibility with your hardware and lets you try all features."),
@@ -389,8 +389,8 @@ fun PrevTutorialScreen() {
 @Composable
 fun LandscapePreview() {
     TutorialScreen(pages = listOf(
-        TutorialScreenCard("Welcome to RF Analyzer", image = R.drawable.rfanalyzer2, description =
-            "RF Analyzer turns your Android device into a real-time spectrum analyzer for " +
+        TutorialScreenCard("Welcome to Etherlark", image = R.drawable.etherlark, description =
+            "Etherlark turns your Android device into a real-time spectrum analyzer for " +
             "Software Defined Radio (SDR). \n\nVisualize and listen to radio signals around you" +
             " - from amateur radio to broadcast signals and beyond." +
             "\n\nThe TRIAL VERSION allows you to test compatibility with your hardware and lets you try all features."),

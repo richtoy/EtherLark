@@ -29,9 +29,9 @@ import androidx.compose.ui.unit.sp
 
 
 enum class ColorTheme(val displayName: String) {
-    RFANALYZER_DARK("RF Analyzer Theme (dark)"),
-    RFANALYZER_LIGHT("RF Analyzer Theme (light)"),
-    RFANALYZER_AUTO("RF Analyzer Theme (system setting)"),
+    RFANALYZER_DARK("Etherlark Theme (dark)"),
+    RFANALYZER_LIGHT("Etherlark Theme (light)"),
+    RFANALYZER_AUTO("Etherlark Theme (system setting)"),
     SYSTEM_DARK("System Theme (dark)"),
     SYSTEM_LIGHT("System Theme (light)"),
     SYSTEM_AUTO("System Theme (system setting)"),

@@ -1,17 +1,13 @@
-# RF Analyzer User Manual
+# Etherlark User Manual
 
 <div style="display: flex; align-items: center; flex-wrap: wrap;">
   <div style="flex: 1; min-width: 250px;">
     <p>
-      Welcome to the <b>RF Analyzer</b> user manual. This guide will help you to
+      Welcome to the <b>Etherlark</b> user manual. This guide will help you to
       install, configure, and effectively use the app for spectrum analysis and
-      signal demodulation.
+      signal demodulation. Etherlark is a fork of
+      <a href="https://github.com/demantz/RFAnalyzer">RF Analyzer</a> by Dennis Mantz.
     </p>
-  </div>
-  <div style="flex-shrink: 0; margin-left: 20px; margin-top: 10px;">
-    <a href="https://play.google.com/store/apps/details?id=com.mantz_it.rfanalyzer">
-      <img src="./assets/google_play_badge.png" style="max-width: 100%; height: auto; width: 200px;" alt="Get it on Google Play">
-    </a>
   </div>
 </div>
 
@@ -27,6 +23,8 @@ that you know anything about radio.
 sound, text or data come out of the numbers.
 
 ## Quick Start Tutorial (YouTube)
+
+This video shows RF Analyzer, the app that Etherlark is based on.
 
 <div style="text-align: center;">
   <a target="_blank" href="https://www.youtube.com/watch?v=Wa7WnWIl0Ss">

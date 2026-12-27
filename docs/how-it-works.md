@@ -21,7 +21,7 @@ scanner a second later.
 
 Think of a microphone in a busy café. It records everything: voices, music, the
 coffee machine. The recording is one stream of numbers, and yet your brain can
-follow a single voice in it. The SDR is the microphone. RF Analyzer is the part
+follow a single voice in it. The SDR is the microphone. Etherlark is the part
 that listens for one voice.
 
 <details markdown="1">
@@ -133,8 +133,8 @@ used for several stations at once.
 
 The app uses 96,000 samples a second for AM and narrow FM and 192,000 for wide
 FM. Source:
-[Scheduler.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Scheduler.kt),
-[Resampler.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Resampler.kt).
+[Scheduler.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Scheduler.kt),
+[Resampler.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Resampler.kt).
 
 </details>
 

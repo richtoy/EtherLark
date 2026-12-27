@@ -1,6 +1,6 @@
 # Decoders of This Fork
 
-This fork of RF Analyzer adds decoders that run inside the app. They need no
+Etherlark, a fork of RF Analyzer, adds decoders that run inside the app. They need no
 extension, no account and no internet connection, and they only receive.
 
 | Decoder | What it shows | Receiver | Android | Windows |
@@ -15,7 +15,7 @@ extension, no account and no internet connection, and they only receive.
 
 The Windows app also has modes for test signals, measurements, spectrum
 analysis and cable TV. They are described in the
-[Windows guide](https://github.com/richtoy/RFAnalyzer/blob/master/windows/README.md).
+[Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md).
 
 How each of them gets its message out of the received signal is shown in
 [How the Demodulators Work](./how-demodulators-work.md). Who wrote them, and how
@@ -26,8 +26,8 @@ information, arranged for a large screen, and a few labels differ: **Clear** is
 called **Reset** there, and **Channel use** is **Channel occupancy**.
 
 RF Analyzer from Google Play or F-Droid does not have these decoders. To get
-them, build this fork: see
-[Building from Source](https://github.com/richtoy/RFAnalyzer#building-from-source).
+them, build Etherlark: see
+[Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
 The other digital modes (RTTY, FT8, ADS-B, POCSAG, LoRa and so on) belong to
 the author's own Digital Extension on Google Play, which does not work with this
 fork.

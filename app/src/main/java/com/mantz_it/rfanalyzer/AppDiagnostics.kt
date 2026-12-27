@@ -43,7 +43,7 @@ object AppDiagnostics {
     private fun logEnvironment(context: Context) {
         val pm = context.packageManager
         val device = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}"
-        Log.i(TAG, "RF Analyzer ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR} ${BuildConfig.BUILD_TYPE}) " +
+        Log.i(TAG, "Etherlark ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR} ${BuildConfig.BUILD_TYPE}) " +
             "on $device (${Build.DEVICE}), Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), " +
             "ABI ${Build.SUPPORTED_ABIS.firstOrNull()}, max heap ${Runtime.getRuntime().maxMemory() / 1024 / 1024} MB, " +
             "USB host: ${if (pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)) "yes" else "NO"}")

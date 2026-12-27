@@ -2,10 +2,10 @@
 //! decoder ([`crate::wireless::Worker`]) finds on each. Receive only.
 //!
 //! ```text
-//! rfanalyzer --wifi-survey [--band 2|5] [--channels 1,6,11] [--dwell-ms N] [--threshold dB]
+//! etherlark --wifi-survey [--band 2|5] [--channels 1,6,11] [--dwell-ms N] [--threshold dB]
 //!                          [--amp] [--lna dB] [--vga dB]
-//! rfanalyzer --wifi-survey --amp-compare [--rounds N] ...   RF amplifier gain from beacons
-//! rfanalyzer --wifi-survey --record file.cs8 --channels 120 --dwell-ms 10000 ...    raw IQ of one channel
+//! etherlark --wifi-survey --amp-compare [--rounds N] ...   RF amplifier gain from beacons
+//! etherlark --wifi-survey --record file.cs8 --channels 120 --dwell-ms 10000 ...    raw IQ of one channel
 //! ```
 //!
 //! Defaults: 2.4 GHz, all channels of the band, 2000 ms, threshold 8 dB, amp off, LNA 16, VGA 30.
@@ -13,7 +13,7 @@
 //! and compares the strength of the same access points' beacons in both states.
 //!
 //! The release exe is a GUI program, so redirect its output to see it:
-//! `rfanalyzer.exe --wifi-survey --band 5 > survey.txt`. The output holds the names and addresses
+//! `etherlark.exe --wifi-survey --band 5 > survey.txt`. The output holds the names and addresses
 //! of other people's networks: keep it private.
 
 use crate::dsp::wifi;

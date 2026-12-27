@@ -136,7 +136,7 @@ pub fn load_library(names: &[&str]) -> Result<libloading::Library, String> {
         }
     }
     Err(format!(
-        "Could not load {}. Put it next to rfanalyzer.exe. ({})",
+        "Could not load {}. Put it next to etherlark.exe. ({})",
         names[0],
         errors.join("; ")
     ))

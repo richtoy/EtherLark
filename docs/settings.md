@@ -4,7 +4,7 @@ The **Settings** tab lets you customize the app's behavior to your preferences.
 
 ## Location
 
-Where you listen from. RF Analyzer uses it to preselect the region of the band
+Where you listen from. Etherlark uses it to preselect the region of the band
 plans when importing default lists, to start the maps on your country and for
 distances and nearby stations.
 
@@ -17,7 +17,7 @@ distances and nearby stations.
 - **Your position (optional)** - For distances and nearby stations. Either type a
   Maidenhead grid locator (e.g. JN49 or JN49eh) - the maps draw its square as your
   home - or
-  choose **This device's location**: RF Analyzer then asks for the approximate
+  choose **This device's location**: Etherlark then asks for the approximate
   location permission and takes a location fix now and then while the app is
   open (never in the background).
 
@@ -27,7 +27,7 @@ distances and nearby stations.
 | Position | distances, nearby stations, the locator's square on the maps |
 
 The location stays on your device. The maps' "my location" button shows where
-the phone is right now, to about 2 km (RF Analyzer only asks for the approximate
+the phone is right now, to about 2 km (Etherlark only asks for the approximate
 location), and asks for the location permission on its own,
 independent of this setting. If you denied it twice, Android no longer asks;
 the button then offers to open the app's settings, where you can allow it
@@ -46,19 +46,19 @@ of the following from the dropdown list:
 
 ## App Color Theme
 
-This setting lets you choose the color theme of the app's controls. RF Analyzer
+This setting lets you choose the color theme of the app's controls. Etherlark
 has a standard theme but you may also choose the dynamic coloring of the Android
 System (available from Android Version 12):
 
-- RF Analyzer Theme (dark)
-- RF Analyzer Theme (light)
-- RF Analyzer Theme (system setting)
+- Etherlark Theme (dark)
+- Etherlark Theme (light)
+- Etherlark Theme (system setting)
 - System Theme (dark)
 - System Theme (light)
 - System Theme (system setting)
 
 Selecting a 'system setting' theme will use the systems' current setting for the
-light/dark mode. Currently RF Analyzer looks best using the RF Analyzer (dark)
+light/dark mode. Currently Etherlark looks best using the Etherlark (dark)
 theme which is the default setting.
 
 ## Font Size (FFT Plot)
@@ -99,11 +99,11 @@ broader overview of the band.
 
 If enabled, plugging in a USB SDR starts the analyzer with that SDR - also with
 the app in the background, which stays there, and by opening the app if it isn't
-running. Android asks once per SDR whether RF Analyzer may
-access it; tick **Always open RF Analyzer when ... is connected** so that
+running. Android asks once per SDR whether Etherlark may
+access it; tick **Always open Etherlark when ... is connected** so that
 plugging in works without that question.
 
-If disabled (the default), Android doesn't offer RF Analyzer when an SDR is
+If disabled (the default), Android doesn't offer Etherlark when an SDR is
 plugged in, so it doesn't compete with other SDR apps on your device.
 
 ## Control Drawer Alignment (Landscape)
@@ -167,7 +167,7 @@ issues.
 
 ## Wrapping Up
 
-This marks the end of the introduction to the RF Analyzer control drawer
+This marks the end of the introduction to the Etherlark control drawer
 elements. Further information on the app (e.g. licensing and access to the
 manual/tutorial) can be found on the *About Tab*. If you are interested in
 further reading on signal processing and amateur radio you may head over

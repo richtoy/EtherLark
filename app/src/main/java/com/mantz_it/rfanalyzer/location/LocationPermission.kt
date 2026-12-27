@@ -75,7 +75,7 @@ fun rememberLocationPermissionRequest(onGranted: () -> Unit): () -> Unit {
         AlertDialog(
             onDismissRequest = { showSettingsHint = false },
             title = { Text("Location access is off") },
-            text = { Text("Android no longer asks for RF Analyzer's location permission. Allow it in the app's settings: Permissions → Location.") },
+            text = { Text("Android no longer asks for Etherlark's location permission. Allow it in the app's settings: Permissions → Location.") },
             confirmButton = {
                 TextButton(onClick = { showSettingsHint = false; openAppSettings(context) }) { Text("Open settings") }
             },
