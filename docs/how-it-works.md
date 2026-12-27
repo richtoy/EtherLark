@@ -5,8 +5,7 @@ page shows how a small USB radio and some software make them visible and audible
 You need no knowledge of radio to follow it.
 
 Each section starts simple. On a phone, tap a picture to see it larger. If you
-want the numbers and formulas, open **For the
-curious** at its end.
+want the numbers and formulas, open **For the curious** at its end.
 
 ---
 
