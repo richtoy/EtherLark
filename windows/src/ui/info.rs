@@ -26,6 +26,24 @@ fn quality_color(p: i32) -> Color32 {
     }
 }
 
+/// The GPL and the notices of every library in the program (tools/licenses/third_party.py).
+const LICENSES: &str = include_str!("../../THIRD-PARTY-LICENSES.txt");
+
+/// Scrollable view of [`LICENSES`]. Its thousands of lines are split once; only the visible rows
+/// are laid out in a frame.
+fn licenses_window(ctx: &egui::Context, open: &mut bool) {
+    static LINES: std::sync::LazyLock<Vec<&str>> =
+        std::sync::LazyLock::new(|| LICENSES.lines().collect());
+    egui::Window::new("Licenses").open(open).default_size([820.0, 560.0]).show(ctx, |ui| {
+        let row = ui.text_style_height(&egui::TextStyle::Monospace);
+        egui::ScrollArea::both().auto_shrink(false).show_rows(ui, row, LINES.len(), |ui, rows| {
+            for line in &LINES[rows] {
+                ui.add(egui::Label::new(RichText::new(*line).monospace()).extend());
+            }
+        });
+    });
+}
+
 fn kv(ui: &mut egui::Ui, k: &str, v: impl Into<String>) {
     ui.label(RichText::new(k).weak());
     ui.label(v.into());
@@ -789,11 +807,24 @@ impl RfaApp {
             egui::Window::new("About RF Analyzer for Windows").open(&mut open).collapsible(false).show(ctx, |ui| {
                 ui.label(RichText::new("RF Analyzer for Windows").size(20.0).strong());
                 ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-                ui.label("A desktop port of Richard's RF Analyzer fork (Android app by Dennis Mantz): spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, and DAB/DAB+.");
-                ui.label("DAB decoding: dab-cmdline (Jan van Katwijk) with faad2 and KISS FFT. RTL-SDR and HackRF through librtlsdr and libhackrf.");
-                ui.label("License: GPL-2.0-or-later.");
+                ui.label("A desktop version of a modified RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth and cable TV.");
+                ui.label("The original RF Analyzer for Android is by Dennis Mantz, who is not responsible for this version. Copyright (C) 2014-2026 Dennis Mantz.");
+                ui.hyperlink_to("Original: github.com/demantz/RFAnalyzer", "https://github.com/demantz/RFAnalyzer");
+                ui.hyperlink_to("Source code of this version: github.com/richtoy/RFAnalyzer", "https://github.com/richtoy/RFAnalyzer");
+                ui.separator();
+                // The GNU Radio code in dab-cmdline and the Apache-2.0 crates need GPL version 3
+                ui.label("This program is free software, distributed under the GNU General Public License, version 3 or later. It comes with ABSOLUTELY NO WARRANTY. You may redistribute it under the conditions of that license.");
+                ui.label("DAB decoding: dab-cmdline (Jan van Katwijk) with faad2 and KISS FFT. RTL-SDR and HackRF through librtlsdr, libhackrf and libusb.");
+                // Wording required by the FAAD2 license (GPL section 2c)
+                ui.label("Code from FAAD2 is copyright (c) Nero AG, www.nero.com");
+                if ui.button("Licenses and third-party notices").clicked() {
+                    self.show_licenses = true;
+                }
             });
             self.show_about = open;
+        }
+        if self.show_licenses {
+            licenses_window(ctx, &mut self.show_licenses);
         }
         if self.show_help {
             let mut open = true;

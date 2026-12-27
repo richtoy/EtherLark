@@ -3,6 +3,9 @@
     <string name="app_name">RF Analyzer</string>
     <string name="about_screen_html"><![CDATA[
 Copyright &#169; 2014-2026 Dennis Mantz<br /><br />
+This is a modified version of RF Analyzer, with decoders added by the fork
+<a href=https://github.com/richtoy/RFAnalyzer>github.com/richtoy/RFAnalyzer</a>.
+Dennis Mantz is not responsible for this version: please don\'t report its problems to Dennis.<br /><br />
 
 <h1>About the App</h1>
 RF Analyzer is an open source spectrum analyzer that lets you use your
@@ -20,8 +23,8 @@ join the beta program on Google Play:<br />
 https://play.google.com/apps/testing/com.mantz_it.rfanalyzer</a>
 
 <h1>Reporting Bugs</h1>
-If you find any bugs or if you want to request
-a new feature please use the GitHub page of the project:<br />
+If a bug also occurs in the original RF Analyzer, or if you want to request
+a new feature for it, please use the GitHub page of the project:<br />
 <a href=https://github.com/demantz/RFAnalyzer/issues>
 https://github.com/demantz/RFAnalyzer/issues</a>
 <br /><br />
@@ -33,7 +36,7 @@ RF Analyzer is free software: you can redistribute it and/or modify it under the
 <br /><br />
 <small>This application is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</small>
 <br /><br />
-Get the source code of the app here on <a href=https://github.com/demantz/RFAnalyzer>GitHub</a>!
+Get the source code of this version on <a href=https://github.com/richtoy/RFAnalyzer>GitHub</a>, and that of the original app <a href=https://github.com/demantz/RFAnalyzer>here</a>.
 
 <h1>Third Party Licenses</h1>
 This app uses the following third party software modules:
@@ -154,6 +157,23 @@ The ALERT-C (RDS Traffic Message Channel) event and supplementary-information ta
 
 <h2>APRS Symbol Icons</h2>
 The APRS symbol icons shown on the map are built from the aprs.fi machine-readable APRS symbol index and symbol graphics set, via <a href=https://aprs-tools.temporarilyoffline.com/get-symbol.html>aprs-tools.temporarilyoffline.com</a>. The symbol index is licensed under <a href=https://creativecommons.org/licenses/by-sa/4.0/>CC BY-SA 4.0</a>; the graphics are published by that site for APRS application use.
+
+<h1>Added by This Fork</h1>
+The full notices and license texts are in the manual, under Legal, Third-Party Licences of This Fork.
+
+<h2>dab-cmdline (DAB+ decoder)</h2>
+Copyright (C) 2013-2025 Jan van Katwijk, Lazy Chair Computing. Licensed under the GNU General Public License, version 2 or later. It contains code from GNU Radio, copyright 2004, 2010 Free Software Foundation, Inc., version 3 or later. <a href=https://github.com/JvanKatwijk/dab-cmdline>github.com/JvanKatwijk/dab-cmdline</a>
+
+<h2>FAAD2 (AAC decoder)</h2>
+Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+<br /><br />
+Licensed under the GNU General Public License, version 2 or later.
+
+<h2>KISS FFT</h2>
+Copyright (c) 2003-2010 Mark Borgerding. All rights reserved. BSD 3-clause license.
+
+<h2>Rust libraries (Wi-Fi and Bluetooth decoders)</h2>
+RustFFT, serde, crossbeam, parking_lot, jni and the libraries they use, under the MIT, Apache 2.0 and similar licenses.
 ]]></string>
 
 </resources>

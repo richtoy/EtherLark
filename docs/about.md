@@ -45,8 +45,8 @@ on Google Play:
 
 ## Reporting Bugs
 
-If you find any bugs or if you want to request
-a new feature please use the GitHub page of the project:
+If a bug also occurs in the original RF Analyzer, or if you want to request
+a new feature for it, please use the GitHub page of the project:
 [https://github.com/demantz/RFAnalyzer/issues](https://github.com/demantz/RFAnalyzer/issues)
 
 Alternatively you could write me an email to **rfanalyzerapp -at- gmail.com**
@@ -72,7 +72,10 @@ This application is distributed in the hope that it will be useful, but WITHOUT 
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
-Get the source code of the app on [GitHub](https://github.com/demantz/RFAnalyzer)
+This is a modified version of RF Analyzer, with decoders added by its fork
+[richtoy/RFAnalyzer](https://github.com/richtoy/RFAnalyzer), where its source code is. Dennis Mantz is
+not responsible for this version: please don't report its problems to Dennis. The source code of the
+original app is on [GitHub](https://github.com/demantz/RFAnalyzer).
 
 Copyright &copy; 2014-2026 Dennis Mantz
 
@@ -320,6 +323,18 @@ formulas that turn a traffic message's quantifiers, durations, times and route l
 are derived from [RDS Surveyor](https://github.com/ChristopheJacquet/RdsSurveyor). Copyright (c)
 2009, 2010 Christophe Jacquet and the RDS Surveyor contributors. Licensed under the GNU Lesser
 General Public License, version 3 or later.
+
+### Added by This Fork
+
+- **dab-cmdline** (DAB+ decoder), copyright (C) 2013-2025 Jan van Katwijk, Lazy Chair Computing.
+  GNU General Public License, version 2 or later. It contains code from GNU Radio, version 3 or later.
+- **FAAD2** (AAC decoder), GNU General Public License, version 2 or later.
+  Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+- **KISS FFT**, copyright (c) 2003-2010 Mark Borgerding. BSD 3-clause license.
+- **Rust libraries** in the Wi-Fi and Bluetooth decoders, under the MIT, Apache 2.0 and similar licenses.
+
+The complete notices and license texts are on the page
+[Third-Party Licences of This Fork](./legal/third-party.md).
 
 ### Map Marker Icons
 

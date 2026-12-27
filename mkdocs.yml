@@ -32,6 +32,7 @@ nav:
       - Terms of Use: legal/terms.md
       - Nutzungsbedingungen (DE): legal/terms-de.md
       - Imprint / Impressum: legal/imprint.md
+      - Third-Party Licences of This Fork: legal/third-party.md
 
 # RF Analyzer 2.3: the digital features are hidden until the extension is installed, so the manual
 # leaves them out of the navigation and the search (each page's front matter). The pages are still
