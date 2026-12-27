@@ -19,7 +19,7 @@
 
 New to radio? This is what happens between the antenna and your screen:
 
-[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.svg)](./how-it-works.md)
+[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.png)](./how-it-works.md)
 
 [How It Works](./how-it-works.md) explains it step by step, without assuming
 that you know anything about radio.

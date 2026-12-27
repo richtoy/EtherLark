@@ -2,7 +2,9 @@
 """Draws the diagrams of docs/how-it-works.md and docs/how-demodulators-work.md.
 
     pip install numpy
-    python3 tools/diagrams/diagrams.py        (writes docs/assets/how/*.svg)
+    python3 tools/diagrams/diagrams.py        (writes tools/diagrams/svg/*.svg)
+    node tools/diagrams/render.js             (docs/assets/how/*.png, needs Playwright)
+    python3 tools/diagrams/shrink.py          (smaller PNG files, needs Pillow)
 
 Every diagram is a column of steps: a small plot on the left, a few words on the right. One
 column stays readable on a phone. The plots are computed from simulated signals that go through
@@ -13,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "assets" / "how"
+OUT = Path(__file__).resolve().parent / "svg"
 
 BG, CARD, PLOT, LINE = "#0f1b2d", "#1a2b45", "#0b1524", "#33496b"
 TEXT, SOFT = "#f4f7fc", "#b9c8de"

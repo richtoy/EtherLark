@@ -11,7 +11,7 @@ want the numbers and formulas, open **For the curious** at its end.
 
 ## The Whole Picture
 
-[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.svg)](assets/how/overview.svg)
+[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.png)](assets/how/overview.png)
 
 An ordinary radio is built for one purpose: an FM radio plays FM, a Wi-Fi
 adapter speaks Wi-Fi. A **software defined radio (SDR)** doesn't know what it is
@@ -46,7 +46,7 @@ below that.
 
 ## The Output of the SDR: I/Q Data
 
-[![An I/Q sample is an arrow with a length and a direction](assets/how/iq.svg)](assets/how/iq.svg)
+[![An I/Q sample is an arrow with a length and a direction](assets/how/iq.png)](assets/how/iq.png)
 
 For every moment, the SDR delivers two numbers, **I** and **Q**. Together they
 describe an arrow, like the hand of a clock. All that a radio wave can do shows
@@ -82,7 +82,7 @@ of the SDR: a constant voltage on I and Q, an arrow that doesn't turn.
 
 ## How a Message Gets onto a Radio Wave
 
-[![AM, FM, FSK, PSK, QAM and OFDM](assets/how/modulation.svg)](assets/how/modulation.svg)
+[![AM, FM, FSK, PSK, QAM and OFDM](assets/how/modulation.png)](assets/how/modulation.png)
 
 A steady wave carries no message. The transmitter has to change it, and there is
 only the arrow to change: its length, its speed or its angle. This is called
@@ -114,7 +114,7 @@ enough.
 
 ## Choosing One Signal: Tuning in Software
 
-[![Shift, filter and thin out the I/Q data to get one station](assets/how/tuning.svg)](assets/how/tuning.svg)
+[![Shift, filter and thin out the I/Q data to get one station](assets/how/tuning.png)](assets/how/tuning.png)
 
 When you move the channel in the spectrum, the SDR isn't touched. The app shifts
 the numbers instead, and cuts out the part you want. The same I/Q data could be
@@ -142,7 +142,7 @@ FM. Source:
 
 ## The Picture on the Screen: Spectrum and Waterfall
 
-[![From a piece of I/Q data to the spectrum and the waterfall](assets/how/spectrum.svg)](assets/how/spectrum.svg)
+[![From a piece of I/Q data to the spectrum and the waterfall](assets/how/spectrum.png)](assets/how/spectrum.png)
 
 A prism splits white light into its colours. The **Fourier transform (FFT)** does
 the same with the I/Q data: it splits the mixture into its frequencies. The
