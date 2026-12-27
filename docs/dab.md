@@ -51,8 +51,9 @@ doesn't get noisy the way FM does: it plays, stutters or stays silent.
 | **Ensemble** | Name, ID and time of the ensemble, and how its capacity is divided among the stations |
 | **Signal** | SNR, frequency offset, error rates, input rate and level, the constellation and the transmitters |
 
-The **constellation** shows the received signal as dots. Four tight clouds mean
-good reception, one smeared cloud means poor reception.
+The **constellation** shows the received signal as dots. Four separate groups,
+as clouds or short arcs, mean good reception. One smeared ring or cloud means
+poor reception.
 
 **Transmitters (TII)** lists the transmitters you hear by number. In DAB many
 transmitters send the same ensemble on the same frequency. This needs a good
