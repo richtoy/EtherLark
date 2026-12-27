@@ -18,7 +18,9 @@ How it works, in pictures: [DAB+](./how-demodulators-work.md#dab).
 4. Tap **Scan** to search all channels, or pick one in the channel menu.
 5. Tap a station to hear it.
 
-<!-- Screenshot: DAB+ panel with a playing station (Android) -->
+[![DAB+ in the Windows app: channel 12C, with a station playing and its picture](assets/rfa-dab.jpg)](assets/rfa-dab.jpg)
+
+*DAB+ in the Windows app. The wide block in the spectrum is one ensemble, with nine stations in it.*
 
 After a scan, the ensembles found are at the top of the channel menu, with the
 number of stations in each. The scan skips the channels 10N, 11N and 12N, which
@@ -61,7 +63,9 @@ poor reception.
 transmitters send the same ensemble on the same frequency. This needs a good
 signal and takes a while.
 
-<!-- Screenshot: DAB+ Details, Signal page (Android) -->
+[![DAB+ details, Signal page: four short arcs in the constellation and one transmitter](assets/rfa-dab-signal.jpg)](assets/rfa-dab-signal.jpg)
+
+*Good reception, in the Windows app: four short, separate arcs, and every value at 100 %.*
 
 ---
 

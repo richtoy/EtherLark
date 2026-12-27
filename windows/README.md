@@ -340,6 +340,10 @@ cable outlet; check the levels first (a cable carries strong signals) and start 
 3. Click a carrier and **Lock** it to see its quality and the stations in it.
 4. **▶ Listen** plays a radio station, about 6 s after the click.
 
+![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](docs/rfa-catv-sweep.jpg)
+
+![CATV mode locked on a 256-QAM channel: constellation, signal quality and the services in it (names covered)](docs/rfa-catv-lock.jpg)
+
 In more detail:
 
 - **Sweep** 100–1000 MHz (20 Msps, 10 MHz per tuning, 100 kHz bins, about 1 s per sweep, can

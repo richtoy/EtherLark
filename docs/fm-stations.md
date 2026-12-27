@@ -44,7 +44,9 @@ that appear in several places.
 found to check it for stereo and RDS. This takes a few minutes, and the screen
 stays on meanwhile. It needs a live SDR, not a recording.
 
-<!-- Screenshot: FM stations panel after a scan (Android) -->
+[![FM stations in the Windows app after a scan: 33 stations, 16 with RDS](assets/rfa-fm-stations.jpg)](assets/rfa-fm-stations.jpg)
+
+*The list after a scan, here in the Windows app.*
 
 After the scan:
 
@@ -86,7 +88,9 @@ separately, a count of the kinds of groups received, and the
 below 15 kHz, the pilot at 19 kHz, the stereo part around 38 kHz and RDS at
 57 kHz.
 
-<!-- Screenshot: RDS signal panel and MPX spectrum (Android) -->
+[![RDS of NPO Klassiek in the Windows app: station name, text, signal values and details](assets/rfa-fm-rds.jpg)](assets/rfa-fm-rds.jpg)
+
+*RDS of a strong station in the Windows app: the station panel on the right, the details in the window.*
 
 [RDS (Broadcast FM)](./rds.md) explains what the fields mean and how traffic
 messages work.
