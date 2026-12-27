@@ -103,8 +103,12 @@ the packet types, which tell music, calls and an idle link apart.
 | **Calling this device** | Some device is trying to reach the one with this address |
 | **Looking for devices** | A search for anything nearby |
 
-Only part of the address is sent in the clear, so the list can't show whole
-addresses or names.
+**Question marks in an address** stand for the parts that can't be received. An
+address has six bytes. A connection sends the last three directly, and the app
+can usually work out a fourth from the checksums. The first two are never sent
+and always stay **??**. Three pairs of question marks mean that the fourth byte
+isn't known yet, which is common for idle connections. Names are not sent in the
+clear either.
 
 ---
 

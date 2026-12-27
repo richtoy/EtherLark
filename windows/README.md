@@ -259,7 +259,8 @@ connection is its. What it could be is a guess from interval and packet length.
 The app counts them as "piconets": a piconet is one device in charge and the devices linked to it.
 The table lists part of the address and the packet types, which hint at music, calls or an idle link.
 "Idle connection" means linked, but hardly any packet carries data. "Calling this device" means that
-some device is trying to reach the one with this address. Names and the rest of the address are never
+some device is trying to reach the one with this address. Question marks in an address stand for the
+bytes that are not known: names and the rest of the address are never
 sent in the clear.
 
 **Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
