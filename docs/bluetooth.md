@@ -134,6 +134,9 @@ to the same receiver. An address that ends in **00** is the receiver's own.
 **Hide keep-alive and ACK** leaves out packets that only keep the connection up
 or confirm another packet. The counts in the list still include them.
 
+**Reconnecting** can show for a moment when a device wakes up and calls its
+receiver.
+
 ---
 
 ## Reception Page
