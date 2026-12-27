@@ -26,7 +26,7 @@ If words like *arrow* or *filter* are new to you, read
 
 ## AM
 
-![AM: pick the channel, measure the length, remove the carrier, sound](assets/how/am.svg)
+[![AM: pick the channel, measure the length, remove the carrier, sound](assets/how/am.svg)](assets/how/am.svg)
 
 **In short:** the louder the voice, the stronger the wave. So the app only has
 to measure how long the arrow is. AM is the oldest way to send sound and still
@@ -49,7 +49,7 @@ used by aircraft, because two pilots who speak at once can both be heard.
 
 ## Narrow FM
 
-![Narrow FM: compare each arrow with the one before](assets/how/nfm.svg)
+[![Narrow FM: compare each arrow with the one before](assets/how/nfm.svg)](assets/how/nfm.svg)
 
 **In short:** the voice pushes the frequency up and down a little. The app
 compares each arrow with the one before: a big turn means a high frequency.
@@ -72,7 +72,7 @@ Changes in strength are ignored, and with them most of the crackling.
 
 ## Wide FM in Stereo
 
-![Wide FM: the demodulated signal holds L+R, a pilot tone, L-R and RDS](assets/how/wfm-stereo.svg)
+[![Wide FM: the demodulated signal holds L+R, a pilot tone, L-R and RDS](assets/how/wfm-stereo.svg)](assets/how/wfm-stereo.svg)
 
 **In short:** a broadcast station sends left plus right, so that an old mono
 radio just works. The difference between left and right is hidden higher up,
@@ -108,7 +108,7 @@ samples a second:
 
 ## RDS
 
-![RDS: a weak data signal at 57 kHz becomes the station's name](assets/how/rds.svg)
+[![RDS: a weak data signal at 57 kHz becomes the station's name](assets/how/rds.svg)](assets/how/rds.svg)
 
 **In short:** next to the sound, many stations send a slow stream of bits. It
 holds the station's name, the title of the song and the time. At about 1,200
@@ -137,7 +137,7 @@ don't need more.
 
 ## Single Sideband
 
-![Single sideband: keep only one side of the tuned frequency](assets/how/ssb.svg)
+[![Single sideband: keep only one side of the tuned frequency](assets/how/ssb.svg)](assets/how/ssb.svg)
 
 **In short:** an AM signal holds the voice twice, as a mirror image on each side
 of a strong carrier. Single sideband sends one of the two and nothing else. All
@@ -163,7 +163,7 @@ power of a light bulb.
 
 ## Morse Code (CW)
 
-![Morse: a narrow filter, then a tone of 750 Hz](assets/how/cw.svg)
+[![Morse: a narrow filter, then a tone of 750 Hz](assets/how/cw.svg)](assets/how/cw.svg)
 
 **In short:** the transmitter is only switched on and off. Because that needs so
 little room, the filter can be very narrow and lets hardly any noise through.
@@ -185,7 +185,7 @@ This is why Morse gets through when a voice is long lost.
 
 ## DAB+
 
-![DAB+: from the whole block over 1536 carriers to one station](assets/how/dab.svg)
+[![DAB+: from the whole block over 1536 carriers to one station](assets/how/dab.svg)](assets/how/dab.svg)
 
 **In short:** instead of one fast signal, DAB+ sends 1536 slow ones side by
 side. An echo from a hill or a building arrives a moment later, but the symbols
@@ -218,7 +218,7 @@ frequency. More about this mode: [DAB+ Digital Radio](./dab.md).
 
 ## Wi-Fi
 
-![Wi-Fi: find the packet, correct the echoes, repair the bits, read the name](assets/how/wifi.svg)
+[![Wi-Fi: find the packet, correct the echoes, repair the bits, read the name](assets/how/wifi.svg)](assets/how/wifi.svg)
 
 **In short:** Wi-Fi uses many carriers side by side, too, but sends short
 packets instead of a steady stream. Each packet starts with a known pattern, and
@@ -248,7 +248,7 @@ and stays so. More about this mode: [Wi-Fi](./wifi.md).
 
 ### The Old Way
 
-![802.11b: one bit spread over eleven chips](assets/how/wifi-b.svg)
+[![802.11b: one bit spread over eleven chips](assets/how/wifi-b.svg)](assets/how/wifi-b.svg)
 
 At 2.4 GHz many networks still announce themselves in the format of 1997, so
 that every device can hear them. Each bit is spread over eleven steps. Someone
@@ -268,7 +268,7 @@ who knows the pattern can add them up again, while noise adds up to nothing.
 
 ## Bluetooth Low Energy
 
-![Bluetooth Low Energy: from frequency changes to the names of devices](assets/how/ble.svg)
+[![Bluetooth Low Energy: from frequency changes to the names of devices](assets/how/ble.svg)](assets/how/ble.svg)
 
 **In short:** headphones, watches and trackers call "I'm here" several times a
 second on three fixed channels. The app listens to one of them at a time. It is
@@ -292,7 +292,7 @@ this mode: [Bluetooth and Logitech](./bluetooth.md).
 
 ### Connections
 
-![Bluetooth connections: devices that hop over 37 channels](assets/how/ble-connections.svg)
+[![Bluetooth connections: devices that hop over 37 channels](assets/how/ble-connections.svg)](assets/how/ble-connections.svg)
 
 Once two devices are connected, they hop from channel to channel and use an
 address of their own. The app doesn't follow them. It watches ten channels and
@@ -317,7 +317,7 @@ the app throws it away.
 
 ## Classic Bluetooth
 
-![Classic Bluetooth: catching a signal that hops 1600 times a second](assets/how/bt-classic.svg)
+[![Classic Bluetooth: catching a signal that hops 1600 times a second](assets/how/bt-classic.svg)](assets/how/bt-classic.svg)
 
 **In short:** music travels over the older kind of Bluetooth, which hops over 79
 channels, 1600 times a second. The app can't know where it goes next, but it can
@@ -341,7 +341,7 @@ listen to a quarter of the channels at once and catch what comes by.
 
 ## Logitech Unifying
 
-![Logitech Unifying: packets are recognised by their checksum](assets/how/logitech.svg)
+[![Logitech Unifying: packets are recognised by their checksum](assets/how/logitech.svg)](assets/how/logitech.svg)
 
 **In short:** mice and keyboards with the orange star don't use Bluetooth but a
 system of their own. The app shows that they are there and how well they are
@@ -367,7 +367,7 @@ they appear under [Connections](#connections).
 
 ## Cable TV
 
-![Cable TV: 256 points, eight bits each](assets/how/catv.svg)
+[![Cable TV: 256 points, eight bits each](assets/how/catv.svg)](assets/how/catv.svg)
 
 **In short:** a cable is quiet and undisturbed, so very many bits fit into each
 symbol. The arrow has 256 possible ends, and the app has to tell neighbours
@@ -399,7 +399,7 @@ unencrypted. It doesn't show television.
 
 ## Test Signals
 
-![Test signals: from two frequencies to a checked message](assets/how/lab.svg)
+[![Test signals: from two frequencies to a checked message](assets/how/lab.svg)](assets/how/lab.svg)
 
 **In short:** many simple devices, such as weather sensors and door bells, work
 like this. The LAB page of the
