@@ -377,8 +377,9 @@ of one core for each capture of 0.4 s.
 Measured on the Ziggo feed (256-QAM): the HackRF's MER tops out at about 29 dB (phase noise and
 the 8-bit ADC); 256-QAM wants about 30 dB for error-free reception. At 28.5 dB about half of the
 packets fail without the extra passes, and about 1 in 10 with them; at 27 dB about 4 in 10 are
-still lost. Best gains depend on what is in front of the HackRF: with its own amp on and no other
-amplifier LNA 40, VGA 6 to 8; with ~+18 dB of external gain LNA 32, VGA 4. Too much gain anywhere in front (a single broadband amplifier straight on
+still lost. Best gains depend on what is in front of the HackRF. Cable straight into the HackRF:
+amp off, start at LNA 40, VGA 10 and lower them if it clips. Behind an attenuator of about
+10 dB: amp on, LNA 40, VGA 6 to 8; with ~+18 dB of external gain LNA 32, VGA 4. Too much gain anywhere in front (a single broadband amplifier straight on
 the cable) overloads it with the whole cable spectrum, and the MER drops to ~21 dB whatever the
 HackRF's own gains. `--catv-amp-test MHz` checks the HackRF's own amplifier with a CW carrier.
 

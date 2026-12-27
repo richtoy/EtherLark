@@ -157,7 +157,7 @@ impl RfaApp {
             let src = &mut self.s.source;
             ui.label("HackRF");
             ui.checkbox(&mut src.hackrf_amp, "amp")
-                .on_hover_text("RF amplifier (+14 dB). Off by default here: a cable carries strong signals. On the Ziggo feed (no attenuator) amp on, LNA 40, VGA 10 gave the best MER (~28.7 dB on 256-QAM) with almost no clipping; amp off is fine for sweeping.");
+                .on_hover_text("RF amplifier (+14 dB). Off by default here: a cable carries strong signals. Leave it off when the cable goes straight into the HackRF; use it only behind an attenuator, and only if the MER goes up.");
             ui.label("LNA");
             ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
             ui.label("VGA");
