@@ -22,7 +22,10 @@
 //! this.
 
 pub mod cli;
+mod conceal;
 pub mod fec;
+mod mp2;
+mod phase;
 pub mod qam;
 pub mod radio;
 pub mod sweep;
@@ -335,7 +338,8 @@ pub fn analyse_packets(
             // the phase with those (±4 symbols, known symbols weighted 16×), decide again,
             // decode the failed packets again, up to 8 times while at least 1 in 30 of them can
             // be saved. On the Ziggo feed at ~29 dB MER this took the failed packets from ~27 %
-            // to ~9 % (recordings).
+            // to ~9 % (recordings). From the second pass on `phase::track` also follows the
+            // phase jumps, which cause most of what is left: 5-13 % became 0.3-1.6 %.
             let passes = passes.unwrap_or(qam::knob("PASSES", 8.0) as usize);
             let w = qam::knob("RWIN", 4.0) as usize;
             let mut dec = q.decisions;
@@ -346,7 +350,12 @@ pub fn analyse_packets(
                 if timing {
                     println!("timing: decode {pass} done at {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let (mer2, dec2) = qam::refine_phase(&q.symbols, q.order, &ts.known(&dec), w, None);
+                let known = ts.known(&dec);
+                let (mer2, mut dec2) = qam::refine_phase(&q.symbols, q.order, &known, w, None);
+                // from the second pass on enough is known to follow jumps of the phase as well
+                if pass > 0 {
+                    phase::track(&q.symbols, &known, &mut dec2);
+                }
                 if timing {
                     println!("timing: refine {pass} done at {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
                 }

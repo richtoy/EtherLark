@@ -8,25 +8,29 @@
 //!
 //! On the Ziggo feed (434 MHz) the Dutch stations are MPEG-1 Layer II ("MP2") and the German
 //! public ones AAC in LATM (stream_type 0x11). The receiver can't keep up with the 20 MS/s
-//! stream in real time, so the audio is decoded from a recording (see `cli::radio_cmd`). Gaps
-//! (packets Reed-Solomon couldn't repair, or a frame the decoder rejects) are filled with
-//! silence, placed by the PES time stamps (PTS), so the timing stays right.
+//! stream in real time, so the audio is decoded from a recording (see `cli::radio_cmd`). Packets
+//! Reed-Solomon couldn't repair keep their place, with their bytes marked: a damaged stretch is
+//! never decoded (it would chirp) but filled from the sound around it (`mp2`, `conceal`). Longer
+//! gaps become silence, placed by the PES time stamps (PTS), so the timing stays right.
 
 use super::ts::EsInfo;
+use super::{conceal, mp2};
 
 /// Output sample rate.
 pub const OUT_RATE: u32 = 48_000;
 
-/// Reassembles the PES packets of one PID.
+/// Reassembles the PES packets of one PID. Packets that Reed-Solomon couldn't repair wait until
+/// the next good one: its continuity counter tells how many there should have been.
 pub struct PesAssembler {
     pid: u16,
     buf: Vec<u8>,
+    /// for each byte of `buf`: it can't be trusted
+    bad: Vec<bool>,
     active: bool,
-    damaged: bool,
     cc: Option<u8>,
-    /// use the payload of packets RS couldn't repair (most of their bytes are right; a decoder
-    /// copes better with a few bit errors than with a missing frame)
-    pub use_errored: bool,
+    pending: Vec<[u8; 188]>,
+    /// length of the optional PES header in the last good packet that started one
+    hlen: Option<u8>,
     pub packets: u64,
     pub errored: u64,
     pub cc_gaps: u64,
@@ -37,87 +41,138 @@ pub struct Pes {
     /// presentation time stamp, 90 kHz units, if present
     pub pts: Option<u64>,
     pub data: Vec<u8>,
-    /// a TS packet of it was missing or flagged as errored
-    pub damaged: bool,
+    /// for each byte of `data`: it came in a damaged packet, or stands in for a missing one
+    pub bad: Vec<bool>,
 }
+
+/// More missing packets than this (about 0.1 s of radio) are left to the time stamps.
+const MAX_FILL: usize = 16;
 
 impl PesAssembler {
     pub fn new(pid: u16) -> Self {
         Self {
             pid,
             buf: Vec::new(),
+            bad: Vec::new(),
             active: false,
-            damaged: false,
             cc: None,
-            use_errored: std::env::var("CATV_USE_ERRORED").map(|v| v != "0").unwrap_or(true),
+            pending: Vec::new(),
+            hlen: None,
             packets: 0,
             errored: 0,
             cc_gaps: 0,
         }
     }
 
-    /// Feeds one TS packet; returns the previous PES when this one starts a new one.
-    pub fn push(&mut self, pkt: &[u8; 188]) -> Option<Pes> {
+    /// Feeds one TS packet; `out` gets the PES packets that are now complete.
+    pub fn push(&mut self, pkt: &[u8; 188], out: &mut Vec<Pes>) {
         let pid = (((pkt[1] & 0x1F) as u16) << 8) | pkt[2] as u16;
         if pid != self.pid {
-            return None;
+            return;
         }
         self.packets += 1;
-        let tei = pkt[1] & 0x80 != 0;
-        if tei {
+        if pkt[1] & 0x80 != 0 {
             self.errored += 1;
-            // the continuity counter of an errored packet can't be trusted: resync after it
-            self.cc = None;
-            if !self.use_errored {
-                self.damaged = true;
-                return None;
+            if self.pending.len() < 4 * MAX_FILL {
+                self.pending.push(*pkt);
             }
+            return;
         }
-        let pusi = pkt[1] & 0x40 != 0;
-        let afc = (pkt[3] >> 4) & 3;
+        if pkt[3] & 0x10 == 0 {
+            return; // no payload: the counter doesn't move
+        }
         let cc = pkt[3] & 0x0F;
-        if afc & 1 == 0 {
-            return None;
-        }
-        if !tei {
-            if let Some(prev) = self.cc {
-                if cc == prev {
-                    return None; // duplicate
-                }
-                if cc != (prev + 1) & 0x0F {
-                    self.cc_gaps += 1;
-                    self.damaged = true;
-                }
+        let waiting = std::mem::take(&mut self.pending);
+        if let Some(prev) = self.cc {
+            if cc == prev && waiting.len() < 8 {
+                return; // duplicate
             }
-            self.cc = Some(cc);
+            // the counter only gives the number of missing packets modulo 16
+            let mut missing = (cc.wrapping_sub(prev + 1) & 0x0F) as usize;
+            while missing + 8 < waiting.len() {
+                missing += 16;
+            }
+            if missing > waiting.len() {
+                self.cc_gaps += 1;
+            }
+            if missing <= MAX_FILL {
+                let mut w = waiting.iter().peekable();
+                for k in 0..missing {
+                    let want = (prev as usize + 1 + k) as u8 & 0x0F;
+                    let fits = |p: Option<&&[u8; 188]>| p.is_some_and(|p| p[3] & 0x0F == want);
+                    // damaged packets whose PID looked like ours by accident are left out
+                    while w.len() > missing - k && !fits(w.peek()) {
+                        w.next();
+                    }
+                    let take = w.len() >= missing - k || fits(w.peek());
+                    match if take { w.next() } else { None } {
+                        Some(p) => self.damaged(p, out),
+                        None => self.add(&[0; 184], true),
+                    }
+                }
+            } else {
+                // too long to bridge: go on with the next PES packet
+                self.finish(out);
+                self.active = false;
+            }
         }
-        let mut p = 4;
-        if afc & 2 != 0 {
-            p += 1 + pkt[4] as usize;
-        }
+        self.cc = Some(cc);
+        let p = if pkt[3] & 0x20 != 0 { 5 + pkt[4] as usize } else { 4 };
         if p >= 188 {
-            return None;
+            return;
         }
-        let mut out = None;
-        if pusi {
-            if self.active {
-                out = parse_pes(&self.buf, self.damaged);
-            }
-            self.buf.clear();
+        if pkt[1] & 0x40 != 0 {
+            self.finish(out);
             self.active = true;
-            self.damaged = tei;
-        } else if tei {
-            self.damaged = true;
+            let b = &pkt[p..];
+            if b.len() > 8 && b[..3] == [0, 0, 1] {
+                self.hlen = Some(b[8]);
+            }
         }
+        self.add(&pkt[p..], false);
+    }
+
+    fn add(&mut self, b: &[u8], bad: bool) {
         if self.active {
-            self.buf.extend_from_slice(&pkt[p..]);
+            self.buf.extend_from_slice(b);
+            self.bad.resize(self.buf.len(), bad);
         }
-        out
+    }
+
+    fn finish(&mut self, out: &mut Vec<Pes>) {
+        if self.active {
+            out.extend(parse_pes(&self.buf, &self.bad));
+        }
+        self.buf.clear();
+        self.bad.clear();
+    }
+
+    /// Adds a damaged packet. Most of its bytes are right, so its headers are believed as far as
+    /// they make sense.
+    fn damaged(&mut self, pkt: &[u8; 188], out: &mut Vec<Pes>) {
+        // an adaptation field in front of the payload is mostly stuffing
+        let af = pkt[4] as usize;
+        let stuffed = pkt[3] & 0x20 != 0
+            && af < 183
+            && (af < 8 || pkt[6..5 + af].iter().filter(|b| **b == 0xFF).count() * 2 > af);
+        let mut b = pkt[if stuffed { 5 + af } else { 4 }..].to_vec();
+        let start = [0, 0, 1, 0xC0].iter().zip(&b).filter(|(a, b)| *a == *b).count();
+        if let Some(h) = self.hlen
+            && pkt[1] & 0x40 != 0
+            && start >= 3
+            && b.len() > 9 + h as usize
+        {
+            self.finish(out);
+            self.active = true;
+            // a header without length and time stamp
+            b[..9].copy_from_slice(&[0, 0, 1, 0xC0, 0, 0, 0x80, 0, h]);
+        }
+        self.add(&b, true);
     }
 }
 
 /// Splits a PES packet into header fields and payload.
-fn parse_pes(b: &[u8], damaged: bool) -> Option<Pes> {
+fn parse_pes(b: &[u8], bad: &[bool]) -> Option<Pes> {
     if b.len() < 9 || b[0] != 0 || b[1] != 0 || b[2] != 1 {
         return None;
     }
@@ -140,10 +195,11 @@ fn parse_pes(b: &[u8], damaged: bool) -> Option<Pes> {
     // PES_packet_length (0 = unbounded) can cut off stuffing at the end
     let plen = u16::from_be_bytes([b[4], b[5]]) as usize;
     let end = if plen > 0 { (6 + plen).min(b.len()) } else { b.len() };
+    let end = end.max(9 + hlen);
     Some(Pes {
         pts,
-        data: b[9 + hlen..end.max(9 + hlen)].to_vec(),
-        damaged,
+        data: b[9 + hlen..end].to_vec(),
+        bad: bad[9 + hlen..end].to_vec(),
     })
 }
 
@@ -155,46 +211,53 @@ pub struct Pcm {
     pub frames: Vec<[f32; 2]>,
 }
 
+/// What a decoder makes of one PES payload.
+#[derive(Default)]
+struct Sound {
+    frames: Vec<[f32; 2]>,
+    /// stretches of `frames` to be filled in; they may reach into what follows
+    holes: Vec<(usize, usize)>,
+    /// where in `frames` the first audio frame that starts in this PES packet begins: the one its
+    /// time stamp is for
+    lead: usize,
+}
+
 trait Decoder {
-    /// Decodes one PES payload; appends stereo frames and returns the sample rate.
-    fn decode(&mut self, es: &[u8], out: &mut Vec<[f32; 2]>) -> Option<u32>;
-    /// frames decoded fine / rejected
-    fn counts(&self) -> (u64, u64);
+    /// Decodes one PES payload, appends to `out` and returns the sample rate.
+    fn decode(&mut self, pes: &Pes, out: &mut Sound) -> Option<u32>;
+    fn counts(&self) -> Counts;
+}
+
+/// Audio frames so far.
+#[derive(Clone, Copy, Default)]
+pub struct Counts {
+    pub ok: u64,
+    /// damaged in part (MP2), and filled in
+    pub patched: u64,
+    /// lost, and filled in
+    pub lost: u64,
 }
 
 /// MPEG-1/2 Layer II, frame by frame through symphonia.
 struct Mp2 {
     dec: symphonia::default::codecs::MpaDecoder,
     pending: Vec<u8>,
-    ok: u64,
-    bad: u64,
+    bad: Vec<bool>,
+    /// header word of the stream, once known
+    key: Option<u32>,
+    /// the last frame ended where the next one is looked for
+    in_step: bool,
+    n: Counts,
+    pcm: Vec<f32>,
 }
 
-/// Length in bytes of the Layer II frame starting with header `h`, and its sample rate.
-fn mp2_frame(h: &[u8]) -> Option<(usize, u32)> {
-    if h.len() < 4 || h[0] != 0xFF || h[1] & 0xE0 != 0xE0 {
-        return None;
-    }
-    let version = (h[1] >> 3) & 3; // 3 MPEG-1, 2 MPEG-2, 0 MPEG-2.5
-    let layer = (h[1] >> 1) & 3; // 2 = Layer II
-    if layer != 2 || version == 1 {
-        return None;
-    }
-    let bi = (h[2] >> 4) as usize;
-    let si = ((h[2] >> 2) & 3) as usize;
-    let pad = ((h[2] >> 1) & 1) as usize;
-    if bi == 0 || bi == 15 || si == 3 {
-        return None;
-    }
-    const BR1: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384];
-    const BR2: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
-    let (br, sr) = match version {
-        3 => (BR1[bi], [44_100, 48_000, 32_000][si]),
-        2 => (BR2[bi], [22_050, 24_000, 16_000][si]),
-        _ => (BR2[bi], [11_025, 12_000, 8_000][si]),
-    };
-    Some(((144 * br * 1000 / sr) as usize + pad, sr))
-}
+/// Frames of sound in a Layer II frame, and what its filter bank adds to a hole: its output comes
+/// some 240 frames late, spread over about 100 either way.
+const MP2_FRAME: usize = 1152;
+const MP2_DELAY: (usize, usize) = (140, 340);
+
+/// More data is needed to tell.
+struct More;
 
 impl Mp2 {
     fn new() -> Option<Self> {
@@ -206,58 +269,120 @@ impl Mp2 {
         Some(Self {
             dec,
             pending: Vec::new(),
-            ok: 0,
-            bad: 0,
+            bad: Vec::new(),
+            key: None,
+            in_step: false,
+            n: Counts::default(),
+            pcm: Vec::new(),
         })
+    }
+
+    /// Length and header word of the frame at `i`, if one starts there.
+    fn frame_at(&mut self, i: usize) -> Result<Option<(usize, u32)>, More> {
+        let word = |at: usize| self.pending.get(at..at + 4).map(mp2::word).ok_or(More);
+        let sound = |at: usize| !self.bad[at..at + 4].contains(&true);
+        let w = word(i)?;
+        let h = mp2::header(w);
+        if let (Some(h), Some(key)) = (h, self.key)
+            && mp2::same_stream(w, key)
+        {
+            return Ok(Some((h.len, w)));
+        }
+        // a new stream needs two headers in a row
+        if let Some(h) = h
+            && sound(i)
+        {
+            let next = word(i + h.len)?;
+            if mp2::same_stream(next, w) && sound(i + h.len) {
+                self.key = Some(w);
+                return Ok(Some((h.len, w)));
+            }
+        }
+        // a damaged header where one is due: the frame counts if the next header is in its place,
+        // or is damaged too
+        if let Some(key) = self.key
+            && self.in_step
+            && !sound(i)
+        {
+            let len = mp2::header(key).map_or(0, |h| h.len);
+            let next = word(i + len)?;
+            if mp2::same_stream(next, key) || !sound(i + len) {
+                return Ok(Some((len, key)));
+            }
+        }
+        Ok(None)
     }
 }
 
 impl Decoder for Mp2 {
-    fn decode(&mut self, es: &[u8], out: &mut Vec<[f32; 2]>) -> Option<u32> {
+    fn decode(&mut self, pes: &Pes, out: &mut Sound) -> Option<u32> {
         use symphonia::core::codecs::audio::AudioDecoder;
         use symphonia::core::packet::PacketRef;
         use symphonia::core::units::{Duration, Timestamp};
-        self.pending.extend_from_slice(es);
+        let old = self.pending.len();
+        self.pending.extend_from_slice(&pes.data);
+        self.bad.extend_from_slice(&pes.bad);
         let mut rate = None;
         let mut i = 0;
-        let mut pcm: Vec<f32> = Vec::new();
-        while i + 4 <= self.pending.len() {
-            let Some((len, sr)) = mp2_frame(&self.pending[i..]) else {
+        while let Ok(found) = self.frame_at(i) {
+            let Some((len, w)) = found else {
+                self.in_step = false;
                 i += 1;
                 continue;
             };
             if i + len > self.pending.len() {
                 break;
             }
-            let frame = &self.pending[i..i + len];
-            let pkt = PacketRef::new(0, Timestamp::ZERO, Duration::ZERO, frame);
-            match self.dec.decode_ref(&pkt) {
-                Ok(buf) => {
-                    let ch = buf.spec().channels().count().max(1);
-                    pcm.clear();
-                    buf.copy_to_vec_interleaved(&mut pcm);
-                    for f in pcm.chunks_exact(ch) {
-                        let l = f[0];
-                        let r = if ch > 1 { f[1] } else { f[0] };
-                        out.push([l, r]);
-                    }
-                    self.ok += 1;
+            let mut frame = self.pending[i..i + len].to_vec();
+            let h = mp2::header(mp2::word(&frame));
+            // the damaged granules, or None if the frame is lost
+            let mut mask = h.filter(|h| h.len == len).and_then(|h| mp2::quieten(&mut frame, &self.bad[i..i + len], &h));
+            let carried = i < old;
+            i += len;
+            self.in_step = true;
+            rate = mp2::header(w).map(|h| h.rate);
+            let start = out.frames.len();
+            for retry in [false, true] {
+                if mask.is_none() {
+                    // silence instead: it keeps the timing and lets the filter bank run on
+                    frame = mp2::silent(w, len);
                 }
-                Err(_) => {
-                    // keep the timing: one frame of silence
-                    out.extend(std::iter::repeat_n([0.0f32; 2], 1152));
-                    self.bad += 1;
-                    self.dec.reset();
+                match self.dec.decode_ref(&PacketRef::new(0, Timestamp::ZERO, Duration::ZERO, &frame)) {
+                    Ok(buf) => {
+                        let ch = buf.spec().channels().count().max(1);
+                        self.pcm.clear();
+                        buf.copy_to_vec_interleaved(&mut self.pcm);
+                        out.frames.extend(self.pcm.chunks_exact(ch).map(|f| [f[0], f[ch.min(2) - 1]]));
+                        break;
+                    }
+                    Err(_) if !retry => mask = None,
+                    Err(_) => self.dec.reset(),
                 }
             }
-            rate = Some(sr);
-            i += len;
+            out.frames.resize(start + MP2_FRAME, [0.0; 2]);
+            match mask {
+                Some(0) => self.n.ok += 1,
+                Some(m) => {
+                    self.n.patched += 1;
+                    for g in (0..12).filter(|g| m >> g & 1 == 1) {
+                        out.holes.push((start + g * 96 + MP2_DELAY.0, start + (g + 1) * 96 + MP2_DELAY.1));
+                    }
+                }
+                None => {
+                    self.n.lost += 1;
+                    out.holes.push((start + MP2_DELAY.0, start + MP2_FRAME + MP2_DELAY.1));
+                }
+            }
+            if carried {
+                out.lead = out.frames.len();
+            }
         }
         self.pending.drain(..i);
+        self.bad.drain(..i);
         rate
     }
-    fn counts(&self) -> (u64, u64) {
-        (self.ok, self.bad)
+    fn counts(&self) -> Counts {
+        self.n
     }
 }
 
@@ -382,8 +507,13 @@ struct Latm {
     ready: bool,
     rate: u32,
     pending: Vec<u8>,
-    ok: u64,
-    bad: u64,
+    bad: Vec<bool>,
+    n: Counts,
+    /// frames of sound in the last AAC frame, and its bytes with the LOAS header
+    frame: usize,
+    bytes: usize,
+    /// bytes skipped since the last frame
+    skipped: usize,
     /// bytes of one AudioMuxElement's payload, reused
     payload: Vec<u8>,
 }
@@ -399,8 +529,11 @@ impl Latm {
             ready: false,
             rate: 0,
             pending: Vec::new(),
-            ok: 0,
-            bad: 0,
+            bad: Vec::new(),
+            n: Counts::default(),
+            frame: 0,
+            bytes: 0,
+            skipped: 0,
             payload: Vec::new(),
         }
     }
@@ -483,6 +616,41 @@ impl Latm {
     }
 }
 
+impl Latm {
+    /// Frames of sound in an AAC frame: 1024, or 2048 with SBR.
+    fn frame_len(&self, info: &FrameInfo) -> usize {
+        if info.sbr != 0 || self.rate >= 44_100 && self.asc.first().map(|a| a >> 3) == Some(5) { 2048 } else { 1024 }
+    }
+
+    /// `n` lost frames: silence to keep the timing, to be filled in. The next good frame overlaps
+    /// with the lost one, so most of it is spoilt too (three quarters did best).
+    fn lose(&mut self, n: usize, out: &mut Sound) {
+        self.n.lost += n as u64;
+        let start = out.frames.len();
+        out.frames.resize(start + n * self.frame, [0.0; 2]);
+        if n * self.frame > 0 {
+            out.holes.push((start, out.frames.len() + self.frame * 3 / 4));
+        }
+    }
+
+    /// The length of the element whose LOAS header is at `i`, if there is one. After damage the
+    /// next header must be in its place too.
+    fn element_at(&self, i: usize) -> Result<Option<usize>, More> {
+        let p = self.pending.get(i..i + 3).ok_or(More)?;
+        if p[0] != 0x56 || p[1] & 0xE0 != 0xE0 {
+            return Ok(None);
+        }
+        let len = (((p[1] & 0x1F) as usize) << 8) | p[2] as usize;
+        if self.bad[i..i + 3].contains(&true) || self.skipped > 0 {
+            let q = self.pending.get(i + 3 + len..i + 5 + len).ok_or(More)?;
+            if q[0] != 0x56 || q[1] & 0xE0 != 0xE0 {
+                return Ok(None);
+            }
+        }
+        Ok(Some(len))
+    }
+}
+
 impl Drop for Latm {
     fn drop(&mut self) {
         unsafe { NeAACDecClose(self.h) };
@@ -490,29 +658,45 @@ impl Drop for Latm {
 }
 
 impl Decoder for Latm {
-    fn decode(&mut self, es: &[u8], out: &mut Vec<[f32; 2]>) -> Option<u32> {
-        self.pending.extend_from_slice(es);
+    fn decode(&mut self, pes: &Pes, out: &mut Sound) -> Option<u32> {
+        let old = self.pending.len();
+        self.pending.extend_from_slice(&pes.data);
+        self.bad.extend_from_slice(&pes.bad);
         let mut i = 0;
         let mut rate = None;
         // LOAS AudioSyncStream: 0x2B7 (11 bits), audioMuxLengthBytes (13 bits), element
-        while i + 3 <= self.pending.len() {
-            let p = &self.pending[i..];
-            if p[0] != 0x56 || p[1] & 0xE0 != 0xE0 {
+        while let Ok(found) = self.element_at(i) {
+            if i <= old {
+                out.lead = out.frames.len();
+            }
+            let Some(len) = found else {
+                self.skipped += 1;
                 i += 1;
                 continue;
-            }
-            let len = (((p[1] & 0x1F) as usize) << 8) | p[2] as usize;
+            };
             if i + 3 + len > self.pending.len() {
                 break;
             }
+            // the frames that were in the skipped bytes, as far as can be told
+            if self.skipped > 0 && self.bytes > 0 {
+                let n = (self.skipped as f32 / self.bytes as f32).round() as usize;
+                self.lose(n.min(8), out);
+            }
+            self.skipped = 0;
+            if self.bad[i..i + 3 + len].contains(&true) {
+                i += 3 + len;
+                self.lose(1, out);
+                continue;
+            }
             let elem = self.pending[i + 3..i + 3 + len].to_vec();
             i += 3 + len;
+            self.bytes = 3 + len;
             if self.mux_element(&elem).is_none() {
-                if std::env::var_os("CATV_DIAG").is_some() && self.bad < 3 {
+                if std::env::var_os("CATV_DIAG").is_some() && self.n.lost < 3 {
                     let hex: Vec<String> = elem.iter().take(24).map(|b| format!("{b:02X}")).collect();
                     println!("diag: LATM element rejected ({} bytes): {}", elem.len(), hex.join(" "));
                 }
-                self.bad += 1;
+                self.lose(1, out);
                 continue;
             }
             if !self.ready {
@@ -523,7 +707,7 @@ impl Decoder for Latm {
                     println!("diag: faad init {r}, ASC {:02X?}, {sr} Hz, {ch} ch", self.asc);
                 }
                 if r < 0 {
-                    self.bad += 1;
+                    self.lose(1, out);
                     continue;
                 }
                 self.ready = true;
@@ -533,10 +717,12 @@ impl Decoder for Latm {
             let pcm = unsafe { NeAACDecDecode(self.h, &mut info, self.payload.as_mut_ptr(), self.payload.len() as _) };
             if info.error == 0 && info.samples == 0 {
                 // faad2 holds back the first frame after (re)initialising: no output yet
+                let n = if self.frame > 0 { self.frame } else { self.frame_len(&info) };
+                out.frames.resize(out.frames.len() + n, [0.0; 2]);
                 continue;
             }
             if info.error != 0 || pcm.is_null() {
-                if std::env::var_os("CATV_DIAG").is_some() && self.bad < 5 {
+                if std::env::var_os("CATV_DIAG").is_some() && self.n.lost < 5 {
                     println!(
                         "diag: faad error {} ({} payload bytes, first {:02X?})",
                         info.error,
@@ -544,7 +730,6 @@ impl Decoder for Latm {
                         &self.payload[..self.payload.len().min(8)]
                     );
                 }
-                self.bad += 1;
                 // a damaged frame can leave faad2 with a wrong idea of the channel layout
                 // (every later frame then fails with "unexpected channel configuration
                 // change"), so start a fresh decoder
@@ -555,9 +740,8 @@ impl Decoder for Latm {
                     }
                     self.ready = false;
                 }
-                // one frame of silence (1024 samples, or 2048 with SBR)
-                let n = if info.sbr != 0 || self.rate >= 44_100 && self.asc.first().map(|a| a >> 3) == Some(5) { 2048 } else { 1024 };
-                out.extend(std::iter::repeat_n([0.0f32; 2], n));
+                self.frame = self.frame_len(&info);
+                self.lose(1, out);
                 continue;
             }
             let ch = info.channels.max(1) as usize;
@@ -565,17 +749,19 @@ impl Decoder for Latm {
             for f in s.chunks_exact(ch) {
                 let l = f[0] as f32 / 32768.0;
                 let r = if ch > 1 { f[1] as f32 / 32768.0 } else { l };
-                out.push([l, r]);
+                out.frames.push([l, r]);
             }
-            self.ok += 1;
+            self.frame = s.len() / ch;
+            self.n.ok += 1;
             self.rate = info.samplerate as u32;
             rate = Some(self.rate);
         }
         self.pending.drain(..i);
+        self.bad.drain(..i);
         rate
     }
-    fn counts(&self) -> (u64, u64) {
-        (self.ok, self.bad)
+    fn counts(&self) -> Counts {
+        self.n
     }
 }
 
@@ -585,17 +771,26 @@ impl Decoder for Latm {
 pub struct RadioDecoder {
     pes: PesAssembler,
     dec: Box<dyn Decoder>,
-    /// output so far at the source rate, with silence filled in for gaps by PTS
+    /// output at the source rate, with silence filled in for gaps by PTS; from `sent` on it is
+    /// still to be handed out, and the part before that is kept for filling holes
     out: Vec<[f32; 2]>,
+    sent: usize,
+    /// stretches of `out` still to be filled in, in order
+    holes: Vec<(usize, usize)>,
+    gaps: Vec<(usize, usize)>,
     rate: u32,
-    pts0: Option<u64>,
-    /// frames already handed out by `take_pcm` (at the source rate), so PTS positions stay
-    /// comparable after the buffer was emptied
+    /// a time stamp and the position (counted from the first frame) it belongs to
+    clock: Option<(u64, usize)>,
+    /// frames dropped from the start of `out`, so positions stay comparable
     taken: usize,
     pub pes_count: u64,
     pub pes_damaged: u64,
-    tmp: Vec<[f32; 2]>,
+    tmp: Sound,
+    done: Vec<Pes>,
 }
+
+/// Holes closer together than this are filled as one: the sound between them is too short to go by.
+const JOIN: usize = 192;
 
 impl RadioDecoder {
     pub fn new(es: &EsInfo) -> Option<Self> {
@@ -608,58 +803,115 @@ impl RadioDecoder {
             pes: PesAssembler::new(es.pid),
             dec,
             out: Vec::new(),
+            sent: 0,
+            holes: Vec::new(),
+            gaps: Vec::new(),
             rate: 0,
-            pts0: None,
+            clock: None,
             taken: 0,
             pes_count: 0,
             pes_damaged: 0,
-            tmp: Vec::new(),
+            tmp: Sound::default(),
+            done: Vec::new(),
         })
     }
 
     pub fn push(&mut self, pkt: &[u8; 188]) {
-        let Some(pes) = self.pes.push(pkt) else {
-            return;
-        };
+        let mut done = std::mem::take(&mut self.done);
+        self.pes.push(pkt, &mut done);
+        for pes in done.drain(..) {
+            self.pes_in(&pes);
+        }
+        self.done = done;
+    }
+
+    fn pes_in(&mut self, pes: &Pes) {
         self.pes_count += 1;
-        if pes.damaged {
+        if pes.bad.contains(&true) {
             self.pes_damaged += 1;
         }
-        self.tmp.clear();
-        let r = self.dec.decode(&pes.data, &mut self.tmp);
+        self.tmp.frames.clear();
+        self.tmp.holes.clear();
+        self.tmp.lead = 0;
+        let r = self.dec.decode(pes, &mut self.tmp);
         if let Some(r) = r {
             self.rate = r;
         }
         if self.rate == 0 {
             return;
         }
-        // place by PTS: fill a gap (lost PES packets) with silence
+        let start = self.out.len();
+        self.out.extend_from_slice(&self.tmp.frames[..self.tmp.lead]);
+        // place by PTS: lost PES packets leave a gap, damaged headers can also give a frame too many
         if let Some(pts) = pes.pts {
-            let p0 = *self.pts0.get_or_insert(pts);
-            let at = (pts.wrapping_sub(p0) & ((1 << 33) - 1)) as f64 * self.rate as f64 / 90_000.0;
-            let at = at as usize;
             let now = self.taken + self.out.len();
-            // only fill forward gaps of a sane size (≤ 2 s); small jitter is ignored
-            if at > now + 256 && at - now < 2 * self.rate as usize {
-                self.out.resize(self.out.len() + (at - now), [0.0; 2]);
+            let (p0, n0) = *self.clock.get_or_insert((pts, now));
+            // 33 bits, as a signed difference
+            let ticks = ((pts.wrapping_sub(p0) << 31) as i64 >> 31) as f64;
+            let off = n0 as i64 + (ticks * self.rate as f64 / 90_000.0) as i64 - now as i64;
+            // small jitter is ignored; far off means that the station's clock has jumped
+            if off.unsigned_abs() > 2 * self.rate as u64 {
+                self.clock = Some((pts, now));
+            } else if off > 256 {
+                self.out.resize(self.out.len() + off as usize, [0.0; 2]);
+                self.gaps.push((self.out.len() - off as usize, self.out.len()));
+            } else if off < -256 {
+                let at = self.out.len().saturating_sub(-off as usize).max(self.sent);
+                self.out.truncate(at);
+                self.gaps.push((at.saturating_sub(JOIN), at + JOIN));
             }
         }
-        self.out.extend_from_slice(&self.tmp);
+        // positions after `lead` have moved with the correction
+        let moved = self.out.len();
+        self.out.extend_from_slice(&self.tmp.frames[self.tmp.lead..]);
+        for (a, b) in std::mem::take(&mut self.tmp.holes) {
+            let place = |p: usize| if p < self.tmp.lead { (start + p).min(moved) } else { moved + p - self.tmp.lead };
+            self.gaps.push((place(a), place(b)));
+        }
+        self.gaps.sort_unstable();
+        for (a, b) in std::mem::take(&mut self.gaps) {
+            self.hole(a, b);
+        }
     }
 
-    /// Frames decoded fine / rejected, TS packets / errored / continuity gaps on the PID.
+    fn hole(&mut self, a: usize, b: usize) {
+        match self.holes.last_mut() {
+            Some(h) if a <= h.1 + JOIN => *h = (h.0.min(a), h.1.max(b)),
+            _ => self.holes.push((a, b)),
+        }
+    }
+
+    pub fn counts(&self) -> Counts {
+        self.dec.counts()
+    }
+
+    /// Audio frames, TS packets / errored / continuity gaps on the PID.
     pub fn stats(&self) -> String {
-        let (ok, bad) = self.dec.counts();
+        let n = self.dec.counts();
         format!(
-            "{} audio frames ok, {} bad; {} PES ({} damaged); {} TS packets ({} errored, {} CC gaps)",
-            ok, bad, self.pes_count, self.pes_damaged, self.pes.packets, self.pes.errored, self.pes.cc_gaps
+            "{} audio frames ok, {} partly and {} wholly filled in; {} PES ({} damaged); {} TS packets ({} errored, {} CC gaps)",
+            n.ok, n.patched, n.lost, self.pes_count, self.pes_damaged, self.pes.packets, self.pes.errored, self.pes.cc_gaps
         )
     }
 
-    /// The decoded audio, resampled to [`OUT_RATE`].
-    pub fn take_pcm(&mut self) -> Pcm {
-        let frames = std::mem::take(&mut self.out);
-        self.taken += frames.len();
+    /// The decoded audio with its holes filled, resampled to [`OUT_RATE`]. What a hole still needs
+    /// from the sound to come is held back (about 50 ms) unless this is the `last` call.
+    pub fn take_pcm(&mut self, last: bool) -> Pcm {
+        let ready = if last { self.out.len() } else { self.out.len().saturating_sub(conceal::CONTEXT + JOIN) };
+        let full = self.holes.iter().take_while(|h| last || h.1 <= ready).count();
+        for (a, b) in self.holes.drain(..full) {
+            conceal::fill(&mut self.out, a, b);
+        }
+        // the blend into a hole starts a little before it
+        let upto = self.holes.first().map_or(ready, |h| ready.min(h.0.saturating_sub(JOIN))).max(self.sent);
+        let frames = self.out[self.sent..upto].to_vec();
+        let drop = upto.saturating_sub(conceal::CONTEXT + JOIN);
+        self.out.drain(..drop);
+        self.sent = upto - drop;
+        self.taken += drop;
+        for h in &mut self.holes {
+            *h = (h.0 - drop, h.1 - drop);
+        }
         if self.rate == 0 || self.rate == OUT_RATE {
             return Pcm { rate: OUT_RATE, frames };
         }
@@ -911,7 +1163,7 @@ pub struct RadioStatus {
     pub buffered_s: f32,
     /// decode time per chunk / chunk length (below 1 keeps up)
     pub load: f32,
-    /// share of audio frames lost (bad or missing), last chunk
+    /// share of audio frames damaged and filled in, last chunk
     pub loss: f32,
 }
 
@@ -1009,6 +1261,7 @@ fn decode_loop(
 ) {
     let threads = decode_threads();
     let mut mapping = None;
+    let mut passes_now = LIVE_PASSES;
     let mut parser = super::ts::TsParser::new();
     let mut dec: Option<RadioDecoder> = None;
     // joined TS: packets before `fed` have gone to the decoder; the tail is kept so the
@@ -1022,12 +1275,18 @@ fn decode_loop(
         }
         chunks += 1;
         let t0 = std::time::Instant::now();
-        // half the data-aided passes: they give most of the gain, and the live player has
-        // to keep up with real time (CATV_PASSES overrides)
-        let passes = std::env::var("CATV_PASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(LIVE_PASSES);
+        // (CATV_PASSES overrides)
+        let passes = std::env::var("CATV_PASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(passes_now);
         let d = decode_recording(&chunk, freq, &mut mapping, threads, Some(passes));
         drop(chunk);
         let took = t0.elapsed().as_secs_f32();
+        // a PC that can't keep up gets fewer passes: some damage sounds better than gaps
+        let load = took / CHUNK_SECS as f32;
+        if load > 0.75 {
+            passes_now = (passes_now - 1).max(1);
+        } else if load < 0.45 {
+            passes_now = (passes_now + 1).min(LIVE_PASSES);
+        }
         let fail = if d.total > 0 { d.failed as f32 / d.total as f32 } else { 1.0 };
         if all.is_empty() {
             all = d.packets;
@@ -1049,14 +1308,14 @@ fn decode_loop(
                 }
             }
             if let Some(dec) = dec.as_mut() {
-                let before = dec.dec.counts();
+                let before = dec.counts();
                 for p in &all[fed..upto] {
                     dec.push(p);
                 }
-                let (ok, bad) = dec.dec.counts();
-                let frames = (ok + bad) - (before.0 + before.1);
-                let lost = bad - before.1;
-                let out = dec.take_pcm();
+                let n = dec.counts();
+                let lost = (n.patched + n.lost) - (before.patched + before.lost);
+                let frames = n.ok - before.ok + lost;
+                let out = dec.take_pcm(false);
                 pcm.lock().extend(out.frames);
                 let buffered = pcm.lock().len() as f32 / OUT_RATE as f32;
                 let detail = format!(
@@ -1066,7 +1325,6 @@ fn decode_loop(
                     fail * 100.0,
                     d.breaks
                 );
-                let load = took / CHUNK_SECS as f32;
                 set_status(&status, |r| {
                     r.state = if load > 1.0 {
                         format!("Playing (decoding is {:.1}× slower than real time: expect gaps)", load)
@@ -1139,6 +1397,66 @@ fn feed_loop(audio: Arc<AudioShared>, pcm: Arc<Mutex<VecDeque<[f32; 2]>>>, stop:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// TS packets of PID 0x100, 48 kHz Layer II: 40 silent frames of 576 bytes, two in each PES.
+    fn mp2_packets() -> Vec<[u8; 188]> {
+        let mut out: Vec<[u8; 188]> = Vec::new();
+        for n in 0..20u64 {
+            let t = 90_000 + n * 2 * 2160;
+            let mut pes = vec![0, 0, 1, 0xC0, 0, 0, 0x80, 0x80, 5];
+            pes.extend([0x21 | (t >> 29) as u8 & 0x0E, (t >> 22) as u8, (t >> 14) as u8 | 1, (t >> 7) as u8, (t << 1) as u8 | 1]);
+            // 192 kbit/s stereo
+            pes.extend(mp2::silent(0xFFFD_A400, 576));
+            pes.extend(mp2::silent(0xFFFD_A400, 576));
+            for (k, part) in pes.chunks(184).enumerate() {
+                let mut p = [0xFF; 188];
+                let stuff = 184 - part.len();
+                p[..4].copy_from_slice(&[0x47, if k == 0 { 0x41 } else { 1 }, 0, 0x10 | (out.len() % 16) as u8]);
+                if stuff > 0 {
+                    p[3] |= 0x20;
+                    p[4] = stuff as u8 - 1;
+                    if stuff > 1 {
+                        p[5] = 0;
+                    }
+                }
+                p[4 + stuff..].copy_from_slice(part);
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    fn play(packets: &[[u8; 188]]) -> (Counts, usize) {
+        let mut dec = RadioDecoder::new(&EsInfo { pid: 0x100, stream_type: 3, ..Default::default() }).unwrap();
+        for p in packets {
+            dec.push(p);
+        }
+        (dec.counts(), dec.take_pcm(true).frames.len())
+    }
+
+    #[test]
+    fn damage_keeps_the_timing() {
+        let good = mp2_packets();
+        let (n, len) = play(&good);
+        // the last PES packet is still waiting for its end
+        assert_eq!((n.ok, n.patched, n.lost, len), (38, 0, 0, 38 * MP2_FRAME));
+        for (from, count) in [(9, 1), (14, 1), (20, 3), (28, 7), (41, 12), (50, 30)] {
+            // damaged: errors all over, but marked
+            let mut bad = good.clone();
+            for p in &mut bad[from..from + count] {
+                p[1] |= 0x80;
+                p.iter_mut().skip(4).step_by(9).for_each(|b| *b ^= 0x5A);
+            }
+            let (n, len) = play(&bad);
+            assert_eq!(len, 38 * MP2_FRAME, "{count} damaged from {from}");
+            // (a single one can fall into the unused end of a frame)
+            assert!(count == 1 || n.lost > 0);
+            // missing altogether
+            let mut gone = good.clone();
+            gone.drain(from..from + count);
+            assert_eq!(play(&gone).1, 38 * MP2_FRAME, "{count} missing from {from}");
+        }
+    }
 
     #[test]
     fn stitch_joins_with_many_errors() {

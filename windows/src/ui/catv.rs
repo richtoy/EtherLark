@@ -496,7 +496,7 @@ fn radio_view(ui: &mut egui::Ui, r: &crate::catv::radio::RadioStatus) -> bool {
     if r.load > 0.0 {
         let col = if r.loss < 0.05 { GOOD } else if r.loss < 0.25 { WARN } else { BAD };
         ui.label(RichText::new(format!(
-            "{:.0} % of audio frames lost in the last chunk · {:.1} s buffered · decoding takes {:.0} % of real time",
+            "{:.0} % of the sound damaged and filled in, last chunk · {:.1} s buffered · decoding takes {:.0} % of real time",
             r.loss * 100.0,
             r.buffered_s,
             r.load * 100.0

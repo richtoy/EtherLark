@@ -700,7 +700,7 @@ fn radio_out(ts_all: Vec<[u8; 188]>, sid: u16, out: &str) -> Result<(), String> 
         dec.push(p);
     }
     println!("{}", dec.stats());
-    let pcm = dec.take_pcm();
+    let pcm = dec.take_pcm(true);
     radio::write_wav(out, &pcm).map_err(|e| e.to_string())?;
     println!("wrote {:.1} s of audio to {out}", pcm.frames.len() as f64 / pcm.rate as f64);
     Ok(())
