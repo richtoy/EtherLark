@@ -16,7 +16,7 @@ import com.mantz_it.rfanalyzer.database.GlobalPerformanceData
  * Module:      DebugControlReceiver.kt
  * Description: Debug and profile builds only: lets adb drive the app for on-device measurements.
  *
- *   adb shell am broadcast -n com.mantz_it.rfanalyzer/.DebugControlReceiver \
+ *   adb shell am broadcast -n io.github.richtoy.etherlark/com.mantz_it.rfanalyzer.DebugControlReceiver \
  *       --es set "fftSize=32768,manualFftSizeEnabled=true" --es get "sourceSampleRate" \
  *       --es cmd start|stop|overload|crash|recordStart|recordStop|basebandStart|basebandStop|exportLog \
  *       --es stats on|off --es probe "97300000,200000" \

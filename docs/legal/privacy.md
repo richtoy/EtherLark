@@ -3,7 +3,7 @@
 *Last updated: December 27, 2026*
 
 This page is about Etherlark for Android and Windows, as built from
-[github.com/richtoy/RFAnalyzer](https://github.com/richtoy/RFAnalyzer). Etherlark is a hobby
+[github.com/richtoy/Etherlark](https://github.com/richtoy/Etherlark). Etherlark is a hobby
 project, maintained by [richtoy](https://github.com/richtoy) on GitHub.
 
 **In short:** Etherlark has no accounts, advertising, analytics or crash reporting, and sends
@@ -39,8 +39,9 @@ you look at.
 ## What the Windows App Saves
 
 - Settings, bookmarks, the FM and DAB+ stations it found, and log files about scans and errors, in
-  `%APPDATA%\RFAnalyzer`.
-- Recordings, by default in `RFAnalyzer recordings` in your user folder, and files you export.
+  `%APPDATA%\Etherlark`. If you used the app before it was called Etherlark, the old folder
+  `%APPDATA%\RFAnalyzer` is still there too.
+- Recordings, by default in `Etherlark recordings` in your user folder, and files you export.
 
 To remove all of it, delete those folders and your exported files.
 

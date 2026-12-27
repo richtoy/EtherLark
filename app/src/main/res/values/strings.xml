@@ -4,7 +4,7 @@
     <string name="about_screen_html"><![CDATA[
 Copyright &#169; 2014-2026 Dennis Mantz<br /><br />
 Etherlark is a fork of <a href=https://github.com/demantz/RFAnalyzer>RF Analyzer</a> by Dennis Mantz, with decoders added. Its source code is at
-<a href=https://github.com/richtoy/RFAnalyzer>github.com/richtoy/RFAnalyzer</a>.
+<a href=https://github.com/richtoy/Etherlark>github.com/richtoy/Etherlark</a>.
 Dennis Mantz is not responsible for this version: please don\'t report its problems to Dennis.<br /><br />
 
 <h1>About the App</h1>
@@ -36,7 +36,7 @@ Etherlark is free software: you can redistribute it and/or modify it under the t
 <br /><br />
 <small>This application is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</small>
 <br /><br />
-Get the source code of this version on <a href=https://github.com/richtoy/RFAnalyzer>GitHub</a>, and that of the original app <a href=https://github.com/demantz/RFAnalyzer>here</a>.
+Get the source code of this version on <a href=https://github.com/richtoy/Etherlark>GitHub</a>, and that of the original app <a href=https://github.com/demantz/RFAnalyzer>here</a>.
 
 <h1>Third Party Licenses</h1>
 This app uses the following third party software modules:

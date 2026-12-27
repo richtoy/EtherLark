@@ -41,7 +41,7 @@ used by aircraft, because two pilots who speak at once can both be heard.
 - The average is the carrier. It is subtracted, then an automatic gain control
   (AGC) keeps the volume even.
 - Source:
-  [AmDemodulator.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/AmDemodulator.kt)
+  [AmDemodulator.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/AmDemodulator.kt)
 
 </details>
 
@@ -64,7 +64,7 @@ Changes in strength are ignored, and with them most of the crackling.
 - FM has a threshold: below about 10 dB of signal over the noise, the angle
   sometimes slips by a full turn. You hear these slips as clicks.
 - Source:
-  [FmDemodulator.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/FmDemodulator.kt)
+  [FmDemodulator.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/FmDemodulator.kt)
 
 </details>
 
@@ -98,9 +98,9 @@ samples a second:
   stereo and is quiet in mono.
 - De-emphasis: 50 µs in Europe, 75 µs in the Americas and South Korea.
 - Source:
-  [MpxDemodulator.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/fm/MpxDemodulator.kt),
+  [MpxDemodulator.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/fm/MpxDemodulator.kt),
   for Windows
-  [mpx.rs](https://github.com/richtoy/RFAnalyzer/blob/master/windows/src/dsp/mpx.rs)
+  [mpx.rs](https://github.com/richtoy/Etherlark/blob/master/windows/src/dsp/mpx.rs)
 
 </details>
 
@@ -127,9 +127,9 @@ don't need more.
   D) that also tells its place in the group.
 - PI is the station's code, PS its name with 8 letters, RadioText has up to 64.
 - Source:
-  [RdsDemodulator.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsDemodulator.kt),
-  [RdsBlockSync.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsBlockSync.kt),
-  [RdsGroupParser.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsGroupParser.kt)
+  [RdsDemodulator.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsDemodulator.kt),
+  [RdsBlockSync.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsBlockSync.kt),
+  [RdsGroupParser.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsGroupParser.kt)
 
 </details>
 
@@ -155,7 +155,7 @@ power of a light bulb.
 - An error of 100 Hz in tuning shifts every tone by 100 Hz. Harmonies are lost,
   speech stays understandable.
 - Source:
-  [SsbDemodulator.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/SsbDemodulator.kt)
+  [SsbDemodulator.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/SsbDemodulator.kt)
 
 </details>
 
@@ -177,7 +177,7 @@ This is why Morse gets through when a voice is long lost.
 - The signal is mixed to +750 Hz, where the band-pass sits. The real part is the
   tone.
 - Source:
-  [CwDemodulator.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/CwDemodulator.kt)
+  [CwDemodulator.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/CwDemodulator.kt)
 
 </details>
 
@@ -209,7 +209,7 @@ frequency. More about this mode: [DAB+ Digital Radio](./dab.md).
   older DAB uses MP2.
 - Transmitter codes (TII) are hidden in the null symbol.
 - Source:
-  [nativedab](https://github.com/richtoy/RFAnalyzer/tree/master/nativedab/src/main/cpp),
+  [nativedab](https://github.com/richtoy/Etherlark/tree/master/nativedab/src/main/cpp),
   the same decoder in both apps
 
 </details>
@@ -241,8 +241,8 @@ and stays so. More about this mode: [Wi-Fi](./wifi.md).
   themselves. For newer packets (n, ac, ax) the app reads the first header and
   gets the length from it.
 - Source:
-  [wifi.rs](https://github.com/richtoy/RFAnalyzer/blob/master/nativewireless/rust/src/wifi.rs),
-  [ofdm.rs](https://github.com/richtoy/RFAnalyzer/blob/master/nativewireless/rust/src/ofdm.rs)
+  [wifi.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/wifi.rs),
+  [ofdm.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/ofdm.rs)
 
 </details>
 
@@ -286,7 +286,7 @@ this mode: [Bluetooth and Logitech](./bluetooth.md).
 - The address of all announcements is `8E89BED6`. After it, the bits are
   whitened with a sequence that depends on the channel. A CRC-24 confirms them.
 - Source:
-  [ble.rs](https://github.com/richtoy/RFAnalyzer/blob/master/nativewireless/rust/src/ble.rs)
+  [ble.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/ble.rs)
 
 </details>
 
@@ -309,7 +309,7 @@ the app throws it away.
 - The spacing of the packets gives the connection interval. 7.5 ms is typical of
   mice and keyboards.
 - Source:
-  [bleconn.rs](https://github.com/richtoy/RFAnalyzer/blob/master/nativewireless/rust/src/bleconn.rs)
+  [bleconn.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/bleconn.rs)
 
 </details>
 
@@ -333,7 +333,7 @@ listen to a quarter of the channels at once and catch what comes by.
   clock. Trying all 64 gives the next 8 bits of the address (UAP) and the type
   of the packet. Types such as 2-DH5 in quick succession point to music.
 - Source:
-  [btclassic.rs](https://github.com/richtoy/RFAnalyzer/blob/master/nativewireless/rust/src/btclassic.rs)
+  [btclassic.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/btclassic.rs)
 
 </details>
 
@@ -359,7 +359,7 @@ they appear under [Connections](#connections).
   CRC-16. As the address isn't known beforehand, every possible start is tried
   and the CRC decides.
 - Source:
-  [logitech.rs](https://github.com/richtoy/RFAnalyzer/blob/master/nativewireless/rust/src/logitech.rs)
+  [logitech.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/logitech.rs)
 
 </details>
 
@@ -373,7 +373,7 @@ they appear under [Connections](#connections).
 symbol. The arrow has 256 possible ends, and the app has to tell neighbours
 apart that are only a few percent of its length away from each other. This mode
 is in the
-[Windows app](https://github.com/richtoy/RFAnalyzer/blob/master/windows/README.md#catv-mode-hackrf-cable-tv)
+[Windows app](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv)
 only. It shows signal quality and lists stations, and plays radio that is sent
 unencrypted. It doesn't show television.
 
@@ -397,7 +397,7 @@ unencrypted. It doesn't show television.
 - What is still damaged isn't played, because it would chirp. The app fills the
   hole with the sound just before and after it.
 - Source:
-  [windows/src/catv](https://github.com/richtoy/RFAnalyzer/tree/master/windows/src/catv)
+  [windows/src/catv](https://github.com/richtoy/Etherlark/tree/master/windows/src/catv)
 
 </details>
 
@@ -409,7 +409,7 @@ unencrypted. It doesn't show television.
 
 **In short:** many simple devices, such as weather sensors and door bells, work
 like this. The LAB page of the
-[Windows app](https://github.com/richtoy/RFAnalyzer/blob/master/windows/README.md#lab-mode-test-signals)
+[Windows app](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals)
 reads the signals of a small
 [test transmitter](https://github.com/richtoy/esp32-adf4351-lab) you can build
 yourself. It is a good place to see each step of a digital receiver.
@@ -425,7 +425,7 @@ yourself. It is a good place to see each step of a digital receiver.
   Neighbours differ in one bit only, so a small error costs one bit, not two.
 - Frame: `AA AA AA AA`, sync word `2D D4`, length, message, CRC-16.
 - Source:
-  [lab.rs](https://github.com/richtoy/RFAnalyzer/blob/master/windows/src/dsp/lab.rs)
+  [lab.rs](https://github.com/richtoy/Etherlark/blob/master/windows/src/dsp/lab.rs)
 
 </details>
 

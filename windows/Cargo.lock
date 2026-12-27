@@ -1129,6 +1129,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 
 [[package]]
+name = "etherlark"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "chrono",
+ "cpal",
+ "crossbeam-channel",
+ "eframe",
+ "image",
+ "libloading 0.9.1",
+ "libusb1-sys",
+ "parking_lot 0.13.0",
+ "rfa-wireless",
+ "rfd",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "symphonia",
+ "winit",
+]
+
+[[package]]
 name = "euclid"
 version = "0.22.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3024,28 +3046,6 @@ dependencies = [
  "rustfft",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "rfanalyzer"
-version = "0.1.0"
-dependencies = [
- "cc",
- "chrono",
- "cpal",
- "crossbeam-channel",
- "eframe",
- "image",
- "libloading 0.9.1",
- "libusb1-sys",
- "parking_lot 0.13.0",
- "rfa-wireless",
- "rfd",
- "rustfft",
- "serde",
- "serde_json",
- "symphonia",
- "winit",
 ]
 
 [[package]]

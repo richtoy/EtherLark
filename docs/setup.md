@@ -11,7 +11,7 @@ section [SDR Source](./sdr-source.md).
 Etherlark is a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
 Dennis Mantz. It is not on Google Play or F-Droid: to get it, build it from
 source, see
-[Building from Source](https://github.com/richtoy/RFAnalyzer#building-from-source).
+[Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
 
 It has no time limit and nothing to buy. If you enjoy it, please consider
 supporting the original app, which it is built on: buy

@@ -70,7 +70,7 @@
             android:name=".ui.FileOpenActivity"
             android:exported="true"
             android:launchMode="standard"
-            android:taskAffinity="com.mantz_it.rfanalyzer"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/AppTheme"
             android:noHistory="true"> <!-- prevents it from staying in the stack -->
 

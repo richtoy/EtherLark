@@ -132,8 +132,8 @@ to the digital extension; this fork uses
 build the F-Droid flavor:
 
 ```bash
-git clone --recursive https://github.com/richtoy/RFAnalyzer.git
-cd RFAnalyzer
+git clone --recursive https://github.com/richtoy/Etherlark.git
+cd Etherlark
 rustup target add aarch64-linux-android
 ./gradlew assembleFossDebug
 ```

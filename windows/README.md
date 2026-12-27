@@ -27,9 +27,10 @@ app, but the values are the same.
 
 ## Running
 
-The program file and the folders still have the original name, so existing settings and recordings
-are found. `rfanalyzer.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\RFAnalyzer`,
-recordings go to `%USERPROFILE%\RFAnalyzer recordings` by default.
+`etherlark.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\Etherlark`,
+recordings go to `%USERPROFILE%\Etherlark recordings` by default. Settings and recordings from before
+the app was called Etherlark are taken over at the first start; the old settings folder,
+`%APPDATA%\RFAnalyzer`, stays as a backup.
 
 ### SDR drivers
 - **RTL-SDR (incl. Blog V4)**: install the WinUSB driver once with [Zadig](https://zadig.akeo.ie/)
@@ -218,7 +219,7 @@ found there anyway.
 <details>
 <summary><b>Survey from the command line</b></summary>
 
-`rfanalyzer.exe --wifi-survey --band 5 --amp --lna 32 --vga 20
+`etherlark.exe --wifi-survey --band 5 --amp --lna 32 --vga 20
 --threshold 5 > survey.txt` visits every channel of a band (or `--channels 1,6,11`) for
 `--dwell-ms` (default 2000) with the same decoder and prints, per channel, the noise floor, clipping,
 occupancy, packets by generation and FCS results, then a table of the access points with the share of
@@ -320,7 +321,7 @@ each packet.
 <details>
 <summary><b>Survey from the command line</b></summary>
 
-`rfanalyzer.exe --bt-survey --amp --lna 32 --vga 20 > survey.txt`
+`etherlark.exe --bt-survey --amp --lna 32 --vga 20 > survey.txt`
 listens 10 s (`--dwell-ms`) on each advertising channel and prints packets, CRC errors, clipping and
 the devices; `--classic` does the four classic ranges instead, `--logitech` those of Logitech's devices, `--connections` those of active Low Energy connections. `--record file.cs8 --channels 38` or
 `--record file.cs8 --mhz 2471` saves the IQ. The output holds other people's device names and
@@ -414,12 +415,12 @@ Headless (prints to the console): `--catv-sweep [startMHz stopMHz] [--probe]`,
 `--catv-radio MHz service_id [seconds] [out.wav]` (record, decode, write the sound to a WAV),
 `--catv-listen MHz service_id [seconds]` (the live player without sound output), each with
 `--amp --lna N --vga N` (default amp off, LNA 8, VGA 12). Example:
-`rfanalyzer.exe --catv-lock 458 12 --amp --lna 32 --vga 10`.
+`etherlark.exe --catv-lock 458 12 --amp --lna 32 --vga 10`.
 
 ### Command line
-`rfanalyzer.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv] [--freq 97.3M] [--dab-channel 12C] [--start]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv] [--freq 97.3M] [--dab-channel 12C] [--start]`
 
-Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\RFAnalyzer\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
+Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 
@@ -452,5 +453,5 @@ copyright (C) Dennis Mantz.
 program, and is also in the app under **About**. After changing a dependency, run
 `python3 tools/licenses/third_party.py` from the repository and commit the result.
 
-When you pass on `rfanalyzer.exe`, also offer the source code it was built from, for example by
+When you pass on `etherlark.exe`, also offer the source code it was built from, for example by
 publishing it as a GitHub release of the tagged version.

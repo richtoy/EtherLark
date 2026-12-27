@@ -810,7 +810,7 @@ impl RfaApp {
                 ui.label("The desktop version of Etherlark, a fork of RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth and cable TV.");
                 ui.label("The original RF Analyzer for Android is by Dennis Mantz, who is not responsible for this version. Copyright (C) 2014-2026 Dennis Mantz.");
                 ui.hyperlink_to("Original: github.com/demantz/RFAnalyzer", "https://github.com/demantz/RFAnalyzer");
-                ui.hyperlink_to("Source code of this version: github.com/richtoy/RFAnalyzer", "https://github.com/richtoy/RFAnalyzer");
+                ui.hyperlink_to("Source code of this version: github.com/richtoy/Etherlark", "https://github.com/richtoy/Etherlark");
                 ui.separator();
                 // The GNU Radio code in dab-cmdline and the Apache-2.0 crates need GPL version 3
                 ui.label("This program is free software, distributed under the GNU General Public License, version 3 or later. It comes with ABSOLUTELY NO WARRANTY. You may redistribute it under the conditions of that license.");

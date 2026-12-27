@@ -15,7 +15,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.mantz_it.rfanalyzer"
+        // Etherlark's own ID, so that it installs next to the original RF Analyzer. The code keeps the
+        // original package name (namespace), which makes merging from upstream easier.
+        applicationId = "io.github.richtoy.etherlark"
         minSdk = 28
         targetSdk = 37
         versionCode = 20304   // major·10000 + minor·100 + number of the upload (2.3beta1 = 20301, 2.3 = 20302, 2.3.1 = 20303, 2.3.2 = 20304)
@@ -39,8 +41,6 @@ android {
         create("foss") {
             dimension = "distribution"
             versionNameSuffix = "-foss"
-            // Personal fork: installs next to the Play Store RF Analyzer instead of clashing with it.
-            applicationIdSuffix = ".foss"
             buildConfigField("boolean", "IS_FOSS", "true")
             buildConfigField("boolean", "DIGITAL_LAUNCHED", "false") // never shown in this build anyway
             resValue("string", "flavor_name", "FOSS")

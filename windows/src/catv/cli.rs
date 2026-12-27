@@ -2,19 +2,19 @@
 //! (the same code paths as the panel):
 //!
 //! ```text
-//! rfanalyzer --catv-sweep [start_MHz stop_MHz] [--probe]   sweep, list carriers, optionally probe
-//! rfanalyzer --catv-lock <MHz> [rounds]                    lock and decode one channel
-//! rfanalyzer --catv-capture <MHz> <file.cs8>               save one lock capture (20 MS/s, cs8)
-//! rfanalyzer --catv-file <file.cs8|.cf32>                  analyse a saved capture
-//! rfanalyzer --catv-amp-test <MHz> [--vga N]              HackRF gain check on a CW carrier
-//! rfanalyzer --catv-radio <MHz> <service_id> [s] [out.wav] record a radio service to WAV
-//! rfanalyzer --catv-listen <MHz> <service_id> [s]           run the live player (no sound
+//! etherlark --catv-sweep [start_MHz stop_MHz] [--probe]   sweep, list carriers, optionally probe
+//! etherlark --catv-lock <MHz> [rounds]                    lock and decode one channel
+//! etherlark --catv-capture <MHz> <file.cs8>               save one lock capture (20 MS/s, cs8)
+//! etherlark --catv-file <file.cs8|.cf32>                  analyse a saved capture
+//! etherlark --catv-amp-test <MHz> [--vga N]              HackRF gain check on a CW carrier
+//! etherlark --catv-radio <MHz> <service_id> [s] [out.wav] record a radio service to WAV
+//! etherlark --catv-listen <MHz> <service_id> [s]           run the live player (no sound
 //!                                                         output: reports how it keeps up)
 //!   gains: --amp (default off) --lna <dB, default 8> --vga <dB, default 12>
 //! ```
 //!
 //! The release exe is a GUI program, so redirect its output to see it:
-//! `rfanalyzer.exe --catv-sweep > sweep.txt`.
+//! `etherlark.exe --catv-sweep > sweep.txt`.
 
 use super::*;
 use crate::settings::{SourceConfig, SourceKind};

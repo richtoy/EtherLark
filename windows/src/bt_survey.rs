@@ -2,11 +2,11 @@
 //! what the BT mode's own decoder ([`crate::wireless::Worker`]) finds. Receive only.
 //!
 //! ```text
-//! rfanalyzer --bt-survey [--channels 37,38,39] [--dwell-ms N] [--amp] [--lna dB] [--vga dB]
-//! rfanalyzer --bt-survey --classic ...            classic Bluetooth instead, four ranges
-//! rfanalyzer --bt-survey --logitech ...           Logitech mice and keyboards, four ranges
-//! rfanalyzer --bt-survey --connections ...        active Low Energy connections, four ranges
-//! rfanalyzer --bt-survey --record file.cs8 [--channels 37 | --mhz 2441] ...   raw IQ
+//! etherlark --bt-survey [--channels 37,38,39] [--dwell-ms N] [--amp] [--lna dB] [--vga dB]
+//! etherlark --bt-survey --classic ...            classic Bluetooth instead, four ranges
+//! etherlark --bt-survey --logitech ...           Logitech mice and keyboards, four ranges
+//! etherlark --bt-survey --connections ...        active Low Energy connections, four ranges
+//! etherlark --bt-survey --record file.cs8 [--channels 37 | --mhz 2441] ...   raw IQ
 //! ```
 //!
 //! Defaults: all three channels, 10 s each, amp off, LNA 16, VGA 30. `--mhz` records with the

@@ -133,8 +133,8 @@ used for several stations at once.
 
 The app uses 96,000 samples a second for AM and narrow FM and 192,000 for wide
 FM. Source:
-[Scheduler.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Scheduler.kt),
-[Resampler.kt](https://github.com/richtoy/RFAnalyzer/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Resampler.kt).
+[Scheduler.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Scheduler.kt),
+[Resampler.kt](https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Resampler.kt).
 
 </details>
 

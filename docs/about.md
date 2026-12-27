@@ -74,7 +74,7 @@ without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
 GNU General Public License for more details.
 
 Etherlark is a modified version of RF Analyzer, with decoders added. Its repository is
-[richtoy/RFAnalyzer](https://github.com/richtoy/RFAnalyzer). Dennis Mantz is
+[richtoy/Etherlark](https://github.com/richtoy/Etherlark). Dennis Mantz is
 not responsible for this version: please don't report its problems to Dennis. The source code of the
 original app is on [GitHub](https://github.com/demantz/RFAnalyzer).
 

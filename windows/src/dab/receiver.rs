@@ -68,7 +68,7 @@ pub struct DabReceiver {
     pub state_serial: u64,
 }
 
-/// %APPDATA%\RFAnalyzer\dab_playing_guard.txt: holds the SId being played until it has played
+/// %APPDATA%\Etherlark\dab_playing_guard.txt: holds the SId being played until it has played
 /// for 10 s. If the app crashes during that time, the file survives and names the culprit.
 pub fn guard_path() -> Option<std::path::PathBuf> {
     let dir = crate::config_dir()?;

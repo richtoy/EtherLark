@@ -26,6 +26,7 @@ mod dab;
 mod dsp;
 mod engine;
 mod fmscan;
+mod folders;
 mod link;
 mod measure;
 mod rds;
@@ -37,13 +38,14 @@ mod wifi_survey;
 mod window;
 
 // WIFI and BT modes: the decoder thread and its tables, shared with the Android app
+pub use folders::config_dir;
 use rfa_wireless::worker as wireless;
 
 // libusb (built from source by libusb1-sys) for the built-in RTL-SDR and HackRF drivers
 #[cfg(feature = "static-sdr")]
 use libusb1_sys as _;
 
-/// Appends a timestamped line to %APPDATA%\\RFAnalyzer\\rfanalyzer.log (the release build has no
+/// Appends a timestamped line to %APPDATA%\\Etherlark\\etherlark.log (the release build has no
 /// console, so errors would otherwise be lost). Trimmed to the last ~1 MB at startup.
 pub fn log_line(line: &str) {
     use std::io::Write;
@@ -51,7 +53,7 @@ pub fn log_line(line: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(dir.join("rfanalyzer.log"))
+        .open(dir.join("etherlark.log"))
     {
         let _ = writeln!(
             f,
@@ -60,18 +62,6 @@ pub fn log_line(line: &str) {
             line
         );
     }
-}
-
-/// %APPDATA%\RFAnalyzer (or ~/.config/RFAnalyzer elsewhere), created on demand.
-pub fn config_dir() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("APPDATA")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
-        })?;
-    let dir = base.join("RFAnalyzer");
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
 }
 
 /// Renderer setup: wgpu's primary backends only (DX12 or Vulkan on Windows). By default
