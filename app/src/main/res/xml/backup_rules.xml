@@ -16,6 +16,9 @@
       - digital_packets_db: the decoded-packet history. It grows far past the quota, and what was
         received says where the receiver was.
       - rfanalyzer.log, rfanalyzer.previous.log: the app's log files.
+      - local_fm_scan, local_dab, fm_scan_log.txt, dab_log.txt: the FM and DAB+ stations found
+        (LocalFmScan.kt, LocalDab.kt) and the logs of those scans. They say where the receiver was.
+        After a restore, a new scan finds the stations again.
 -->
 <full-backup-content>
     <exclude domain="file" path="datastore/rf_analyzer_private.preferences_pb" />
@@ -29,4 +32,10 @@
     <exclude domain="database" path="digital_packets_db-shm" />
     <!-- the rollback journal, used instead of the WAL on some devices -->
     <exclude domain="database" path="digital_packets_db-journal" />
+    <!-- the FM and DAB+ stations found, and the logs of those scans -->
+    <exclude domain="sharedpref" path="local_fm_scan.xml" />
+    <exclude domain="sharedpref" path="local_dab.xml" />
+    <exclude domain="file" path="fm_scan_log.txt" />
+    <exclude domain="file" path="dab_log.txt" />
+    <exclude domain="file" path="dab_log.txt.old" />
 </full-backup-content>

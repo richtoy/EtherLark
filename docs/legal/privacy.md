@@ -26,10 +26,10 @@ Uninstalling the app, or clearing its storage in Android's settings, deletes all
 device. Files you saved or shared elsewhere stay there.
 
 **Backups.** If backups are turned on in Android, your Google account's device backup includes the
-settings, bookmarks, names and frequencies of recordings, the FM and DAB+ stations found and the
-logs of those scans. The stations can show roughly where you are. Left out are your location, the
-KiwiSDR password, the recordings themselves, decoded data and the general log file. When you move
-directly from an old phone to a new one, Android copies everything.
+settings, bookmarks, and names and frequencies of recordings. Left out are your location, the
+KiwiSDR password, the recordings themselves, decoded data, the FM and DAB+ stations found, and all
+log files. After restoring such a backup, scan again to find the stations. When you move directly
+from an old phone to a new one, Android copies everything.
 
 **Location.** The app estimates your country on the device, to choose band plans and station lists.
 You can also choose a country, enter a grid locator, or allow the approximate device location (to
