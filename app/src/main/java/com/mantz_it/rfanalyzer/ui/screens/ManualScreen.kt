@@ -82,6 +82,12 @@ fun ManualScreen(navController: NavController, subUrl: String = "index.html") {
                     // The manual is an asset (file:///android_asset/ works without file access);
                     // nothing else of the device's files is the WebView's business.
                     settings.allowFileAccess = false
+                    // A tapped diagram opens as a bare picture, wider than the screen: show it whole
+                    // at first, and let two fingers zoom in (without the old on-screen buttons).
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val uri = request?.url ?: return true
