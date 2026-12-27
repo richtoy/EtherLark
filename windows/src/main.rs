@@ -1,6 +1,6 @@
 //! RF Analyzer for Windows: a desktop port of Richard's RF Analyzer fork (spectrum/waterfall,
 //! analog demodulation, FM stereo + RDS, DAB/DAB+), for RTL-SDR and HackRF.
-//! License: GPL-2.0-or-later.
+//! License: GPL-3.0-or-later as a whole, see THIRD-PARTY-LICENSES.txt.
 //!
 //! Module map:
 //! * `app` – the egui application object [`app::RfaApp`]: owns settings, talks to the engine,

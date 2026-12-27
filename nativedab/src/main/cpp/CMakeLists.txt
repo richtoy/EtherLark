@@ -1,6 +1,7 @@
 # nativedab: DAB/DAB+ receiver for Richard's personal RF Analyzer fork.
 #
-#   dab/      dab-cmdline library by Jan van Katwijk (GPL-2.0-or-later), FFTW replaced by KISS FFT
+#   dab/      dab-cmdline library by Jan van Katwijk (GPL-2.0-or-later, its fire code checker
+#             from GNU Radio GPL-3.0-or-later), FFTW replaced by KISS FFT
 #   faad2/    libfaad2 (GPL-2.0-or-later) for DAB+ HE-AAC v2 (sideloaded FOSS build only)
 #   kissfft/  KISS FFT (BSD-3-Clause)
 #   dab_bridge.cpp / dab_jni.cpp: push-style input, polled events/audio/slides for Kotlin

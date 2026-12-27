@@ -203,7 +203,15 @@ distributed under the GPL version 3 or later:
 - `digiext/rds/Tmc.kt` and the TMC tables in `app/src/main/resources/rds/`: derived from RDS
   Surveyor, LGPL version 3 or later (`LICENSES/LGPL-3.0.txt`).
 
+- `nativedab/src/main/cpp/dab/` (this fork's DAB+ decoder): dab-cmdline by Jan van Katwijk, GPL
+  version 2 or later; its fire code checker comes from GNU Radio, GPL version 3 or later. With it:
+  FAAD2, GPL version 2 or later (code from FAAD2 is copyright (c) Nero AG, www.nero.com), and
+  KISS FFT, BSD license.
+
 The bundled libraries keep their own licenses (in their folders and in the app's About screen).
+Those added by this fork are listed in full in
+[`docs/legal/third-party.md`](docs/legal/third-party.md) for the Android app and in
+[`windows/THIRD-PARTY-LICENSES.txt`](windows/THIRD-PARTY-LICENSES.txt) for the Windows app.
 
 Principal Author: Dennis Mantz
 

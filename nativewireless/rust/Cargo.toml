@@ -2,6 +2,7 @@
 name = "rfa-wireless"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-2.0-or-later"
 description = "Wi-Fi and Bluetooth decoders shared by the Windows and Android apps"
 
 [lib]
