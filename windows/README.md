@@ -370,14 +370,17 @@ energy-dispersal descrambling. The bit mapping that worked last (at first the on
 on every channel.
 
 After Reed-Solomon the decoder makes up to eight more passes: the packets it could correct
-say which symbols were sent, and with those as known symbols the phase is tracked again through
-the bursts of HackRF phase noise that broke the other packets, which are then decoded again. On an i9-12900T a lock takes about 0.55 s
-of one core for each capture of 0.4 s.
+say which symbols were sent, and with those as known symbols the phase is tracked again and the
+other packets are decoded again. What breaks most of them is that the received phase jumps by 6
+to 20 degrees for some 20 to 150 symbols and back, many times a second (probably in the HackRF).
+From the second pass on a path search (`phase.rs`) finds those jumps: 24 possible phases per
+symbol, where staying is free, a small step is cheap and a jump is expensive. The repair costs
+computing time: on an i9-12900T the live radio player takes 35 to 45 % of real time.
 
 Measured on the Ziggo feed (256-QAM): the HackRF's MER tops out at about 29 dB (phase noise and
 the 8-bit ADC); 256-QAM wants about 30 dB for error-free reception. At 28.5 dB about half of the
-packets fail without the extra passes, and about 1 in 10 with them; at 27 dB about 4 in 10 are
-still lost. Best gains depend on what is in front of the HackRF. Cable straight into the HackRF
+packets fail without the extra passes, and about 1 in 10 with four passes that don't follow the
+phase jumps. With the path search it is 1 to 2 in 100 (live, on 322, 330 and 434 MHz). Best gains depend on what is in front of the HackRF. Cable straight into the HackRF
 (at most about -28 dBm in total here): amp on, LNA 32, VGA 10; LNA 40 overloads it. Behind an
 attenuator of about 10 dB: amp on, LNA 40, VGA 6 to 8; with ~+18 dB of external gain LNA 32, VGA 4. Too much gain anywhere in front (a single broadband amplifier straight on
 the cable) overloads it with the whole cable spectrum, and the MER drops to ~21 dB whatever the
@@ -390,10 +393,19 @@ Layer II (MP2) or AAC-LATM sound gets a **▶ Listen** button. The player record
 time and decodes it on several cores (9 pieces of 0.5 s in parallel) while the next 3.6 s
 records, then plays it through the normal audio output: the sound starts ~6 s after the click
 and stays that far behind. MP2 goes through symphonia, AAC-LATM through the faad2 that DAB+
-uses. Gaps (packets Reed-Solomon couldn't repair, frames the decoder rejects) become silence,
-placed by the PES time stamps. On Ziggo the Dutch stations are MP2 (434 and 322 MHz), the
-German public ones AAC-LATM (434 MHz). With 20–40 % of the TS packets lost,
-MP2 loses ~10 % of its frames; AAC, which doesn't tolerate bit errors, loses many more.
+uses. On Ziggo the Dutch stations are MP2 (434 and 322 MHz), the German public ones AAC-LATM
+(434 MHz).
+
+Damaged sound is never played, because wrong bits in MP2 come out as loud chirps. The bytes of
+packets that Reed-Solomon couldn't repair stay marked down to the audio decoder. An MP2 frame
+(24 ms) then loses only the damaged pieces of 2 ms, unless its beginning is hit; an AAC frame is
+lost as a whole. The hole is filled with the sound on both sides of it, repeated at its own pitch
+and blended; longer holes fade to silence. The time stamps (PTS) keep everything in its place.
+Live, 86 to 97 % of the frames arrived intact and the rest was filled in, most of the MP2 ones
+only in part. When the PC can't keep up, the player makes fewer passes.
+
+If a station stays silent after you start it, press **Stop** and **Start**: now and then the
+HackRF starts with poor reception.
 
 Headless (prints to the console): `--catv-sweep [startMHz stopMHz] [--probe]`,
 `--catv-lock MHz [rounds]`, `--catv-capture MHz file.cs8`, `--catv-file file.cs8`, `--catv-amp-test MHz`,
