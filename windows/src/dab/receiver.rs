@@ -208,6 +208,8 @@ impl DabReceiver {
                 frequency: freq,
                 ensemble_id: -1,
                 audio_rate: 48_000,
+                // goes on counting: the UI knows a new picture by it
+                slide_serial: self.state.slide_serial,
                 ..Default::default()
             };
             self.tune_time = now;
@@ -341,6 +343,10 @@ impl DabReceiver {
                 if self.native.as_ref().map(|n| n.select(sid)).unwrap_or(false) {
                     self.clear_audio();
                     self.state.selected_sid = Some(sid);
+                    // the picture belongs to the station before (also one not fetched yet)
+                    self.native.as_ref().and_then(|n| n.take_slide());
+                    self.state.slide = None;
+                    self.state.slide_name.clear();
                     let key = self.remember_key();
                     self.remembered.insert(key, sid);
                     self.pending_sid = None;

@@ -15,6 +15,17 @@
   </div>
 </div>
 
+## How It Works
+
+New to radio? This is what happens between the antenna and your screen:
+
+[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.png)](./how-it-works.md)
+
+[How It Works](./how-it-works.md) explains it step by step, without assuming
+that you know anything about radio.
+[How the Demodulators Work](./how-demodulators-work.md) shows for every mode how
+sound, text or data come out of the numbers.
+
 ## Quick Start Tutorial (YouTube)
 
 <div style="text-align: center;">
@@ -40,6 +51,15 @@
   <img src="./assets/rtlsdr_source_tab.png" width="45%" />
   <img src="./assets/rtlsdr_demodulation_tab_fm.png" width="45%" />
 </p>
+
+### Added in This Fork
+- [FM stereo, RDS and a station scan](./fm-stations.md)
+- [DAB+ digital radio](./dab.md)
+- [Wi-Fi](./wifi.md): networks, devices and channel use, with a HackRF
+- [Bluetooth and Logitech](./bluetooth.md): devices nearby and connections in
+  use, with a HackRF
+
+See [Decoders of This Fork](./decoders.md) for what each one needs.
 
 ### New in RF Analyzer 2.3
 - Built-in RTL-SDR driver - no extra driver app needed

@@ -1,14 +1,28 @@
 # RF Analyzer for Windows (x64)
 
-A desktop port of this RFAnalyzer fork, written in Rust (egui). Same feature set as the Android fork:
-spectrum + waterfall, AM / NFM / WFM / LSB / USB / CW demodulation, squelch, raw IQ recording and
-playback, FM stereo + RDS (with a full details window), and DAB/DAB+ with scanning, slideshow, DLS
-and technical screens (services, ensemble/CU map, signal/constellation, now playing).
+A desktop version of this RF Analyzer fork, written in Rust (egui). It has the features of the
+Android app and several modes of its own.
 
-Windows-only additions for RF teaching (see below): a **LAB** mode that decodes test signals, a
-**Measure** tab, a link to the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab)
-transmitter (ESP32 + ADF4351), an **SA** spectrum analyser mode, and **WIFI** and **BT** modes
-for 2.4 and 5 GHz (HackRF).
+| Mode or tab | For | SDR |
+|---|---|---|
+| AM, NFM, WFM, LSB, USB, CW | Listening, with squelch, recording and playback | any |
+| [WFM with stereo and RDS](#fm-stereo-rds-and-station-scan) | FM stations: names, radio text, station scan | any |
+| [DAB+](#dab) | Digital radio with text, pictures and technical details | any |
+| [WIFI](#wifi-mode-hackrf) | Wi-Fi networks, devices and channel use, 2.4 and 5 GHz | HackRF |
+| [BT](#bt-mode-hackrf) | Bluetooth devices and connections, Logitech mice and keyboards | HackRF |
+| [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
+| [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
+| [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
+| [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
+
+"Any" means an RTL-SDR, a HackRF, an rtl_tcp server or a recorded file; SA needs an SDR that can
+be tuned.
+
+**First steps:** install the [driver](#sdr-drivers), choose the SDR on the **Source** tab, press
+**Start** (F5) and choose a mode on the **Demodulation** tab. The manual pages for
+[FM](../docs/fm-stations.md), [DAB+](../docs/dab.md), [Wi-Fi](../docs/wifi.md) and
+[Bluetooth and Logitech](../docs/bluetooth.md) explain what the values mean. They describe the phone
+app, but the values are the same.
 
 ## Running
 
@@ -23,9 +37,39 @@ recordings go to `%USERPROFILE%\RFAnalyzer recordings` by default.
 - **File**: cu8 / cs8 / cs16 / cf32 IQ files; frequency and rate are read from names like
   `..._97000000Hz_2304000sps.cu8`.
 
-Good DAB settings: RTL-SDR AGC off, gain 30-40 dB; HackRF amp on, LNA 24, VGA 40.
+## Modes
+
+How each mode gets its message out of the received signal is shown in pictures in
+[How the Demodulators Work](../docs/how-demodulators-work.md).
+
+### FM stereo, RDS and station scan
+
+1. Choose **WFM** and tune to a station. Stereo and RDS can be switched on and off on the
+   Demodulation tab.
+2. Good gains: HackRF amp on, LNA 24, VGA 30; RTL-SDR 20-28 dB. More can overload the receiver.
+3. **Stations…** opens the station list. **Scan FM band** measures the band, then checks each
+   signal for stereo and RDS. This takes a few minutes.
+4. **▶** in a row tunes to that station; **◀** and **▶** next to the presets step through them. You
+   can give each station a name of your own.
+
+The panel shows the station name, the radio text, and how well RDS is received. **RDS details…**
+opens everything the station sends. The values are explained in the
+[FM manual page](../docs/fm-stations.md#rds-details).
+
+### DAB+
+
+1. Choose **DAB+**.
+2. Set the gain: RTL-SDR AGC off, 30-40 dB; HackRF amp on, LNA 24, VGA 40.
+3. **Scan** searches all channels. The number next to it is the time spent on each one: longer
+   finds weak ensembles more reliably, and a full scan takes about 38 times as long.
+4. Pick an ensemble from the channel list, then a station.
+
+**Details…** opens the technical pages: Services, Ensemble (how the capacity is divided), Signal
+(error rates, constellation, transmitters) and Now playing. An SNR of about 10 dB or more gives
+sound without gaps. More help: [DAB+ manual page](../docs/dab.md).
+
 Steady carriers inside the block and signals beside it are filtered out before decoding
-(`dab/condition.rs`), so a clock spur in a channel no longer stops it from locking.
+(`dab/condition.rs`), so a clock spur in a channel doesn't stop it from locking.
 
 ### LAB mode (test signals)
 ![LAB mode decoding 4-FSK from ADF Lab](docs/rfa-lab-4fsk.jpg)
@@ -44,12 +88,14 @@ sent. It also shows the PLL settings and the frequency error between receiver an
 ![LAB mode decoding Morse, following ADF Lab](docs/rfa-lab-morse.jpg)
 
 ### Measure tab
-<img src="docs/rfa-measure-hop.jpg" alt="Measure tab tracking ADF Lab hop channels" width="420">
+![Measure tab: ADF Lab hopping over 12 channels, all of them found](docs/rfa-measure-hop.jpg)
 
 Strongest signal (interpolated frequency and level), other peaks in dBc, noise floor, SNR, 99 %
 occupied bandwidth, phase noise at 1 k/10 k/100 k/1 MHz offsets, optional 1 s max hold, and a
-peak-frequency history that finds hop channels, spacing, dwell and hop rate (time resolution is one
-spectrum frame). A step-by-step guide with the transmitter is in the
+peak-frequency history that finds hop channels, spacing, dwell and hop rate. Its time resolution is
+one spectrum frame; the frame rate is set on the Display tab. "Ignore the DC spike" (on by default)
+leaves out the receiver's own spike in the middle. With the ADF Lab link on, the tab also tells how
+many of the transmitter's channels were seen. A step-by-step guide with the transmitter is in the
 [ADF Lab user manual](https://github.com/richtoy/esp32-adf4351-lab/blob/main/docs/USER_MANUAL.md).
 
 ### SA mode (spectrum analyser)
@@ -111,7 +157,12 @@ recalibrate.
 ### WIFI mode (HackRF)
 ![WIFI mode scanning 2.4 GHz channels 1-13](docs/rfa-wifi-scan.jpg)
 
-Listens to one Wi-Fi channel at 20 Msps (set automatically) in the **2.4 GHz** band (channels 1–13)
+1. Choose the HackRF, press **Start** and choose **WIFI**.
+2. Choose 2.4 or 5 GHz. Good gains: amp on, LNA 32, VGA 20. 5 GHz needs an antenna made for it.
+3. Tick **Scan 1–13** (at 5 GHz **Scan all**) to see the whole band, or pick one channel.
+   **Reset** empties the tables.
+
+It listens to one Wi-Fi channel at 20 Msps (set automatically) in the **2.4 GHz** band (channels 1–13)
 or the **5 GHz** band (36–64, 100–140, 149–165), or scans the whole band.
 - **Networks** from beacons and probe responses, both the old 802.11b kind (1/2 Mbit/s) and OFDM
   (6 Mbit/s and up, the only kind on 5 GHz): name, BSSID, channel, security (Open / WEP / WPA /
@@ -123,6 +174,9 @@ or the **5 GHz** band (36–64, 100–140, 149–165), or scans the whole band.
   above the noise (whatever the detection threshold).
 - **Packet timing**: every burst over the last 20 ms, 100 ms or 1 s, and the latest packets with
   type, rate, addresses, length, duration and the gap before each one.
+
+<details>
+<summary><b>How the decoding works</b></summary>
 
 Decoding, 802.11b: power-detected bursts → Barker despreading (resampled to 22 Msps) →
 DBPSK/DQPSK → descrambler → PLCP header (CRC-16) → PSDU → FCS (CRC-32). 5.5/11 Mbit/s CCK frames
@@ -140,9 +194,11 @@ the noise level and packets that run together; only frames with a good FCS are k
 recordings this raised the number of good frames by two thirds, for about a quarter to a third of one
 CPU core.
 
+</details>
+
 ![WIFI mode on 5 GHz channel 100](docs/rfa-wifi-5ghz.jpg)
 
-Tested live (network names and addresses blurred above):
+Tested live (network names and addresses covered above):
 - 2.4 GHz, original antenna, LNA 16 dB, VGA 30 dB: the home router's 802.11b beacons with WPA2 and a
   measured 100 ms interval (80–85 % pass the FCS on a busy channel); OFDM decoding added a
   neighbour's network that beacons only at 6 Mbit/s, about 190 OFDM frames a second, and the
@@ -151,13 +207,16 @@ Tested live (network names and addresses blurred above):
   the home network, about 8 of every 10 beacons decoded with a 5 GHz antenna; RTS, CTS and Block
   Acks decode with good FCS, and 802.11ac data is recognised.
 
-Tips: keep the VGA gain around 30 dB (at very low gain the signal sinks into the HackRF's 8-bit
-quantisation); on 5 GHz switch the RF amplifier on and use an antenna made for 5 GHz. A 2.4 GHz
-antenna was about 13 dB weaker there, and the 5 GHz antenna about 14 dB weaker at 2.4 GHz. On 5 GHz
-lower the threshold to 5 dB for weak networks; at 2.4 GHz keep it at 8 dB, weak beacons are found
-anyway. Good gains with the amplifier on: LNA 32 dB, VGA 20 dB in both bands.
+Tips: good gains with the amplifier on are LNA 32 dB and VGA 20 dB in both bands. On 5 GHz use an
+antenna made for 5 GHz: a 2.4 GHz antenna was about 13 dB weaker there, and the 5 GHz antenna about
+14 dB weaker at 2.4 GHz. The threshold starts at 6 dB and is the same for both bands. Lower it to
+5 dB for weak networks at 5 GHz, and raise it to 8 dB at 2.4 GHz to save computing: weak beacons are
+found there anyway.
 
-**Survey from the command line.** `rfanalyzer.exe --wifi-survey --band 5 --amp --lna 32 --vga 20
+<details>
+<summary><b>Survey from the command line</b></summary>
+
+`rfanalyzer.exe --wifi-survey --band 5 --amp --lna 32 --vga 20
 --threshold 5 > survey.txt` visits every channel of a band (or `--channels 1,6,11`) for
 `--dwell-ms` (default 2000) with the same decoder and prints, per channel, the noise floor, clipping,
 occupancy, packets by generation and FCS results, then a table of the access points with the share of
@@ -166,65 +225,106 @@ gives its gain from the beacons of the same access points. Receive only. The out
 people's network names: keep it private. `--record file.cs8 --channels 11` saves one channel's IQ
 instead, to test the decoder with.
 
+</details>
+
 ### BT mode (HackRF)
 ![BT mode on advertising channel 37](docs/rfa-ble.jpg)
 
-**Low Energy**: advertising on channel 37, 38 or 39, or cycling through them. The HackRF is tuned
-5 MHz below the channel to keep its DC spike off the signal. Shows each device's address and its
-kind (public, static, private), name, maker (the Bluetooth SIG's full list), what it is where its
-data tells (Windows laptop, iPhone, Find My tag, SmartTag, Fast Pair accessory...), services, signal
-over noise, packet count per channel, measured advertising interval and frequency error, a 10-second
-timeline of packets per channel, and the latest packets (ADV_IND, SCAN_REQ, SCAN_RSP,
-CONNECT_IND...). ADV_EXT_IND packets show on which channel the data follows; that data itself is not
-received.
+1. Choose the HackRF with a 2.4 GHz antenna, press **Start** and choose **BT**.
+2. Good gains: amp on, LNA 32, VGA 20.
+3. Choose what to look for:
 
-Decoding (`ble.rs`): fs/4 mix → ±650 kHz low-pass and decimate to 4 Msps → correlation with the
+| View | Shows |
+|---|---|
+| **Low Energy** | Devices that announce themselves: phones, watches, trackers, sensors |
+| **Connections** | Low Energy devices in use, also Logitech mice and keyboards with the **green Logi Bolt** logo |
+| **Classic** | Connections of headphones, speakers and car kits |
+| **Logitech** | Logitech mice and keyboards with the **orange Unifying** star |
+
+4. Pick a channel or a range, or let it **Cycle** through all of them.
+
+To find your own mouse or keyboard, use it while you look: at rest a Logitech device sends nothing,
+and a connection carries hardly any data. The [Bluetooth manual page](../docs/bluetooth.md) explains
+every view and value.
+
+**Low Energy.** Devices advertise on channels 37, 38 and 39. The table shows each device's address
+and its kind (public, static, private), its name or maker (the Bluetooth SIG's full list), what it is
+where its data tells (Windows laptop, iPhone, Find My tag, SmartTag, Fast Pair accessory...), signal
+over noise, packets, advertising interval and when it was last heard. Point at a cell for more: at
+the address for the services and the frequency error, at the packets for the count per channel. Below
+are a 10-second timeline and the latest packets.
+
+**Connections.** The two sides of a connection meet every 7.5 ms to 4 s, each time on another of 37
+channels. Ten are received at once, so about a quarter of the packets. The table shows the address
+(random, new with every connection), packets with contents per second, signal, the interval between
+meetings and the rate. A mouse or keyboard sends contents only while it is used, which tells which
+connection is its. What it could be is a guess from interval and packet length.
+
+![Active Low Energy connections: a mouse and a keyboard with a Logi Bolt receiver](docs/rfa-bt-connections.jpg)
+
+**Classic.** These connections hop over 79 channels 1600 times a second; 19 are watched at once.
+The app counts them as "piconets": a piconet is one device in charge and the devices linked to it.
+The table lists part of the address and the packet types, which hint at music, calls or an idle link.
+"Idle connection" means linked, but hardly any packet carries data. "Calling this device" means that
+some device is trying to reach the one with this address. Question marks in an address stand for the
+bytes that are not known: names and the rest of the address are never
+sent in the clear.
+
+![Classic view: music from a phone to headphones, and an idle connection](docs/rfa-bt-classic.jpg)
+
+**Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
+2474 MHz. The table shows the address, whether it is a mouse or a keyboard, the channel in MHz,
+the signal of the device and of its receiver, and the packet rate. Point at the packet count for the
+repeated packets. "Reconnecting" can show for a while when a device wakes up. Cycling stays on a range while a device
+is in use there ("cycle on hold") and goes on 30 s after the last key or movement.
+
+![Logitech view: a Unifying keyboard with touchpad in use](docs/rfa-bt-logitech.jpg)
+
+Names and addresses are covered in these pictures.
+
+"Hide keep-alive" (in Logitech "Hide keep-alive and ACK") leaves the packets that only keep a
+connection up out of the packet list; the table still counts them. The contents of packets, such as
+keys, movements and sound, are not shown or kept.
+
+<details>
+<summary><b>How the decoding works</b></summary>
+
+**Low Energy** (`ble.rs`): the HackRF is tuned 5 MHz below the channel to keep its DC spike off the
+signal. fs/4 mix → ±650 kHz low-pass and decimate to 4 Msps → correlation with the
 preamble + access address 0x8E89BED6 → frequency error from those 40 known bits → each bit decided by
 comparing five bits of signal with all 32 ideal GFSK waveforms → dewhitening → PDU → CRC-24. If the
 CRC fails, the six least certain bits are tried flipped, one or two at a time. Half the packets are
 decoded at 6.5 dB signal to noise in 1 MHz; the first version (a frequency discriminator) needed 12.
+ADV_EXT_IND packets show on which channel their data follows; that data itself is not received.
 
-**Classic** (`btclassic.rs`): connections of headphones, car kits and so on hop over 79 channels
-1600 times a second, which a HackRF can't follow. Every packet does start with an access code made
-from the lower 24 address bits of the device in charge. A filter bank watches 19 of the channels at
-once (one of four ranges, or cycling), about a quarter of the packets. The table lists the
-connections with their address part, 8 more address bits (from the header
-checksum) and the packet types, which hint at music, calls or an idle link. "Idle connection" means
-linked, but hardly any packet carries data; its packet types can stay unknown. "Calling this device"
-means bare access codes only: some device is trying to reach the one with this address. Names, the
-rest of the address and the contents are not available: they are never sent in the clear.
+**Connections** (`bleconn.rs`): the connection's address and the start value of its checksum are only
+told when it starts; here they are read off the packets, and a connection counts when two packets on
+different channels agree in both. Simulated, nearly all packets are read at 10 dB signal to noise in
+2 MHz.
 
-**Logitech** (`logitech.rs`): mice and keyboards with a "Unifying" receiver (orange star). They are
-not Bluetooth but use Nordic nRF24 radios ("Enhanced ShockBurst", 2 Mbit/s) on one of 24 channels
-between 2405 and 2474 MHz. Six channels are received at once (one of four ranges, or cycling). The
-table shows the address, whether it is a mouse or a keyboard, channel, signal of the device and of
-its receiver, packet rate and repeated packets. "Hide keep-alive and ACK" leaves the packets that
-only keep the connection up out of the packet list; the table still counts them. Move the mouse or press a key: at rest nothing is sent.
-Cycling stays on a range while a device is in use there and goes on 30 s after the last key or movement.
-Packets have no fixed sync word, so they are found by their power and confirmed by their
-CRC-16 and Logitech's own checksum. Half of them are read at 10.5 dB signal to noise in 2 MHz
-(simulated). The devices send a bare carrier for about 48 µs before each packet. Movements and keys are not shown or kept, only the type of packet. "Logi Bolt" devices
-(green) use encrypted Bluetooth Low Energy connections: see "Connections".
+**Classic** (`btclassic.rs`): every packet starts with an access code made from the lower 24 address
+bits of the device in charge. A filter bank watches 19 of the channels at once (one of four ranges, or
+cycling). 8 more address bits come from the header checksum. The packet types of an idle connection
+can stay unknown.
 
-**Connections** (`bleconn.rs`): Low Energy devices in use, which no longer advertise: mice and keyboards
-(also Logi Bolt), watches, headphones. The two sides meet every 7.5 ms to 4 s on another one of 37
-channels. Ten are received at once (one of four ranges, or cycling), so about a quarter of the
-packets. The connection's address and the start value of its checksum are only told when it starts;
-here they are read off the packets, and a connection counts when two packets on
-different channels agree in both. The table
-shows the address (random, new with every connection), packets with contents per second, signal,
-the interval between meetings and the rate. A mouse or keyboard sends contents only while it is
-used, which tells which connection is its. What it could be is a guess from interval and packet length.
-Contents are not shown or kept; most are encrypted. Simulated, nearly all packets are read at 10 dB
-signal to noise in 2 MHz.
+**Logitech** (`logitech.rs`): Nordic nRF24 radios ("Enhanced ShockBurst", 2 Mbit/s). Six channels are
+received at once (one of four ranges, or cycling). Packets have no fixed sync word, so they are found
+by their power and confirmed by their CRC-16 and Logitech's own checksum. Half of them are read at
+10.5 dB signal to noise in 2 MHz (simulated). The devices send a bare carrier for about 48 µs before
+each packet.
 
-Gains with a 2.4 GHz antenna: amp on, LNA 32, VGA 20.
+</details>
 
-**Survey from the command line.** `rfanalyzer.exe --bt-survey --amp --lna 32 --vga 20 > survey.txt`
+<details>
+<summary><b>Survey from the command line</b></summary>
+
+`rfanalyzer.exe --bt-survey --amp --lna 32 --vga 20 > survey.txt`
 listens 10 s (`--dwell-ms`) on each advertising channel and prints packets, CRC errors, clipping and
 the devices; `--classic` does the four classic ranges instead, `--logitech` those of Logitech's devices, `--connections` those of active Low Energy connections. `--record file.cs8 --channels 38` or
 `--record file.cs8 --mhz 2471` saves the IQ. The output holds other people's device names and
 addresses: keep it private.
+
+</details>
 
 Both modes play IQ recordings too: record at 20 Msps in WIFI or BT mode, then open the file.
 The decoders of both modes are in [`nativewireless/rust`](../nativewireless/rust/src/lib.rs), shared with
@@ -234,6 +334,17 @@ the Android app. In that folder, `RFA_WIFI=file.cs8 cargo test --release wifi_re
 ### CATV mode (HackRF, cable TV)
 Explores a cable TV feed (tested on Ziggo, the Netherlands). The HackRF is connected to the
 cable outlet; check the levels first (a cable carries strong signals) and start with the amp off.
+
+1. Choose the HackRF, press **Start** and choose **CATV**.
+2. **Sweep** finds the carriers, **Probe** checks what they are.
+3. Click a carrier and **Lock** it to see its quality and the stations in it.
+4. **▶ Listen** plays a radio station, about 6 s after the click.
+
+![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](docs/rfa-catv-sweep.jpg)
+
+![CATV mode locked on a 256-QAM channel: constellation, signal quality and the services in it (names covered)](docs/rfa-catv-lock.jpg)
+
+In more detail:
 
 - **Sweep** 100–1000 MHz (20 Msps, 10 MHz per tuning, 100 kHz bins, about 1 s per sweep, can
   repeat and average). Carriers are classified by shape: 8 MHz single-carrier QAM (DVB-C or
@@ -247,41 +358,48 @@ cable outlet; check the levels first (a cable carries strong signals) and start 
   from the NIT (with a Lock button per multiplex), the network time (TDT) and the PIDs. A stream
   dominated by PID 0x1FFE is reported as DOCSIS.
 
+<details>
+<summary><b>How the receiver works, and what was measured</b></summary>
+
 The receiver is blind (no knowledge of the channel needed): DC and I/Q imbalance correction,
-symbol rate from the cyclic line of |x|², RRC filter (α = 0.15), carrier offset from the x⁴ line,
-Gardner timing, a 64-tap fractionally spaced widely-linear equalizer (CMA, then decision-directed
+symbol rate from the cyclic line of |x|², carrier offset from the x⁴ line, Gardner timing with
+the RRC filter (α = 0.15) as its interpolator, a 64-tap fractionally spaced widely-linear equalizer (CMA, then decision-directed
 with a PLL), the best of 16/64/256-QAM by MER. Then J.83 Annex A: differential quadrant decoding,
 byte packing, sync search (0x47 / inverted 0xB8), Forney deinterleaver (I = 12), RS(204,188) and
-energy-dispersal descrambling. The bit mapping is found once per channel and remembered.
+energy-dispersal descrambling. The bit mapping that worked last (at first the one of the Ziggo network) is tried first
+on every channel.
 
-After Reed-Solomon the decoder makes up to four more passes: the packets it could correct
+After Reed-Solomon the decoder makes up to eight more passes: the packets it could correct
 say which symbols were sent, and with those as known symbols the phase is tracked again through
-the bursts of HackRF phase noise that broke the other packets, which are then decoded again.
+the bursts of HackRF phase noise that broke the other packets, which are then decoded again. On an i9-12900T a lock takes about 0.55 s
+of one core for each capture of 0.4 s.
 
-Measured on the Ziggo feed (458 MHz, 256-QAM): the HackRF's MER tops out at about 29 dB
-(phase noise and the 8-bit ADC); 256-QAM wants about 30 dB for error-free reception. Without
-the extra passes about a third of the packets fail; with them about 1 in 10. Best gains depend
-on what is in front of the HackRF: without an amplifier LNA 40, VGA 10; with ~+18 dB of external
-gain LNA 32, VGA 4. Too much gain anywhere in front (a single broadband amplifier straight on
+Measured on the Ziggo feed (256-QAM): the HackRF's MER tops out at about 29 dB (phase noise and
+the 8-bit ADC); 256-QAM wants about 30 dB for error-free reception. At 28.5 dB about half of the
+packets fail without the extra passes, and about 1 in 10 with them; at 27 dB about 4 in 10 are
+still lost. Best gains depend on what is in front of the HackRF: with its own amp on and no other
+amplifier LNA 40, VGA 6 to 8; with ~+18 dB of external gain LNA 32, VGA 4. Too much gain anywhere in front (a single broadband amplifier straight on
 the cable) overloads it with the whole cable spectrum, and the MER drops to ~21 dB whatever the
 HackRF's own gains. `--catv-amp-test MHz` checks the HackRF's own amplifier with a CW carrier.
 
+</details>
+
 **Radio.** Once a channel is locked and its PMTs have arrived, each free service with MPEG
-Layer II (MP2) or AAC-LATM sound gets a **▶ Listen** button. The player records 6.4 s at a
-time and decodes it on all cores (16 pieces of 0.5 s in parallel) while the next 6.4 s
-records, then plays it through the normal audio output: the sound starts ~12 s after the click
+Layer II (MP2) or AAC-LATM sound gets a **▶ Listen** button. The player records 3.6 s at a
+time and decodes it on several cores (9 pieces of 0.5 s in parallel) while the next 3.6 s
+records, then plays it through the normal audio output: the sound starts ~6 s after the click
 and stays that far behind. MP2 goes through symphonia, AAC-LATM through the faad2 that DAB+
 uses. Gaps (packets Reed-Solomon couldn't repair, frames the decoder rejects) become silence,
 placed by the PES time stamps. On Ziggo the Dutch stations are MP2 (434 and 322 MHz), the
-German public ones AAC-LATM (434 MHz). At ~28 dB MER about a third of the TS packets fail:
-MP2 loses ~10–20 % of its frames, AAC (which doesn't tolerate bit errors) ~60 %.
+German public ones AAC-LATM (434 MHz). With 20–40 % of the TS packets lost,
+MP2 loses ~10 % of its frames; AAC, which doesn't tolerate bit errors, loses many more.
 
 Headless (prints to the console): `--catv-sweep [startMHz stopMHz] [--probe]`,
 `--catv-lock MHz [rounds]`, `--catv-capture MHz file.cs8`, `--catv-file file.cs8`, `--catv-amp-test MHz`,
 `--catv-radio MHz service_id [seconds] [out.wav]` (record, decode, write the sound to a WAV),
 `--catv-listen MHz service_id [seconds]` (the live player without sound output), each with
 `--amp --lna N --vga N` (default amp off, LNA 8, VGA 12). Example:
-`rfanalyzer.exe --catv-lock 458 12 --amp --lna 40 --vga 10`.
+`rfanalyzer.exe --catv-lock 458 12 --amp --lna 40 --vga 8`.
 
 ### Command line
 `rfanalyzer.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv] [--freq 97.3M] [--dab-channel 12C] [--start]`

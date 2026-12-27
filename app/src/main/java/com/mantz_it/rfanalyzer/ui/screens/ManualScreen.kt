@@ -43,28 +43,29 @@ fun ManualScreen(navController: NavController, subUrl: String = "index.html") {
     var currentUrl by rememberSaveable { mutableStateOf(BASE_URL+subUrl) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    // Intercept system back gesture/button
-    BackHandler {
+    // One step back in the manual, or out of it from the first page. The arrow in the top bar and
+    // the system's back gesture do the same.
+    val goBack: () -> Unit = {
         val wv = webViewRef
         if (wv != null && wv.canGoBack()) {
             wv.goBack()
-            currentUrl = wv.url ?: currentUrl
         } else {
             navController.popBackStack()
         }
     }
+    BackHandler(onBack = goBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("RF Analyzer Manual") },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
+                    IconButton(onClick = goBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { currentUrl = BASE_URL+HOME_SUB_URL }) {
+                    IconButton(onClick = { webViewRef?.loadUrl(BASE_URL+HOME_SUB_URL) }) {
                         Icon(Icons.Filled.Home, contentDescription = "Go to Start")
                     }
                 }
@@ -82,28 +83,33 @@ fun ManualScreen(navController: NavController, subUrl: String = "index.html") {
                     // The manual is an asset (file:///android_asset/ works without file access);
                     // nothing else of the device's files is the WebView's business.
                     settings.allowFileAccess = false
+                    // A tapped diagram opens as a bare picture, wider than the screen: show it whole
+                    // at first, and let two fingers zoom in (without the old on-screen buttons).
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val uri = request?.url ?: return true
                             val url = uri.toString()
                             when {
-                                url.startsWith(BASE_URL) -> {
-                                    view?.loadUrl(url)
-                                    currentUrl = url // Save last visited page
-                                }
+                                // The WebView follows links within the manual itself, so that each
+                                // page becomes one step in its history
+                                url.startsWith(BASE_URL) -> return false
                                 // Open external links in system browser
                                 uri.scheme in EXTERNAL_LINK_SCHEMES -> context.startExternalActivity(Intent(Intent.ACTION_VIEW, uri))
                                 // anything else (another file, an intent: or javascript: link) is not followed
                             }
                             return true
                         }
+
+                        // Every page shown, also by going back: the one to reopen after a rotation
+                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                            if (url != null && url.startsWith(BASE_URL)) currentUrl = url
+                        }
                     }
                     loadUrl(currentUrl)
-                }
-            },
-            update = { webView ->
-                if (webView.url != currentUrl) {
-                    webView.loadUrl(currentUrl)
                 }
             }
         )

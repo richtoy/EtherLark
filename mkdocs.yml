@@ -13,6 +13,7 @@ markdown_extensions:
   - admonition
   - pymdownx.details
   - pymdownx.superfences
+  - md_in_html
 nav:
   - Home: index.md
   - Quick Start: quickstart.md
@@ -21,6 +22,16 @@ nav:
   - SDR Source: sdr-source.md
   - FFT & Waterfall Display: fft.md
   - Signal Demodulation: demodulation.md
+  - How It Works:
+      - From the Air to the Screen: how-it-works.md
+      - How the Demodulators Work: how-demodulators-work.md
+  - Decoders of This Fork:
+      - Overview: decoders.md
+      - FM Stereo, RDS & Stations: fm-stations.md
+      - DAB+ Digital Radio: dab.md
+      - Wi-Fi: wifi.md
+      - Bluetooth & Logitech: bluetooth.md
+      - How This Fork Was Made: how-it-was-made.md
   - Recording & Playback: recording.md
   - Bookmarks: bookmarks.md
   - App Settings: settings.md

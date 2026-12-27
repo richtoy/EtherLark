@@ -128,7 +128,8 @@ class DabReceiver {
             // A new channel gets a fresh native receiver, as a stop/start of the source does:
             // nativeReset() kept MSC/audio state from the old ensemble and left it silent.
             if (state.active && !recreateNative()) return
-            state = DabState(active = true, frequencyHz = frequencyHz)
+            // (slideSerial goes on counting: the UI knows a new picture by it)
+            state = DabState(active = true, frequencyHz = frequencyHz, slideSerial = state.slideSerial + 1)
             tuneTimeMs = now
             countStartNs = 0L; countedSamples = 0L; pauses = 0
             pendingSid = -1; firstServiceMs = 0; handledRequest = LocalDab.requestSerial
@@ -239,7 +240,10 @@ class DabReceiver {
                 Log.i(TAG, "selected service %04X %s: %s %d kbps, %s, subch %d, CU %d+%d".format(pendingSid, svc?.label ?: "?",
                     svc?.codec ?: "?", svc?.bitrateKbps ?: 0, svc?.protection ?: "?", svc?.subchId ?: -1, svc?.startCu ?: -1, svc?.lengthCu ?: 0))
                 clearAudio()
-                state = state.copy(selectedSid = pendingSid)
+                // the picture belongs to the station before (also one not fetched yet)
+                NativeDab.nativeTakeSlide(handle)
+                LocalDab.slide = null
+                state = state.copy(selectedSid = pendingSid, slideName = "", slideSerial = state.slideSerial + 1)
                 pendingSid = -1
             }
         } else if (pendingSid == state.selectedSid) {

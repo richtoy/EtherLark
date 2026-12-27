@@ -711,16 +711,17 @@ pub fn stitch(all: &mut Vec<[u8; 188]>, next: Vec<[u8; 188]>) -> bool {
     let intact = |p: &[u8; 188]| p[1] & 0x80 == 0;
     let good = |p: &[u8; 188]| intact(p) && ((((p[1] & 0x1F) as u16) << 8) | p[2] as u16) != 0x1FFF;
     // the first intact packets of `next` that aren't null packets
-    let probes: Vec<usize> = (0..next.len()).filter(|&i| good(&next[i])).take(24).collect();
-    if probes.len() >= 6 {
-        let a = probes[0];
-        let tail = all.len().saturating_sub(20_000);
-        for j in (tail..all.len()).rev() {
-            if j < a || all[j] != next[a] {
+    let probes: Vec<usize> = (0..next.len()).filter(|&i| good(&next[i])).take(48).collect();
+    let tail = all.len().saturating_sub(20_000);
+    // any of them can be the one that shows where `next` belongs: with a weak signal the same
+    // packet is often errored in `all`
+    for &a in probes.iter().take(16) {
+        for j in (tail.max(a)..all.len()).rev() {
+            if all[j] != next[a] {
                 continue;
             }
             let base = j - a; // next[0] ↔ all[base]
-            // compare where both copies are intact: they must all agree
+            // compare where both copies are intact: they must agree (but for a rare false repair)
             let (mut agree, mut differ) = (0, 0);
             for &i in &probes {
                 if base + i >= all.len() || !intact(&all[base + i]) {
@@ -728,19 +729,20 @@ pub fn stitch(all: &mut Vec<[u8; 188]>, next: Vec<[u8; 188]>) -> bool {
                 }
                 if all[base + i] == next[i] { agree += 1 } else { differ += 1 }
             }
-            if agree >= 4 && differ == 0 {
-                for (k, p) in next.into_iter().enumerate() {
-                    let at = base + k;
-                    if at < all.len() {
-                        if intact(&p) || !intact(&all[at]) {
-                            all[at] = p;
-                        }
-                    } else {
-                        all.push(p);
-                    }
-                }
-                return true;
+            if agree < 4 || differ * 8 > agree {
+                continue;
             }
+            for (k, p) in next.into_iter().enumerate() {
+                let at = base + k;
+                if at < all.len() {
+                    if intact(&p) || !intact(&all[at]) {
+                        all[at] = p;
+                    }
+                } else {
+                    all.push(p);
+                }
+            }
+            return true;
         }
     }
     all.extend(next);
@@ -882,12 +884,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Seconds of radio recorded per chunk. Each chunk is decoded while the next one records,
-/// so this is also roughly the delay before the sound starts.
-/// 6.4 s gives 16 pieces of 0.5 s: one per decoding thread. On the 16-core i9-12900T that
-/// decodes in ~5.4 s, just inside real time.
-pub const CHUNK_SECS: f64 = 6.4;
+/// so this and the decoding time are most of the delay before the sound starts.
+/// 3.6 s gives 9 pieces of 0.5 s, each decoded on a thread of its own; on an i9-12900T that takes
+/// about a quarter of the time the chunk lasts.
+pub const CHUNK_SECS: f64 = 3.6;
+/// How long the first sound is held back, s: the next chunk may take that much longer to decode
+/// before there is a gap.
+const MARGIN_SECS: f32 = 1.0;
+/// About how long after the click the sound starts, s (for the panel).
+pub const DELAY_SECS: u32 = 6;
 /// Data-aided passes per piece in the live player (see `analyse_packets`).
-const LIVE_PASSES: usize = 2;
+const LIVE_PASSES: usize = 4;
 /// Overlap carried from one chunk into the next, so the packets at the boundary decode.
 const CARRY: usize = RATE as usize / 8;
 
@@ -1015,7 +1022,7 @@ fn decode_loop(
         }
         chunks += 1;
         let t0 = std::time::Instant::now();
-        // two data-aided passes instead of four: most of the gain, and the live player has
+        // half the data-aided passes: they give most of the gain, and the live player has
         // to keep up with real time (CATV_PASSES overrides)
         let passes = std::env::var("CATV_PASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(LIVE_PASSES);
         let d = decode_recording(&chunk, freq, &mut mapping, threads, Some(passes));
@@ -1093,17 +1100,25 @@ fn decode_loop(
 fn feed_loop(audio: Arc<AudioShared>, pcm: Arc<Mutex<VecDeque<[f32; 2]>>>, stop: Arc<AtomicBool>) {
     audio.clear();
     let mut started = false;
+    // when there was first enough to start
+    let mut ready: Option<std::time::Instant> = None;
     let mut buf: Vec<[f32; 2]> = Vec::with_capacity(4800);
     while !stop.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(20));
         let mut q = pcm.lock();
-        // start once two seconds are ready: chunks arrive every CHUNK_SECS, a little late
-        // now and then
+        // start (also again, after running out) once two seconds are ready, and a little later:
+        // chunks arrive every CHUNK_SECS, now and then a bit late
+        started &= !q.is_empty();
         if !started {
             if q.len() < OUT_RATE as usize * 2 {
+                ready = None;
+                continue;
+            }
+            if ready.get_or_insert_with(std::time::Instant::now).elapsed().as_secs_f32() < MARGIN_SECS {
                 continue;
             }
             started = true;
+            ready = None;
         }
         // keep the output queue around its 0.1 s target (audio.rs trims its resampling rate
         // to hold that; it drops anything above 0.5 s). 0.12 s here: it drains by ~0.02 s
@@ -1119,4 +1134,40 @@ fn feed_loop(audio: Arc<AudioShared>, pcm: Arc<Mutex<VecDeque<[f32; 2]>>>, stop:
         audio.push(&buf);
     }
     audio.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stitch_joins_with_many_errors() {
+        let mut seed = 7u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            seed >> 16
+        };
+        let sent: Vec<[u8; 188]> = (0..3000).map(|_| {
+            let mut p: [u8; 188] = std::array::from_fn(|_| rnd() as u8);
+            (p[0], p[1]) = (0x47, 1);
+            p
+        }).collect();
+        // half of the packets are errored in either copy
+        let mut copy = |r: std::ops::Range<usize>| -> Vec<[u8; 188]> {
+            sent[r].iter().map(|p| {
+                let mut p = *p;
+                if rnd() % 2 == 0 {
+                    p[1] |= 0x80;
+                    p[50] ^= 1;
+                }
+                p
+            }).collect()
+        };
+        for start in [1000, 1200, 1400, 1600, 1800] {
+            let mut all = copy(0..2000);
+            assert!(stitch(&mut all, copy(start..3000)), "from {start}");
+            assert_eq!(all.len(), 3000);
+            assert!(all.iter().zip(&sent).all(|(a, s)| a == s || a[1] & 0x80 != 0));
+        }
+    }
 }

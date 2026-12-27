@@ -34,7 +34,7 @@ use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Instant;
 pub use sweep::{Carrier, CarrierKind, RATE};
 
@@ -149,6 +149,8 @@ enum JobKind {
 
 struct Job {
     kind: JobKind,
+    /// what [`Analyst::round`] was when it was taken
+    round: u32,
     freq: u64,
     fs: f64,
     samples: Vec<C32>,
@@ -158,18 +160,22 @@ struct Job {
 struct Analyst {
     tx: Sender<Job>,
     busy: Arc<AtomicBool>,
+    /// counts the user's actions: jobs of an earlier one are dropped, so that a new one doesn't
+    /// have to wait for them
+    round: Arc<AtomicU32>,
 }
 
 impl Analyst {
     fn spawn(status: Arc<Mutex<Status>>) -> Self {
         let (tx, rx) = bounded::<Job>(3);
         let busy = Arc::new(AtomicBool::new(false));
-        let b = busy.clone();
+        let round = Arc::new(AtomicU32::new(0));
+        let (b, r) = (busy.clone(), round.clone());
         std::thread::Builder::new()
             .name("catv".into())
-            .spawn(move || analyst_loop(rx, status, b))
+            .spawn(move || analyst_loop(rx, status, b, r))
             .expect("catv thread");
-        Self { tx, busy }
+        Self { tx, busy, round }
     }
 }
 
@@ -182,16 +188,22 @@ struct ChannelMemory {
     rounds: u32,
 }
 
-fn analyst_loop(rx: Receiver<Job>, status: Arc<Mutex<Status>>, busy: Arc<AtomicBool>) {
+fn analyst_loop(rx: Receiver<Job>, status: Arc<Mutex<Status>>, busy: Arc<AtomicBool>, round: Arc<AtomicU32>) {
     let rs = fec::Rs::new();
     let mut memory: HashMap<u64, ChannelMemory> = HashMap::new();
+    // the mapping that worked last on any channel: a network uses the same one everywhere
+    let mut network = None;
     while let Ok(job) = rx.recv() {
+        if job.round != round.load(Ordering::SeqCst) {
+            continue;
+        }
         busy.store(true, Ordering::SeqCst);
         let lock = matches!(job.kind, JobKind::Lock);
         let mem = memory.entry(job.freq).or_default();
         if lock && mem.parser.is_none() {
             mem.parser = Some(ts::TsParser::new());
         }
+        mem.mapping = mem.mapping.or(network);
         let mut probe_parser = ts::TsParser::new();
         let parser = if lock {
             mem.parser.as_mut().unwrap()
@@ -200,6 +212,13 @@ fn analyst_loop(rx: Receiver<Job>, status: Arc<Mutex<Status>>, busy: Arc<AtomicB
         };
         let mut rep = analyse(&job.samples, job.fs, job.freq, &rs, &mut mem.mapping, parser);
         drop(job.samples);
+        if rep.ts_sync {
+            network = mem.mapping;
+        }
+        if job.round != round.load(Ordering::SeqCst) {
+            busy.store(false, Ordering::SeqCst);
+            continue;
+        }
         rep.ts = parser.info.clone();
         if lock {
             mem.rounds += 1;
@@ -249,7 +268,7 @@ pub fn analyse(
 
 /// [`analyse`] without the TS parser: returns the transport stream packets in order
 /// (uncorrectable ones with the transport_error_indicator set). `passes`: data-aided passes
-/// after the first decode (None = the default of 4, or CATV_PASSES).
+/// after the first decode (None = the default of 8, or CATV_PASSES).
 pub fn analyse_packets(
     x: &[C32],
     fs: f64,
@@ -276,18 +295,19 @@ pub fn analyse_packets(
         ..Default::default()
     };
     if q.order != 0 && q.decisions.len() > 20_000 {
-        // the mapping that worked last time first (cheap), else search
-        let mut map = mapping
+        // the mapping that worked last time, or the usual one, first (cheap), else search
+        let guess = mapping
             .filter(|(o, _)| *o == q.order)
-            .map(|(_, m)| m);
+            .map(|(_, m)| m)
+            .or((q.order == 256).then_some(fec::Mapping::USUAL_256));
+        let mut map = guess;
         if let Some(m) = map {
-            let (pk, st) = fec::decode_ts(q.order, m, &q.decisions[..q.decisions.len().min(40_000)], rs);
-            drop(pk);
-            if st.packets == 0 || st.clean + st.corrected < st.packets / 2 {
+            let start = &q.decisions[..q.decisions.len().min(40_000)];
+            let st = fec::TsDecoder::new(q.order, m, rs).decode(start);
+            if (st.clean + st.corrected) * 10 <= st.packets {
                 map = None;
             }
         }
-        let cached = mapping.filter(|(o, _)| *o == q.order).map(|(_, m)| m);
         if map.is_none() {
             if let Some(si) = fec::find_sync(q.order, &q.decisions, rs) {
                 rep.notes.push(format!(
@@ -297,13 +317,11 @@ pub fn analyse_packets(
                     si.map.describe()
                 ));
                 map = Some(si.map);
-            } else if cached.is_some() {
-                // the search needs a stretch of clean codewords; at a marginal MER the
-                // mapping that worked before is still the best guess (it rarely changes)
-                rep.notes.push("no TS sync found, using the previous mapping".into());
-                map = cached;
             } else {
-                rep.notes.push("no TS sync".into());
+                // the search needs a stretch of clean codewords; at a marginal MER the first
+                // guess may still be right (a network uses the same mapping everywhere)
+                rep.notes.push("no TS sync found".into());
+                map = guess;
             }
         }
         let timing = std::env::var_os("CATV_TIMING").is_some();
@@ -311,15 +329,16 @@ pub fn analyse_packets(
             println!("timing: mapping check/search done at {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
         }
         if let Some(m) = map {
-            let mut known = Vec::new();
-            let (mut packets, mut stats) = fec::decode_ts_known(q.order, m, &q.decisions, rs, Some(&mut known));
+            let mut ts = fec::TsDecoder::new(q.order, m, rs);
+            let mut stats = ts.decode(&q.decisions);
             // Further passes: the packets RS corrected tell which symbols were sent; re-estimate
             // the phase with those (±4 symbols, known symbols weighted 16×), decide again,
-            // decode again, up to 4 times while fewer packets fail. On the Ziggo feed at
-            // ~29 dB MER this took the failed packets from ~27 % to ~9 % (recordings).
-            let passes = passes.unwrap_or(qam::knob("PASSES", 4.0) as usize);
+            // decode the failed packets again, up to 8 times while at least 1 in 30 of them can
+            // be saved. On the Ziggo feed at ~29 dB MER this took the failed packets from ~27 %
+            // to ~9 % (recordings).
+            let passes = passes.unwrap_or(qam::knob("PASSES", 8.0) as usize);
             let w = qam::knob("RWIN", 4.0) as usize;
-            let mut dec = q.decisions.clone();
+            let mut dec = q.decisions;
             for pass in 0..passes {
                 if q.order != 256 || stats.failed == 0 || q.symbols.len() != dec.len() {
                     break;
@@ -327,12 +346,11 @@ pub fn analyse_packets(
                 if timing {
                     println!("timing: decode {pass} done at {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let (mer2, dec2, _) = qam::refine_phase(&q.symbols, q.order, &known, w);
+                let (mer2, dec2) = qam::refine_phase(&q.symbols, q.order, &ts.known(&dec), w, None);
                 if timing {
                     println!("timing: refine {pass} done at {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let mut known2 = Vec::new();
-                let (p2, s2) = fec::decode_ts_known(q.order, m, &dec2, rs, Some(&mut known2));
+                let s2 = ts.decode(&dec2);
                 if s2.failed >= stats.failed {
                     break;
                 }
@@ -342,16 +360,21 @@ pub fn analyse_packets(
                     stats.failed,
                     s2.failed
                 ));
-                packets = p2;
+                let saved = stats.failed - s2.failed;
                 stats = s2;
-                known = known2;
+                if saved * 30 < stats.failed {
+                    break;
+                }
                 dec = dec2;
             }
-            drop(dec);
-            out_packets = packets;
-            rep.ts_sync = stats.clean + stats.corrected > stats.packets / 2;
-            rep.mapping = m.describe();
-            rep.fec = stats;
+            // with a wrong mapping about 1 codeword in 40 000 is decodable
+            let good = stats.clean + stats.corrected;
+            rep.ts_sync = good * 10 > stats.packets;
+            if good * 100 > stats.packets {
+                out_packets = ts.packets();
+                rep.mapping = m.describe();
+                rep.fec = stats;
+            }
             if rep.ts_sync {
                 *mapping = Some((q.order, m));
             }
@@ -417,6 +440,7 @@ impl Controller {
     }
 
     pub fn action(&mut self, a: Action) {
+        self.analyst.round.fetch_add(1, Ordering::SeqCst);
         match a {
             Action::Sweep {
                 start,
@@ -605,10 +629,14 @@ impl Controller {
                     *settle -= 1;
                     return out;
                 }
-                buf.extend_from_slice(samples);
+                // (a full capture waits here while the analyst is busy)
+                if buf.len() < PROBE_SAMPLES {
+                    buf.extend_from_slice(samples);
+                }
                 if buf.len() >= PROBE_SAMPLES {
                     let job = Job {
                         kind: JobKind::Probe,
+                        round: self.analyst.round.load(Ordering::SeqCst),
                         freq: f,
                         fs: rate as f64,
                         samples: std::mem::take(buf),
@@ -678,7 +706,9 @@ impl Controller {
                     self.gap = false;
                     buf.reserve(LOCK_SAMPLES + samples.len());
                 }
-                buf.extend_from_slice(samples);
+                if buf.len() < LOCK_SAMPLES {
+                    buf.extend_from_slice(samples);
+                }
                 let p = buf.len() as f32 / LOCK_SAMPLES as f32;
                 if buf.len() >= LOCK_SAMPLES {
                     if self.gap {
@@ -689,6 +719,7 @@ impl Controller {
                     }
                     let job = Job {
                         kind: JobKind::Lock,
+                        round: self.analyst.round.load(Ordering::SeqCst),
                         freq: f,
                         fs: rate as f64,
                         samples: std::mem::take(buf),

@@ -4,15 +4,18 @@
 //! stream, so every stage can look at the whole signal before it starts:
 //!
 //! ```text
-//!  IQ @ fs ─▶ remove DC ─▶ symbol rate from the |x|² cyclic line ─▶ root-raised-cosine matched
-//!  filter (α = 0.15) ─▶ coarse carrier offset from the x⁴ line ─▶ Gardner timing recovery with
-//!  cubic interpolation (2 samples/symbol) ─▶ T/2 fractionally spaced equaliser:
-//!  CMA (blind, phase-free) to open the eye, then decision-directed LMS + 2nd-order phase loop
-//!  ─▶ decisions, MER, constellation
+//!  IQ @ fs ─▶ DC and I/Q error ─▶ symbol rate from the |x|² cyclic line ─▶ coarse carrier
+//!  offset from the x⁴ line ─▶ Gardner timing recovery, with the root-raised-cosine matched
+//!  filter (α = 0.15) as its interpolator (2 samples/symbol) ─▶ T/2 fractionally spaced
+//!  equaliser: CMA (blind, phase-free) to open the eye, then decision-directed LMS + 2nd-order
+//!  phase loop ─▶ zero-lag phase smoothing ─▶ decisions, MER, constellation
 //! ```
 //!
 //! The QAM order is found by running the decision-directed stage for 16, 64 and 256-QAM from
 //! the same CMA start and keeping the one with the best MER (a wrong grid gives a poor MER).
+//!
+//! The loops that take the time are compiled twice, plain and for AVX2 (see `avx2_twin`), and
+//! work on real and imaginary parts kept apart where that lets the compiler use the vector unit.
 
 use crate::dsp::C32;
 use rustfft::FftPlanner;
@@ -40,24 +43,43 @@ impl PartialEq for Decision {
 }
 impl Eq for Decision {}
 
-/// The decision for a point `y` in grid units, with its reliability (see [`Decision::q`]).
-#[inline]
-fn decide(y: C32, levels: i32) -> Decision {
-    let dx = slice_axis(y.re, levels);
-    let dy = slice_axis(y.im, levels);
-    let top = 2 * levels - 1;
-    // margin on one axis: 1 − |error|, but an error pointing outward from an outer level can't
-    // cross a boundary
-    let margin = |v: f32, d: i32| -> f32 {
-        let e = v - d as f32;
-        if (d == top && e > 0.0) || (d == -top && e < 0.0) { 1.0 } else { 1.0 - e.abs() }
-    };
-    let m = margin(y.re, dx).min(margin(y.im, dy)).clamp(0.0, 1.0);
-    Decision {
-        x: dx as i8,
-        y: dy as i8,
-        q: (m * 255.0) as u8,
+/// Decision on one axis: the nearest odd coordinate to `v` (grid units), at most `top`
+/// (= 2·levels − 1), and how far `v` is from the nearest boundary (0…1). An error pointing
+/// outward from the outermost level can't cross a boundary.
+#[inline(always)]
+fn slice_axis(v: f32, top: f32) -> (f32, f32) {
+    let d = (2.0 * (v * 0.5).floor() + 1.0).max(-top).min(top);
+    (d, if v.abs() > top { 1.0 } else { 1.0 - (v - d).abs() })
+}
+
+/// Outermost coordinate of a square QAM: 3, 7 or 15.
+fn top_level(order: u32) -> f32 {
+    (order as f32).sqrt() - 1.0
+}
+
+impl Decision {
+    /// The decision for a point `y` in grid units, with its reliability (see [`Decision::q`]).
+    #[inline(always)]
+    fn of(y: C32, top: f32) -> Self {
+        let ((x, mx), (y, my)) = (slice_axis(y.re, top), slice_axis(y.im, top));
+        Self::new(x, y, mx.min(my))
     }
+    /// From coordinates and the smaller of the two margins (0…1).
+    #[inline(always)]
+    fn new(x: f32, y: f32, margin: f32) -> Self {
+        let q = (margin * 255.0).max(0.0).min(255.0);
+        // SAFETY: `slice_axis` limits x and y to ±15 and q is limited just above. (A plain `as`
+        // also checks for values out of range, which costs time here.)
+        unsafe {
+            Self {
+                x: x.to_int_unchecked::<i32>() as i8,
+                y: y.to_int_unchecked::<i32>() as i8,
+                q: q.to_int_unchecked::<i32>() as u8,
+            }
+        }
+    }
+    /// Stands for "not known" where a list says which symbols were sent: 0 is not a coordinate.
+    pub const UNKNOWN: Self = Self { x: 0, y: 0, q: 0 };
 }
 
 /// What the receiver made of the capture.
@@ -97,28 +119,53 @@ fn fft_inplace(buf: &mut [Complex<f32>]) {
     fft.process(buf);
 }
 
+/// Root-raised-cosine pulse at `t` symbols from its centre.
+fn rrc(t: f64, alpha: f64) -> f64 {
+    let pi = std::f64::consts::PI;
+    if t.abs() < 1e-9 {
+        1.0 - alpha + 4.0 * alpha / pi
+    } else if (t.abs() - 1.0 / (4.0 * alpha)).abs() < 1e-9 {
+        alpha / 2f64.sqrt()
+            * ((1.0 + 2.0 / pi) * (pi / (4.0 * alpha)).sin()
+                + (1.0 - 2.0 / pi) * (pi / (4.0 * alpha)).cos())
+    } else {
+        ((pi * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (pi * t * (1.0 + alpha)).cos())
+            / (pi * t * (1.0 - (4.0 * alpha * t).powi(2)))
+    }
+}
+
 /// Root-raised-cosine taps, `sps` samples per symbol, ±`span` symbols, unit DC gain.
 pub fn rrc_taps(sps: f64, alpha: f64, span: usize) -> Vec<f32> {
     let n = (span as f64 * sps).ceil() as i64;
-    let mut h = Vec::with_capacity((2 * n + 1) as usize);
-    for i in -n..=n {
-        let t = i as f64 / sps; // time in symbols
-        let v = if t.abs() < 1e-9 {
-            1.0 - alpha + 4.0 * alpha / std::f64::consts::PI
-        } else if (t.abs() - 1.0 / (4.0 * alpha)).abs() < 1e-9 {
-            let pi = std::f64::consts::PI;
-            alpha / 2f64.sqrt()
-                * ((1.0 + 2.0 / pi) * (pi / (4.0 * alpha)).sin()
-                    + (1.0 - 2.0 / pi) * (pi / (4.0 * alpha)).cos())
-        } else {
-            let pi = std::f64::consts::PI;
-            ((pi * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (pi * t * (1.0 + alpha)).cos())
-                / (pi * t * (1.0 - (4.0 * alpha * t).powi(2)))
-        };
-        h.push(v);
-    }
+    let h: Vec<f64> = (-n..=n).map(|i| rrc(i as f64 / sps, alpha)).collect();
     let s: f64 = h.iter().sum();
     h.iter().map(|v| (v / s) as f32).collect()
+}
+
+/// Defines `$name` as `$body` compiled for AVX2 when the processor has it, else as it is. The
+/// arithmetic is the same (no fused multiply-add), so both give the same results; AVX2 only does
+/// eight values at a time. With `fir`, the body gets one more argument: [`fir_sum`] or its AVX2
+/// version.
+macro_rules! avx2_twin {
+    ($(#[$doc:meta])* fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $body:path $(, fir $fir:tt)?) => {
+        $(#[$doc])*
+        fn $name($($arg: $ty),*) $(-> $ret)? {
+            #[cfg(target_arch = "x86_64")]
+            {
+                #[target_feature(enable = "avx2")]
+                fn twin($($arg: $ty),*) $(-> $ret)? {
+                    $body($($arg,)* $(avx2_twin!(@avx2 $fir))?)
+                }
+                if std::arch::is_x86_feature_detected!("avx2") {
+                    // SAFETY: just checked that the processor has AVX2
+                    return unsafe { twin($($arg),*) };
+                }
+            }
+            $body($($arg,)* $(avx2_twin!(@plain $fir))?)
+        }
+    };
+    (@avx2 sum) => { |x: &[f32], taps: &[f32]| fir_sum_avx2(x, taps) };
+    (@plain sum) => { fir_sum };
 }
 
 thread_local! {
@@ -133,49 +180,187 @@ pub fn single_threaded() {
     SINGLE.with(|s| s.set(true));
 }
 
-/// FIR filter (real taps, complex data), split over all CPU cores. Output has the input's
-/// length; the group delay is removed so output[i] lines up with input[i].
-pub fn fir_parallel(x: &[C32], taps: &[f32]) -> Vec<C32> {
-    let n = x.len();
-    let nt = taps.len();
-    let half = nt / 2;
-    let mut out = vec![C32::new(0.0, 0.0); n];
-    let threads = if SINGLE.with(|s| s.get()) {
+/// Threads to split one capture's work over (see `SINGLE`).
+fn threads() -> usize {
+    if SINGLE.with(|s| s.get()) {
         1
     } else {
         std::thread::available_parallelism().map(|v| v.get()).unwrap_or(4).clamp(1, 16)
-    };
-    let chunk = n.div_ceil(threads).max(1);
+    }
+}
+
+/// Items per thread when `n` are split over the threads in multiples of `unit`.
+fn part_len(n: usize, unit: usize) -> usize {
+    n.div_ceil(threads()).div_ceil(unit).max(1) * unit
+}
+
+/// Runs `f` on each job, on threads of their own if there is more than one. Returns the results
+/// in order.
+fn in_parallel<J: Send, R: Send>(jobs: Vec<J>, f: impl Fn(J) -> R + Sync) -> Vec<R> {
+    if jobs.len() < 2 {
+        return jobs.into_iter().map(f).collect();
+    }
     std::thread::scope(|s| {
-        for (ci, o) in out.chunks_mut(chunk).enumerate() {
-            let start = ci * chunk;
-            s.spawn(move || {
-                for (k, y) in o.iter_mut().enumerate() {
-                    let i = start + k; // output index; uses x[i - half .. i + half]
-                    let lo = i as isize - half as isize;
-                    let mut acc_r = 0f32;
-                    let mut acc_i = 0f32;
-                    if lo >= 0 && (lo as usize + nt) <= n {
-                        let xs = &x[lo as usize..lo as usize + nt];
-                        for (h, v) in taps.iter().zip(xs) {
-                            acc_r += h * v.re;
-                            acc_i += h * v.im;
-                        }
-                    } else {
-                        for (t, h) in taps.iter().enumerate() {
-                            let j = lo + t as isize;
-                            if j >= 0 && (j as usize) < n {
-                                acc_r += h * x[j as usize].re;
-                                acc_i += h * x[j as usize].im;
-                            }
-                        }
-                    }
-                    *y = C32::new(acc_r, acc_i);
-                }
-            });
+        let f = &f;
+        let workers: Vec<_> = jobs.into_iter().map(|j| s.spawn(move || f(j))).collect();
+        workers.into_iter().map(|w| w.join().expect("worker")).collect()
+    })
+}
+
+/// The samples as plain numbers: re, im, re, im, …
+fn as_floats(x: &[C32]) -> &[f32] {
+    // SAFETY: Complex<f32> is repr(C) with two f32 fields
+    unsafe { std::slice::from_raw_parts(x.as_ptr().cast(), x.len() * 2) }
+}
+
+/// Numbers added up side by side in a filter sum: four AVX2 registers, so that the processor
+/// needn't wait for one addition to finish before it starts the next.
+const LANES: usize = 32;
+
+/// Σ taps·x for real taps on complex samples. `x`: re, im, re, im, …; `taps`: every tap twice.
+/// Both have the same length, a multiple of [`LANES`].
+#[inline(always)]
+fn fir_sum(x: &[f32], taps: &[f32]) -> C32 {
+    let mut acc = [0f32; LANES];
+    for (x, h) in x.chunks_exact(LANES).zip(taps.chunks_exact(LANES)) {
+        for l in 0..LANES {
+            acc[l] += x[l] * h[l];
         }
+    }
+    let half: [f32; LANES / 2] = std::array::from_fn(|l| acc[l] + acc[l + LANES / 2]);
+    let sum = folded(&half);
+    C32::new(sum[0] + sum[2], sum[1] + sum[3])
+}
+
+/// [`fir_sum`], with the same result, written out: the compiler doesn't find the eight-wide form
+/// by itself here.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[inline]
+fn fir_sum_avx2(x: &[f32], taps: &[f32]) -> C32 {
+    use std::arch::x86_64::*;
+    let mut acc = [_mm256_setzero_ps(); LANES / 8];
+    for (x, h) in x.chunks_exact(LANES).zip(taps.chunks_exact(LANES)) {
+        for (i, a) in acc.iter_mut().enumerate() {
+            // SAFETY: both chunks have LANES = 4 · 8 values, and i < 4
+            let (x, h) = unsafe { (_mm256_loadu_ps(x.as_ptr().add(8 * i)), _mm256_loadu_ps(h.as_ptr().add(8 * i))) };
+            *a = _mm256_add_ps(*a, _mm256_mul_ps(x, h));
+        }
+    }
+    let half = [_mm256_add_ps(acc[0], acc[2]), _mm256_add_ps(acc[1], acc[3])];
+    let eight = _mm256_add_ps(half[0], half[1]);
+    let four = _mm_add_ps(_mm256_castps256_ps128(eight), _mm256_extractf128_ps::<1>(eight));
+    let two = _mm_add_ps(four, _mm_movehl_ps(four, four));
+    C32::new(_mm_cvtss_f32(two), _mm_cvtss_f32(_mm_shuffle_ps::<1>(two, two)))
+}
+
+/// Adds up 16 lanes to 4 (lane l goes to l mod 4). Halving them step by step is what the vector
+/// unit does well; from one running sum over the lanes the compiler makes slow code, and lets it
+/// spoil the loop before it, too.
+#[inline(always)]
+fn folded(v: &[f32; 16]) -> [f32; 4] {
+    let mut a = [0f32; 8];
+    for l in 0..8 {
+        a[l] = v[l] + v[l + 8];
+    }
+    let mut b = [0f32; 4];
+    for l in 0..4 {
+        b[l] = a[l] + a[l + 4];
+    }
+    b
+}
+
+/// FIR filter (real taps, complex data), split over the CPU cores. Output has the input's
+/// length; the group delay is removed so output[i] lines up with input[i].
+pub fn fir_parallel(x: &[C32], taps: &[f32]) -> Vec<C32> {
+    let half = taps.len() / 2;
+    // every tap twice, and zeros up to a multiple of LANES
+    let mut twice: Vec<f32> = taps.iter().flat_map(|&h| [h, h]).collect();
+    twice.resize(twice.len().next_multiple_of(LANES), 0.0);
+    // zeros around the input for the outputs near its ends
+    let mut padded = vec![C32::new(0.0, 0.0); half];
+    padded.extend_from_slice(x);
+    padded.resize(x.len() + twice.len() / 2, C32::new(0.0, 0.0));
+    let mut out = vec![C32::new(0.0, 0.0); x.len()];
+    let part = part_len(x.len(), 1);
+    in_parallel(out.chunks_mut(part).enumerate().collect(), |(i, o)| {
+        fir_part(&padded[i * part..], &twice, o)
     });
     out
+}
+
+avx2_twin! {
+    /// `out[k]` = Σ `taps2[2i]`·`x[k + i]`
+    fn fir_part(x: &[C32], taps2: &[f32], out: &mut [C32]) = fir_part_body, fir sum
+}
+#[inline(always)]
+fn fir_part_body(x: &[C32], taps2: &[f32], out: &mut [C32], fir: impl Fn(&[f32], &[f32]) -> C32) {
+    let x = as_floats(x);
+    for (k, y) in out.iter_mut().enumerate() {
+        *y = fir(&x[2 * k..2 * k + taps2.len()], taps2);
+    }
+}
+
+/// (cos, sin) of `x` for |x| ≤ ~2π, to about 1e-6. The library's functions are more exact than
+/// is useful here and take several times as long.
+#[inline(always)]
+fn cos_sin(x: f32) -> (f32, f32) {
+    // the nearest quarter turn, and what is left of the angle (|r| ≤ π/4)
+    let n = (x * std::f32::consts::FRAC_2_PI + 0.5).floor();
+    let r = x - n * std::f32::consts::FRAC_PI_2;
+    let r2 = r * r;
+    let s = r * (1.0 - r2 * (1.0 / 6.0 - r2 * (1.0 / 120.0 - r2 / 5040.0)));
+    let c = 1.0 - r2 * (0.5 - r2 * (1.0 / 24.0 - r2 * (1.0 / 720.0 - r2 / 40320.0)));
+    match n as i32 & 3 {
+        0 => (c, s),
+        1 => (-s, c),
+        2 => (-c, -s),
+        _ => (s, -c),
+    }
+}
+
+/// What a capture's average power and direct-conversion errors are.
+struct InputStats {
+    mean: C32,
+    /// power without the mean, and E[x²] without the mean
+    power: f32,
+    square: C32,
+}
+
+avx2_twin! {
+    /// Measured on one block of samples in four, which is plenty and saves reading all of the
+    /// (big) capture from memory once more.
+    fn input_stats(x: &[C32]) -> InputStats = input_stats_body
+}
+#[inline(always)]
+fn input_stats_body(x: &[C32]) -> InputStats {
+    // sums of re, im, re², im², re·im; in f32 within a block, in f64 over the blocks
+    let mut sums = [0f64; 5];
+    let mut n = 0usize;
+    for block in x.chunks_exact(4096).step_by(4) {
+        let mut acc = [[0f32; 8]; 5];
+        for v in block.chunks_exact(8) {
+            for l in 0..8 {
+                let (re, im) = (v[l].re, v[l].im);
+                acc[0][l] += re;
+                acc[1][l] += im;
+                acc[2][l] += re * re;
+                acc[3][l] += im * im;
+                acc[4][l] += re * im;
+            }
+        }
+        for (s, a) in sums.iter_mut().zip(&acc) {
+            *s += a.iter().map(|&v| v as f64).sum::<f64>();
+        }
+        n += block.len();
+    }
+    let [re, im, rr, ii, ri] = sums.map(|s| s / n.max(1) as f64);
+    let (rr, ii, ri) = (rr - re * re, ii - im * im, ri - re * im);
+    InputStats {
+        mean: C32::new(re as f32, im as f32),
+        power: (rr + ii) as f32,
+        square: C32::new((rr - ii) as f32, (2.0 * ri) as f32),
+    }
 }
 
 /// Index of the largest value in `v[lo..hi]` and a parabolic refinement (fractional bin).
@@ -274,47 +459,128 @@ fn estimate_freq_offset(y: &[C32], fs: f64, max: f64) -> (f64, f32) {
 
 // ------------------------------------------------------------------ timing recovery
 
-/// Cubic (4-point Lagrange) interpolation of `y` at fractional index `t`.
-#[inline]
-fn interp(y: &[C32], t: f64) -> C32 {
-    let i = t.floor() as usize;
-    let mu = (t - i as f64) as f32;
-    let (a, b, c, d) = (y[i - 1], y[i], y[i + 1], y[i + 2]);
-    // Lagrange weights for points at −1, 0, 1, 2
-    let w0 = -mu * (mu - 1.0) * (mu - 2.0) / 6.0;
-    let w1 = (mu + 1.0) * (mu - 1.0) * (mu - 2.0) / 2.0;
-    let w2 = -(mu + 1.0) * mu * (mu - 2.0) / 2.0;
-    let w3 = (mu + 1.0) * mu * (mu - 1.0) / 6.0;
-    a * w0 + b * w1 + c * w2 + d * w3
+/// Complex values as separate real and imaginary parts.
+#[derive(Default)]
+struct Split {
+    re: Vec<f32>,
+    im: Vec<f32>,
 }
 
-/// Gardner timing recovery. Returns samples at 2 per symbol: [mid, strobe, mid, strobe, …]
-/// (strobes at odd indices) and the average period correction (fraction) at the end.
-fn gardner(y: &[C32], sps: f64) -> (Vec<C32>, f64) {
-    let n = y.len();
-    let mut out = Vec::with_capacity((n as f64 / sps * 2.0) as usize + 4);
+impl Split {
+    fn with_capacity(n: usize) -> Self {
+        Self { re: Vec::with_capacity(n), im: Vec::with_capacity(n) }
+    }
+    fn len(&self) -> usize {
+        self.re.len()
+    }
+    fn get(&self, i: usize) -> C32 {
+        C32::new(self.re[i], self.im[i])
+    }
+}
+
+/// The matched filter at any point between two samples: a table of taps for [`PHASES`] steps from
+/// one sample to the next. The nearest step is at most 1/256 sample off, which puts the error
+/// some 55 dB below the signal.
+struct Interpolator {
+    /// taps per step
+    len: usize,
+    /// `PHASES + 1` rows of taps, every tap twice (see [`fir_sum`])
+    rows: Vec<f32>,
+}
+
+const PHASES: usize = 128;
+
+impl Interpolator {
+    fn new(sps: f64) -> Self {
+        let len = (16.0 * sps).ceil() as usize;
+        let len = len.next_multiple_of(LANES / 2);
+        let mut rows = Vec::with_capacity((PHASES + 1) * 2 * len);
+        for p in 0..=PHASES {
+            let mu = p as f64 / PHASES as f64;
+            // the first tap goes with the sample len/2 − 1 before the one at or before the point
+            let h: Vec<f64> = (0..len)
+                .map(|i| rrc((i as f64 - (len / 2 - 1) as f64 - mu) / sps, ROLLOFF))
+                .collect();
+            let s: f64 = h.iter().sum();
+            rows.extend(h.iter().flat_map(|v| [(v / s) as f32; 2]));
+        }
+        Self { len, rows }
+    }
+    /// The filtered signal at sample position `t`, for len/2 ≤ t < samples − len/2.
+    #[inline(always)]
+    fn at(&self, x: &[f32], t: f64, fir: &impl Fn(&[f32], &[f32]) -> C32) -> C32 {
+        let i = t as usize;
+        let row = ((t - i as f64) * PHASES as f64 + 0.5) as usize;
+        let first = i + 1 - self.len / 2;
+        let n = 2 * self.len;
+        fir(&x[2 * first..2 * first + n], &self.rows[row * n..(row + 1) * n])
+    }
+}
+
+/// Corrections for the received samples. They are applied to the matched filter's output, where
+/// they give the same as on its input (its taps are real), on fewer samples.
+struct Corrections {
+    mean: C32,
+    /// what to take off of the conjugate signal (the I/Q image)
+    beta: C32,
+    /// what undoes the carrier offset, turns per sample
+    turn: f64,
+}
+
+impl Corrections {
+    /// Corrects the value `v` at sample position `t`.
+    #[inline(always)]
+    fn apply(&self, v: C32, t: f64) -> C32 {
+        let v = v - self.mean;
+        let v = v - self.beta * v.conj();
+        // whole turns are taken off in f64 (no drift)
+        let turns = self.turn * t;
+        let part = (turns - turns as i64 as f64) as f32;
+        let (c, s) = cos_sin(part * 2.0 * std::f32::consts::PI);
+        v * C32::new(c, s)
+    }
+}
+
+avx2_twin! {
+    /// Matched filter and Gardner timing recovery. `power`: of the filtered signal. Returns
+    /// samples at 2 per symbol: [mid, strobe, mid, strobe, …] (strobes at odd indices) and the
+    /// average period correction (fraction) at the end.
+    fn gardner(x: &[C32], sps: f64, fix: &Corrections, power: f32) -> (Split, f64) = gardner_body, fir sum
+}
+#[inline(always)]
+fn gardner_body(
+    x: &[C32],
+    sps: f64,
+    fix: &Corrections,
+    power: f32,
+    fir: impl Fn(&[f32], &[f32]) -> C32,
+) -> (Split, f64) {
+    let filter = Interpolator::new(sps);
+    let n = x.len();
+    let x = as_floats(x);
+    let mut out = Split::with_capacity((n as f64 / sps * 2.02) as usize + 4);
     // normalise the error by the signal power so the loop gain doesn't depend on the level
-    let pwr = y.iter().step_by(7).map(|c| c.norm_sqr()).sum::<f32>() / (n / 7).max(1) as f32;
-    let norm = 1.0 / pwr.max(1e-20) as f64;
+    let norm = 1.0 / power.max(1e-20) as f64;
     // loop gains (per symbol): proportional and integral. Small: the clock offset is found
     // by the integrator in a few thousand symbols, and the pattern jitter of Gardner's
     // detector at α = 0.15 stays well below the 256-QAM decision distance.
     let kp = knob("KP", 4e-3) as f64;
     let ki = knob("KI", 4e-6) as f64;
     let mut integ = 0.0f64;
-    let mut t = 8.0f64; // position of the next mid-point sample
+    let edge = (filter.len / 2) as f64;
+    let mut t = edge; // position of the next mid-point sample
     let mut prev = C32::new(0.0, 0.0);
-    while t + sps + 4.0 < n as f64 {
-        let mid = interp(y, t);
+    while t + sps + edge + 4.0 < n as f64 {
+        let mid = fix.apply(filter.at(x, t, &fir), t);
         let ts = t + 0.5 * sps * (1.0 + integ);
-        let st = interp(y, ts);
+        let st = fix.apply(filter.at(x, ts, &fir), ts);
         // Gardner: e = Re{(y[k−1] − y[k]) · conj(y[k−½])}; e < 0 means sampling late
         let e = ((prev - st) * mid.conj()).re as f64 * norm;
         let e = e.clamp(-2.0, 2.0);
         integ += ki * e;
         integ = integ.clamp(-0.01, 0.01);
-        out.push(mid);
-        out.push(st);
+        out.re.extend([mid.re, st.re]);
+        out.im.extend([mid.im, st.im]);
         prev = st;
         t = ts + 0.5 * sps * (1.0 + integ + kp * e);
     }
@@ -326,14 +592,6 @@ fn gardner(y: &[C32], sps: f64) -> (Vec<C32>, f64) {
 /// Grid scale: a square M-QAM with odd coordinates ±1, ±3, … has average power 2(M−1)/3.
 fn grid_scale(order: u32) -> f32 {
     (2.0 * (order as f32 - 1.0) / 3.0).sqrt()
-}
-
-/// Nearest odd coordinate for `v` (already in grid units) with `half` levels per side.
-#[inline]
-fn slice_axis(v: f32, levels: i32) -> i32 {
-    // odd values: 2·round((v−1)/2)+1, clamped to ±(2·levels−1)
-    let k = ((v - 1.0) * 0.5).round() as i32;
-    (2 * k + 1).clamp(-(2 * levels - 1), 2 * levels - 1)
 }
 
 /// Equaliser length in T/2 taps (32 symbols) and the position of the main tap. Most of the
@@ -352,15 +610,28 @@ pub fn knob(name: &str, default: f32) -> f32 {
 
 /// Fractionally spaced, *widely linear* equaliser with its phase loop.
 ///
-/// Widely linear: besides the usual taps `w` on the signal it has taps `v` on the conjugate
-/// signal. A zero-IF receiver like the HackRF has a small gain/phase mismatch between its I
-/// and Q paths, which adds a mirror image of the channel onto itself (the channel sits on
-/// 0 Hz, so its image falls right on top of it); the `v` taps learn to cancel that image,
-/// which an ordinary equaliser can't.
+/// Widely linear: it has taps for the signal and for the conjugate signal. A zero-IF receiver
+/// like the HackRF has a small gain/phase mismatch between its I and Q paths, which adds a mirror
+/// image of the channel onto itself (the channel sits on 0 Hz, so its image falls right on top of
+/// it); the conjugate taps learn to cancel that image, which an ordinary equaliser can't.
+///
+/// Taps w on the signal and v on the conjugate signal are the same as four real filters, from
+/// each of the input's parts to each of the output's:
+///
+/// ```text
+/// re = Σ rr·x.re + ri·x.im     rr = w.re + v.re    ri = v.im − w.im
+/// im = Σ ir·x.re + ii·x.im     ir = w.im + v.im    ii = w.re − v.re
+/// ```
+///
+/// which is half the arithmetic, and the LMS steps for w (err·x*) and v (err·x) together are
+/// just 2·err.re·x.re, 2·err.re·x.im, 2·err.im·x.re and 2·err.im·x.im.
 #[derive(Clone)]
 struct Equalizer {
-    w: [C32; NTAPS],
-    v: [C32; NTAPS],
+    /// in the order of the samples: element i belongs to tap NTAPS − 1 − i
+    rr: [f32; NTAPS],
+    ri: [f32; NTAPS],
+    ir: [f32; NTAPS],
+    ii: [f32; NTAPS],
     theta: f32,
     freq: f32,
     /// phase loop gains (per symbol)
@@ -372,11 +643,13 @@ struct Equalizer {
 
 impl Equalizer {
     fn new() -> Self {
-        let mut w = [C32::new(0.0, 0.0); NTAPS];
-        w[CENTER] = C32::new(1.0, 0.0);
+        let mut one = [0.0; NTAPS];
+        one[NTAPS - 1 - CENTER] = 1.0;
         Self {
-            w,
-            v: [C32::new(0.0, 0.0); NTAPS],
+            rr: one,
+            ri: [0.0; NTAPS],
+            ir: [0.0; NTAPS],
+            ii: one,
             theta: 0.0,
             freq: 0.0,
             ka: knob("KA", 0.15),
@@ -384,113 +657,155 @@ impl Equalizer {
             wl: knob("WL", 1.0) > 0.5,
         }
     }
-    /// Filter output for symbol k: taps over z[2k+2 ..= 2k+1+NTAPS]; tap CENTER sits on the
-    /// strobe sample 2k+1+NTAPS−CENTER (odd, because NTAPS − CENTER is even).
-    #[inline]
-    fn output(&self, z: &[C32], k: usize) -> C32 {
-        let base = 2 * k + 1 + NTAPS;
-        // the NTAPS samples as a fixed-size array (no bounds checks in the loop); tap i sits
-        // on z[base − i] = xs[NTAPS − 1 − i]
-        let xs: &[C32; NTAPS] = z[base + 1 - NTAPS..=base].try_into().unwrap();
-        // w·x + v·x* written out in real arithmetic, summed in 8 lanes so the compiler can
-        // use SIMD (a single running sum can't be reordered)
-        let mut ar = [0f32; 8];
-        let mut ai = [0f32; 8];
-        for i in 0..NTAPS {
-            let x = xs[NTAPS - 1 - i];
-            let (w, v) = (self.w[i], self.v[i]);
-            ar[i % 8] += (w.re + v.re) * x.re + (v.im - w.im) * x.im;
-            ai[i % 8] += (w.im + v.im) * x.re + (w.re - v.re) * x.im;
+    /// The samples under the taps for symbol k, z[2k+2 ..= 2k+1+NTAPS], as fixed-size arrays (no
+    /// bounds checks in the loops). Tap CENTER sits on the strobe sample 2k+1+NTAPS−CENTER (odd,
+    /// because NTAPS − CENTER is even).
+    #[inline(always)]
+    fn window(z: &Split, k: usize) -> (&[f32; NTAPS], &[f32; NTAPS]) {
+        let at = 2 * k + 2..2 * k + 2 + NTAPS;
+        (z.re[at.clone()].try_into().unwrap(), z.im[at].try_into().unwrap())
+    }
+    /// Filter output for symbol k.
+    #[inline(always)]
+    fn output(&self, z: &Split, k: usize) -> C32 {
+        let (xr, xi) = Self::window(z, k);
+        // summed in 16 lanes so the compiler can use the vector unit (it may not reorder a
+        // single running sum)
+        let mut re = [0f32; 16];
+        let mut im = [0f32; 16];
+        for i in (0..NTAPS).step_by(16) {
+            for l in 0..16 {
+                re[l] += self.rr[i + l] * xr[i + l] + self.ri[i + l] * xi[i + l];
+                im[l] += self.ir[i + l] * xr[i + l] + self.ii[i + l] * xi[i + l];
+            }
         }
-        C32::new(ar.iter().sum(), ai.iter().sum())
+        let (re, im) = (folded(&re), folded(&im));
+        C32::new(re[0] + re[1] + re[2] + re[3], im[0] + im[1] + im[2] + im[3])
     }
     /// LMS-type update with error `err` (desired − output, in signal units) and step `mu`.
     /// `wl`: also adapt the conjugate taps. Not during CMA: the modulus of s* is that of s,
     /// so a blind widely linear equaliser can drift towards a mix of s and s*.
-    #[inline]
-    fn update(&mut self, z: &[C32], k: usize, err: C32, mu: f32, wl: bool) {
-        let base = 2 * k + 1 + NTAPS;
-        let xs: &[C32; NTAPS] = z[base + 1 - NTAPS..=base].try_into().unwrap();
-        let e = err * mu;
-        for i in 0..NTAPS {
-            let x = xs[NTAPS - 1 - i];
-            self.w[i] += e * x.conj();
-        }
+    #[inline(always)]
+    fn update(&mut self, z: &Split, k: usize, err: C32, mu: f32, wl: bool) {
+        let (xr, xi) = Self::window(z, k);
         if wl {
+            let (a, b) = (2.0 * mu * err.re, 2.0 * mu * err.im);
             for i in 0..NTAPS {
-                let x = xs[NTAPS - 1 - i];
-                self.v[i] += e * x;
+                self.rr[i] += a * xr[i];
+                self.ri[i] += a * xi[i];
+                self.ir[i] += b * xr[i];
+                self.ii[i] += b * xi[i];
+            }
+        } else {
+            let (a, b) = (mu * err.re, mu * err.im);
+            for i in 0..NTAPS {
+                // the step of w alone: err·x*
+                let (re, im) = (a * xr[i] + b * xi[i], b * xr[i] - a * xi[i]);
+                self.rr[i] += re;
+                self.ii[i] += re;
+                self.ir[i] += im;
+                self.ri[i] -= im;
             }
         }
     }
     /// Number of symbols available in `z`.
-    fn symbols(z: &[C32]) -> usize {
+    fn symbols(z: &Split) -> usize {
         (z.len().saturating_sub(NTAPS + 2)) / 2
     }
 
-    /// Blind CMA over symbols `k0..k1`. `r2` = E|a|⁴ / E|a|² of the constellation.
-    fn cma(&mut self, z: &[C32], k0: usize, k1: usize, r2: f32, mu: f32) {
-        for k in k0..k1 {
+    /// Sets the phase loop from the outputs for the last symbols before `k`: the fourth power
+    /// takes the data out of a square QAM's phase, but for quarter turns (which the differential
+    /// code of the quadrants allows for). Left to find the phase by itself, the decision-directed
+    /// loop sometimes never does with 256-QAM: it only pulls in when it starts close.
+    fn aim(&mut self, z: &Split, k: usize) {
+        let sum = (k.saturating_sub(1000)..k).fold(C32::new(0.0, 0.0), |sum, k| {
             let y = self.output(z, k);
-            let e = y * (r2 - y.norm_sqr());
-            self.update(z, k, e, mu, false);
-        }
+            sum + (y * y) * (y * y)
+        });
+        // E[a⁴] of a square QAM is negative
+        self.theta = (-sum).arg() / 4.0;
+        self.freq = 0.0;
     }
 
-    /// Decision-directed equalisation with a 2nd-order phase loop over `k0..k1`. Collects
-    /// decisions (`dec`), points (`pts`, unit power), and returns the MER over the last half.
-    #[allow(clippy::too_many_arguments)]
+    /// Blind CMA over symbols `k0..k1`. `r2` = E|a|⁴ / E|a|² of the constellation.
+    fn cma(&mut self, z: &Split, k0: usize, k1: usize, r2: f32, mu: f32) {
+        cma(self, z, k0, k1, r2, mu);
+    }
+
+    /// Decision-directed equalisation with a 2nd-order phase loop over `k0..k1`. Adds the points
+    /// (unit power) to `pts`, and returns the MER over the last half.
+    fn dd(&mut self, z: &Split, k0: usize, k1: usize, order: u32, mu: f32, pts: Option<&mut Vec<C32>>) -> f32 {
+        dd(self, z, k0, k1, order, mu, pts)
+    }
+}
+
+avx2_twin! {
+    /// [`Equalizer::cma`]
+    fn cma(eq: &mut Equalizer, z: &Split, k0: usize, k1: usize, r2: f32, mu: f32) = cma_body
+}
+#[inline(always)]
+fn cma_body(eq: &mut Equalizer, z: &Split, k0: usize, k1: usize, r2: f32, mu: f32) {
+    for k in k0..k1 {
+        let y = eq.output(z, k);
+        let e = y * (r2 - y.norm_sqr());
+        eq.update(z, k, e, mu, false);
+    }
+}
+
+avx2_twin! {
+    /// [`Equalizer::dd`]
     fn dd(
-        &mut self,
-        z: &[C32],
+        eq: &mut Equalizer,
+        z: &Split,
         k0: usize,
         k1: usize,
         order: u32,
         mu: f32,
-        mut dec: Option<&mut Vec<Decision>>,
-        mut pts: Option<&mut Vec<C32>>,
-    ) -> f32 {
-        let levels = ((order as f32).sqrt() as i32) / 2;
-        let scale = grid_scale(order);
-        let (ka, kb) = (self.ka, self.kb);
-        let mut es = 0f64;
-        let mut ss = 0f64;
-        let half = k0 + (k1 - k0) / 2;
-        for k in k0..k1 {
-            let raw = self.output(z, k);
-            let rot = C32::new(self.theta.cos(), -self.theta.sin());
-            let y = raw * rot * scale; // grid units
-            let dd = decide(y, levels);
-            let d = C32::new(dd.x as f32, dd.y as f32);
-            let err = d - y;
-            // phase error: angle of y relative to the decision
-            let pe = (y * d.conj()).im / d.norm_sqr().max(1.0);
-            self.freq += kb * pe;
-            self.theta += self.freq + ka * pe;
-            if self.theta > std::f32::consts::PI {
-                self.theta -= 2.0 * std::f32::consts::PI;
-            } else if self.theta < -std::f32::consts::PI {
-                self.theta += 2.0 * std::f32::consts::PI;
-            }
-            // LMS on the un-rotated error, back in signal units
-            let e_sig = err * rot.conj() * (1.0 / scale);
-            self.update(z, k, e_sig, mu, self.wl);
-            if k >= half {
-                es += err.norm_sqr() as f64;
-                ss += d.norm_sqr() as f64;
-            }
-            if let Some(v) = dec.as_deref_mut() {
-                v.push(dd);
-            }
-            if let Some(p) = pts.as_deref_mut() {
-                p.push(y * (1.0 / scale));
-            }
+        pts: Option<&mut Vec<C32>>,
+    ) -> f32 = dd_body
+}
+#[inline(always)]
+fn dd_body(eq: &mut Equalizer, z: &Split, k0: usize, k1: usize, order: u32, mu: f32, mut pts: Option<&mut Vec<C32>>) -> f32 {
+    use std::f32::consts::PI;
+    let top = top_level(order);
+    let scale = grid_scale(order);
+    let (ka, kb, wl) = (eq.ka, eq.kb, eq.wl);
+    let mut es = 0f64;
+    let mut ss = 0f64;
+    let half = k0 + (k1 - k0) / 2;
+    for k in k0..k1 {
+        let raw = eq.output(z, k);
+        let (c, s) = cos_sin(eq.theta);
+        let rot = C32::new(c, -s);
+        let y = raw * rot * scale; // grid units
+        let d = C32::new(slice_axis(y.re, top).0, slice_axis(y.im, top).0);
+        let err = d - y;
+        // phase error: angle of y relative to the decision
+        let pe = (y * d.conj()).im / d.norm_sqr().max(1.0);
+        eq.freq += kb * pe;
+        eq.theta += eq.freq + ka * pe;
+        if eq.theta > PI {
+            eq.theta -= 2.0 * PI;
+        } else if eq.theta < -PI {
+            eq.theta += 2.0 * PI;
         }
-        if es <= 0.0 {
-            return 60.0;
+        // LMS on the un-rotated error, back in signal units
+        let e_sig = err * rot.conj() * (1.0 / scale);
+        eq.update(z, k, e_sig, mu, wl);
+        if k >= half {
+            es += err.norm_sqr() as f64;
+            ss += d.norm_sqr() as f64;
         }
-        (10.0 * (ss / es).log10()) as f32
+        if let Some(p) = pts.as_deref_mut() {
+            p.push(y * (1.0 / scale));
+        }
     }
+    mer(ss, es)
+}
+
+/// MER in dB from the summed powers of the sent symbols and of the errors.
+fn mer(signal: f64, error: f64) -> f32 {
+    if error > 0.0 { (10.0 * (signal / error).log10()) as f32 } else { 60.0 }
 }
 
 // ------------------------------------------------------------------ the receiver
@@ -511,40 +826,31 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
         r.notes.push("capture too short".into());
         return r;
     }
-    // --- DC: the HackRF's LO leakage sits right in the middle of the channel; subtract it
-    let mean = x.iter().fold(C32::new(0.0, 0.0), |a, &b| a + b) / x.len() as f32;
-    // power and E[x²] from every third sample, DC removed on the fly (no copy of the
-    // capture yet: these buffers are big and the memory traffic is what limits the speed
-    // when many captures are decoded at once)
-    let n3 = (x.len() / 3).max(1) as f32;
-    let (pwr, m2) = x.iter().step_by(3).fold((0f32, C32::new(0.0, 0.0)), |(p, m), &c| {
-        let d = c - mean;
-        (p + d.norm_sqr(), m + d * d)
-    });
-    let (pwr, m2) = (pwr / n3, m2 / n3);
-    r.level_db = 10.0 * pwr.max(1e-20).log10();
+    // --- DC: the HackRF's LO leakage sits right in the middle of the channel; it gets subtracted
+    let stats = input_stats(x);
+    r.level_db = 10.0 * stats.power.max(1e-20).log10();
     // --- I/Q imbalance, first order: a proper (circular) signal has E[x²] = 0; a gain/phase
     // mismatch r = μs + νs* makes E[r²] ≈ 2·μν·E|s|². Removing β·r* with β = E[r²] / 2E|r|²
     // cancels most of the mirror image; the widely linear equaliser cleans up the rest.
-    let beta = m2 / (2.0 * pwr.max(1e-20));
+    let beta = stats.square / (2.0 * stats.power.max(1e-20));
     let beta = if knob("IQ", 1.0) > 0.5 { beta } else { C32::new(0.0, 0.0) };
-    // DC and image removed in one pass
-    let xs: Vec<C32> = x
-        .iter()
-        .map(|&c| {
-            let d = c - mean;
-            d - beta * d.conj()
-        })
-        .collect();
     r.notes.push(format!(
         "I/Q image {:.1} dBc corrected",
         20.0 * beta.norm().max(1e-6).log10()
     ));
+    // the start of the capture with both corrections, for the two estimates below
+    let head: Vec<C32> = x[..x.len().min(1 << 19)]
+        .iter()
+        .map(|&c| {
+            let d = c - stats.mean;
+            d - beta * d.conj()
+        })
+        .collect();
 
     // --- symbol rate. Look at |x|² after a wide channel filter (rejects the neighbours,
     // which have their own symbol-rate lines).
     let pre = rrc_taps(fs / 7.0e6, 0.35, 8);
-    let xf = fir_parallel(&xs[..xs.len().min(1 << 19)], &pre);
+    let xf = fir_parallel(&head, &pre);
     let (rs_est, line_db) = estimate_symbol_rate(&xf, fs, 5.0e6, 7.2e6);
     r.rate_line_db = line_db;
     drop(xf);
@@ -565,32 +871,30 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
     let sps = fs / rs;
     lap("DC, I/Q, symbol rate");
 
-    // --- matched filter
+    // --- coarse carrier offset, after the matched filter
     let taps = rrc_taps(sps, ROLLOFF, 10);
-    let mut y = fir_parallel(&xs, &taps);
-    drop(xs);
-
-    // --- coarse carrier offset, then derotate (f64 phase accumulator, no drift)
+    let y = fir_parallel(&head[..head.len().min((1 << 18) + 4096)], &taps);
     let (df, fline) = estimate_freq_offset(&y, fs, 200e3);
     r.freq_offset = df;
     r.notes.push(format!("carrier offset {df:+.0} Hz (x⁴ line {fline:.1} dB)"));
-    let w = -2.0 * std::f64::consts::PI * df / fs;
-    for (i, v) in y.iter_mut().enumerate() {
-        let ph = w * i as f64;
-        *v *= C32::new(ph.cos() as f32, ph.sin() as f32);
-    }
+    let power = y.iter().map(|c| c.norm_sqr()).sum::<f32>() / y.len() as f32;
+    drop((head, y));
+    lap("carrier offset");
 
-    lap("matched filter, carrier offset");
-    // --- timing recovery
-    let (mut z, integ) = gardner(&y, sps);
-    lap("timing recovery");
-    drop(y);
+    // --- matched filter and timing recovery
+    let fix = Corrections {
+        mean: stats.mean,
+        beta,
+        turn: -df / fs,
+    };
+    let (mut z, integ) = gardner(x, sps, &fix, power);
+    lap("matched filter, timing recovery");
     r.clock_ppm = integ * 1e6;
     // normalise to unit power
-    let p = z.iter().skip(1).step_by(2).map(|c| c.norm_sqr()).sum::<f32>()
-        / (z.len() / 2).max(1) as f32;
-    let g = 1.0 / p.max(1e-20).sqrt();
-    z.iter_mut().for_each(|c| *c *= g);
+    let p = (0..z.len() / 2).map(|k| z.get(2 * k + 1).norm_sqr() as f64).sum::<f64>()
+        / (z.len() / 2).max(1) as f64;
+    let g = 1.0 / p.max(1e-20).sqrt() as f32;
+    z.re.iter_mut().chain(z.im.iter_mut()).for_each(|v| *v *= g);
     let nsym = Equalizer::symbols(&z);
     if nsym < 60_000 {
         r.notes.push("too few symbols".into());
@@ -627,17 +931,18 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
             println!("block phase {:.1}°", ph.to_degrees());
         }
         save_png(&out, "catv_cma_blockrot.png");
-        let pre: Vec<C32> = (ncma..ncma + 20_000).map(|k| z[2 * k + 1 + NTAPS - CENTER]).collect();
+        let pre: Vec<C32> = (ncma..ncma + 20_000).map(|k| z.get(2 * k + 1 + NTAPS - CENTER)).collect();
         save_png(&pre, "catv_pre.png");
     }
 
     lap("CMA");
     // --- order: try each from the CMA state on the same stretch, keep the best MER
     let ntry = 25_000.min((nsym - ncma) / 2);
+    eq.aim(&z, ncma);
     let mut best = (0u32, -99f32, eq.clone());
     for order in [16u32, 64, 256] {
         let mut e = eq.clone();
-        let mer = e.dd(&z, ncma, ncma + ntry, order, knob("MU_DD1", 2e-4), None, None);
+        let mer = e.dd(&z, ncma, ncma + ntry, order, knob("MU_DD1", 2e-4), None);
         r.mer_by_order.push((order, mer));
         if mer > best.1 {
             best = (order, mer, e);
@@ -654,8 +959,7 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
 
     // --- the rest of the capture: decisions and the constellation
     let k0 = ncma + ntry;
-    let mut dec = Vec::new();
-    let mut pts = Vec::new();
+    let mut pts = Vec::with_capacity(nsym - k0);
     // In blocks of 20 000 symbols. A decision-directed loop that loses lock (a burst of noise,
     // a cycle slip) can wander off for good; when a block's MER falls well below the best
     // block so far, the equaliser and phase loop are put back to the state after the last good
@@ -672,18 +976,14 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
         if k1 - k < 2000 {
             break;
         }
-        let m = eq.dd(
-            &z,
-            k,
-            k1,
-            order,
-            mu,
-            want_decisions.then_some(&mut dec),
-            Some(&mut pts),
-        );
+        let m = eq.dd(&z, k, k1, order, mu, Some(&mut pts));
         if m < best_mer - 4.0 && best_mer >= locked_mer {
             eq = good.clone();
+            eq.aim(&z, k1);
             restores += 1;
+        } else if m < locked_mer {
+            // not locked yet: start the phase loop again
+            eq.aim(&z, k1);
         } else {
             good = eq.clone();
             best_mer = best_mer.max(m);
@@ -699,17 +999,22 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
     // --- second pass on the phase. The loop above is causal: it can only react to phase noise
     // after it happened. Offline we can do better: take each symbol's residual phase against its
     // decision, smooth it with a centred (zero-lag) moving average, take that out, decide again.
+    drop(z);
     let w = knob("SMOOTH", 8.0) as usize;
+    let mut dec = Vec::new();
     if w > 0 && pts.len() > 4 * w {
-        let (m2, newdec) = smooth_phase(&pts, order, w, &mut pts.clone());
+        let mut smooth = vec![C32::new(0.0, 0.0); pts.len()];
+        let (m2, d) = refine_phase(&pts, order, &[], w, Some(&mut smooth));
         if m2 > mer {
             r.notes.push(format!("phase smoothing: MER {mer:.1} → {m2:.1} dB"));
             mer = m2;
-            if want_decisions {
-                dec = newdec.0;
-            }
-            pts = newdec.1;
+            dec = d;
+            pts = smooth;
         }
+    }
+    if want_decisions && dec.is_empty() {
+        let (top, scale) = (top_level(order), grid_scale(order));
+        dec = pts.iter().map(|&p| Decision::of(p * scale, top)).collect();
     }
     lap("phase smoothing");
     if restores > 0 {
@@ -733,102 +1038,179 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
     r.points = pts[pts.len() - keep..].to_vec();
     if want_decisions {
         r.symbols = pts;
+        r.decisions = dec;
     }
-    r.decisions = dec;
     r
 }
 
-/// Development: error split into radial / tangential parts per amplitude ring, and the
-/// error spectrum's shape (white noise vs phase noise), printed to stdout.
-/// Zero-lag phase smoothing (see the second pass in `demodulate`): returns the new MER and
-/// (decisions, points). `scratch` is reused for the corrected points.
-#[allow(clippy::type_complexity)]
-fn smooth_phase(pts: &[C32], order: u32, w: usize, scratch: &mut Vec<C32>) -> (f32, (Vec<Decision>, Vec<C32>)) {
-    let levels = ((order as f32).sqrt() as i32) / 2;
-    let scale = grid_scale(order);
-    // residual phase per symbol as a unit phasor weighted by |d|² (outer points tell the
-    // phase best), summed over a sliding window → angle of the sum = smoothed phase
-    let n = pts.len();
-    let mut ph: Vec<C32> = Vec::with_capacity(n);
-    for p in pts {
-        let y = *p * scale;
-        let d = C32::new(slice_axis(y.re, levels) as f32, slice_axis(y.im, levels) as f32);
-        ph.push(y * d.conj());
-    }
-    let mut prefix = Vec::with_capacity(n + 1);
-    prefix.push(C32::new(0.0, 0.0));
-    for v in &ph {
-        let last = *prefix.last().unwrap();
-        prefix.push(last + v);
-    }
-    scratch.clear();
-    let mut dec = Vec::with_capacity(n);
-    let (mut es, mut ss) = (0f64, 0f64);
-    for k in 0..n {
-        let a = k.saturating_sub(w);
-        let b = (k + w + 1).min(n);
-        let sum = prefix[b] - prefix[a];
-        let rot = if sum.norm() > 0.0 { sum.conj() / sum.norm() } else { C32::new(1.0, 0.0) };
-        let y = pts[k] * rot * scale;
-        let dd = decide(y, levels);
-        let d = C32::new(dd.x as f32, dd.y as f32);
-        es += (d - y).norm_sqr() as f64;
-        ss += d.norm_sqr() as f64;
-        dec.push(dd);
-        scratch.push(y * (1.0 / scale));
-    }
-    let mer = if es > 0.0 { (10.0 * (ss / es).log10()) as f32 } else { 60.0 };
-    (mer, (dec, std::mem::take(scratch)))
+/// Symbols handled at a time by [`refine_phase`].
+const REFINE_BLOCK: usize = 1024;
+
+/// Zero-lag phase correction: takes each symbol's phase error against what was sent, averages it
+/// over the symbol and its `w` neighbours on either side, takes that out and decides again.
+///
+/// Without `known` (empty) "what was sent" is the decision. Later passes give the symbols known
+/// from packets that Reed-Solomon corrected (see `fec::TsDecoder`): inside a burst of phase noise
+/// the decisions themselves go wrong and drag the phase estimate along with them; the known
+/// symbols (about 3 in 4 at the HackRF's ~29 dB MER) don't.
+///
+/// Returns the MER (against the known symbols where known) and the decisions, and stores the
+/// corrected points in `out`, if given.
+pub fn refine_phase(
+    pts: &[C32],
+    order: u32,
+    known: &[Decision],
+    w: usize,
+    out: Option<&mut [C32]>,
+) -> (f32, Vec<Decision>) {
+    let known_weight = knob("KNOWN_W", 16.0);
+    let mut dec = vec![Decision::UNKNOWN; pts.len()];
+    let part = part_len(pts.len(), REFINE_BLOCK);
+    let mut points = out.map(|o| o.chunks_mut(part));
+    let jobs = dec
+        .chunks_mut(part)
+        .enumerate()
+        .map(|(i, d)| (i * part, d, points.as_mut().and_then(|p| p.next()).unwrap_or_default()))
+        .collect();
+    let sums = in_parallel(jobs, |(start, dec, out)| {
+        refine_part(&Refine { pts, order, known, w, known_weight }, start, dec, out)
+    });
+    let (ss, es) = sums.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+    (mer(ss, es), dec)
 }
 
-/// Data-aided second pass on the phase. Like the smoothing pass, but where the transmitted
-/// symbol is known (from packets Reed-Solomon corrected, see `fec::known_decisions`) the
-/// residual phase is measured against that symbol instead of the decision. Inside a burst of
-/// phase noise the decisions themselves go wrong and drag the phase estimate along with them;
-/// the known symbols (about 3 in 4 at the HackRF's ~29 dB MER) don't.
-/// Returns the new MER (against the known symbols where known), decisions and points.
-pub fn refine_phase(pts: &[C32], order: u32, known: &[Option<Decision>], w: usize) -> (f32, Vec<Decision>, Vec<C32>) {
-    let levels = ((order as f32).sqrt() as i32) / 2;
-    let scale = grid_scale(order);
-    let n = pts.len().min(known.len());
-    // residual phasor per symbol, weighted by |d|² (outer points tell the phase best); known
-    // symbols get a higher weight since they can't be wrong
-    let kw = knob("KNOWN_W", 16.0);
-    let mut prefix = Vec::with_capacity(n + 1);
-    prefix.push(C32::new(0.0, 0.0));
-    for k in 0..n {
-        let y = pts[k] * scale;
-        let v = match known[k] {
-            Some(d) => y * C32::new(d.x as f32, d.y as f32).conj() * kw,
-            None => {
-                let d = C32::new(slice_axis(y.re, levels) as f32, slice_axis(y.im, levels) as f32);
-                y * d.conj()
+/// The input of [`refine_phase`].
+struct Refine<'a> {
+    pts: &'a [C32],
+    order: u32,
+    known: &'a [Decision],
+    w: usize,
+    known_weight: f32,
+}
+
+avx2_twin! {
+    /// [`refine_phase`] for the symbols from `start` that go into `dec` (and `out`, if that isn't
+    /// empty). Returns the summed powers of the sent symbols and of the errors.
+    fn refine_part(r: &Refine, start: usize, dec: &mut [Decision], out: &mut [C32]) -> (f64, f64) = refine_part_body
+}
+#[inline(always)]
+fn refine_part_body(r: &Refine, start: usize, dec: &mut [Decision], out: &mut [C32]) -> (f64, f64) {
+    let top = top_level(r.order);
+    let scale = grid_scale(r.order);
+    let n = r.pts.len();
+    let (mut signal, mut error) = (0f64, 0f64);
+    // for the block's symbols and `w` more on either side: the point (grid units) and the running
+    // sum of (point · conj(sent)), whose angle is the phase error. Its length grows with |sent|²,
+    // which is as it should be: outer points tell the phase best. The sum starts again for every
+    // block and is in f64: over a whole capture the rounding errors would outgrow the short
+    // stretches that are taken from it.
+    let room = REFINE_BLOCK + 2 * r.w + 1;
+    let (mut yr, mut yi) = (vec![0f32; room], vec![0f32; room]);
+    let (mut pr, mut pi) = (vec![0f32; room], vec![0f32; room]);
+    let (mut sr, mut si) = (vec![0f64; room], vec![0f64; room]);
+    let (mut kx, mut ky) = (vec![0f32; room], vec![0f32; room]);
+    let (mut ar, mut ai) = ([0f32; REFINE_BLOCK], [0f32; REFINE_BLOCK]);
+    let (mut dx, mut dy, mut dm) = ([0f32; REFINE_BLOCK], [0f32; REFINE_BLOCK], [0f32; REFINE_BLOCK]);
+    for (b, dec) in dec.chunks_mut(REFINE_BLOCK).enumerate() {
+        let k0 = start + b * REFINE_BLOCK;
+        let len = dec.len();
+        let from = k0.saturating_sub(r.w);
+        let to = (k0 + len + r.w).min(n);
+        let m = to - from;
+        for (i, p) in r.pts[from..to].iter().enumerate() {
+            yr[i] = p.re * scale;
+            yi[i] = p.im * scale;
+        }
+        kx[..m].fill(0.0);
+        for (i, d) in r.known.iter().take(to).skip(from).enumerate() {
+            kx[i] = d.x as f32;
+            ky[i] = d.y as f32;
+        }
+        {
+            let (yr, yi, kx, ky) = (&yr[..m], &yi[..m], &kx[..m], &ky[..m]);
+            let (pr, pi) = (&mut pr[..m], &mut pi[..m]);
+            for i in 0..m {
+                let known = kx[i] != 0.0;
+                let dx = if known { kx[i] } else { slice_axis(yr[i], top).0 };
+                let dy = if known { ky[i] } else { slice_axis(yi[i], top).0 };
+                // known symbols get a higher weight since they can't be wrong
+                let weight = if known { r.known_weight } else { 1.0 };
+                pr[i] = (yr[i] * dx + yi[i] * dy) * weight;
+                pi[i] = (yi[i] * dx - yr[i] * dy) * weight;
             }
-        };
-        let last = *prefix.last().unwrap();
-        prefix.push(last + v);
+        }
+        let (mut a, mut b) = (0f64, 0f64);
+        for i in 0..m {
+            a += pr[i] as f64;
+            b += pi[i] as f64;
+            sr[i + 1] = a;
+            si[i + 1] = b;
+        }
+        let lead = k0 - from;
+        if lead == r.w && to == k0 + len + r.w {
+            // the whole window is there for all of the block's symbols
+            let ends = 2 * r.w + 1;
+            let (lo, hi) = (&sr[..len], &sr[ends..ends + len]);
+            for (a, (lo, hi)) in ar.iter_mut().zip(lo.iter().zip(hi)) {
+                *a = (hi - lo) as f32;
+            }
+            let (lo, hi) = (&si[..len], &si[ends..ends + len]);
+            for (a, (lo, hi)) in ai.iter_mut().zip(lo.iter().zip(hi)) {
+                *a = (hi - lo) as f32;
+            }
+        } else {
+            for i in 0..len {
+                let lo = (i + lead).saturating_sub(r.w);
+                let hi = (i + lead + r.w + 1).min(m);
+                ar[i] = (sr[hi] - sr[lo]) as f32;
+                ai[i] = (si[hi] - si[lo]) as f32;
+            }
+        }
+        // turn the points back, decide, and add up the powers in 8 lanes
+        {
+            let (yr, yi) = (&yr[lead..lead + len], &yi[lead..lead + len]);
+            let (kx, ky) = (&kx[lead..lead + len], &ky[lead..lead + len]);
+            let (ar, ai) = (&mut ar[..len], &mut ai[..len]);
+            let (dx, dy, dm) = (&mut dx[..len], &mut dy[..len], &mut dm[..len]);
+            let (ps, pe) = (&mut pr[..len], &mut pi[..len]);
+            for i in 0..len {
+                let size = (ar[i] * ar[i] + ai[i] * ai[i]).sqrt();
+                // (0 for the angle of nothing: the point is then left as it is)
+                let c = if size > 0.0 { ar[i] / size } else { 1.0 };
+                let s = if size > 0.0 { ai[i] / size } else { 0.0 };
+                ar[i] = yr[i] * c + yi[i] * s;
+                ai[i] = yi[i] * c - yr[i] * s;
+                let ((x, mx), (y, my)) = (slice_axis(ar[i], top), slice_axis(ai[i], top));
+                (dx[i], dy[i], dm[i]) = (x, y, mx.min(my));
+                let known = kx[i] != 0.0;
+                let x = if known { kx[i] } else { x };
+                let y = if known { ky[i] } else { y };
+                let (ex, ey) = (x - ar[i], y - ai[i]);
+                ps[i] = x * x + y * y;
+                pe[i] = ex * ex + ey * ey;
+            }
+            for (i, d) in dec.iter_mut().enumerate() {
+                *d = Decision::new(dx[i], dy[i], dm[i]);
+            }
+        }
+        let mut power = [[0f32; 8]; 2];
+        for (sum, v) in power.iter_mut().zip([&pr, &pi]) {
+            for v in v[..len].chunks(8) {
+                for (s, v) in sum.iter_mut().zip(v) {
+                    *s += v;
+                }
+            }
+        }
+        signal += power[0].iter().sum::<f32>() as f64;
+        error += power[1].iter().sum::<f32>() as f64;
+        if !out.is_empty() {
+            let at = k0 - start;
+            for (i, o) in out[at..at + len].iter_mut().enumerate() {
+                *o = C32::new(ar[i], ai[i]) * (1.0 / scale);
+            }
+        }
     }
-    let mut dec = Vec::with_capacity(n);
-    let mut out = Vec::with_capacity(n);
-    let (mut es, mut ss) = (0f64, 0f64);
-    for k in 0..n {
-        let a = k.saturating_sub(w);
-        let b = (k + w + 1).min(n);
-        let sum = prefix[b] - prefix[a];
-        let rot = if sum.norm() > 0.0 { sum.conj() / sum.norm() } else { C32::new(1.0, 0.0) };
-        let y = pts[k] * rot * scale;
-        let dd = decide(y, levels);
-        let d = match known[k] {
-            Some(kd) => C32::new(kd.x as f32, kd.y as f32),
-            None => C32::new(dd.x as f32, dd.y as f32),
-        };
-        es += (d - y).norm_sqr() as f64;
-        ss += d.norm_sqr() as f64;
-        dec.push(dd);
-        out.push(y * (1.0 / scale));
-    }
-    let mer = if es > 0.0 { (10.0 * (ss / es).log10()) as f32 } else { 60.0 };
-    (mer, dec, out)
+    (signal, error)
 }
 
 /// Development: density plot of points (unit power) into a PNG.
@@ -853,12 +1235,12 @@ pub fn save_png(pts: &[C32], path: &str) {
 
 fn diag(pts: &[C32], order: u32) {
     save_png(&pts[pts.len() / 2..], "catv_dd.png");
-    let levels = ((order as f32).sqrt() as i32) / 2;
+    let top = top_level(order);
     let scale = grid_scale(order);
     let mut rings: std::collections::BTreeMap<i32, (f64, f64, usize)> = Default::default();
     for p in pts.iter().skip(pts.len() / 2) {
         let y = *p * scale;
-        let d = C32::new(slice_axis(y.re, levels) as f32, slice_axis(y.im, levels) as f32);
+        let d = C32::new(slice_axis(y.re, top).0, slice_axis(y.im, top).0);
         let e = y - d;
         let u = d / d.norm();
         let rad = (e * u.conj()).re;
@@ -933,6 +1315,86 @@ mod tests {
         assert!((r.freq_offset - 3000.0).abs() < 200.0);
         assert_eq!(r.order, 256);
         assert!(r.mer_db > 26.0);
+    }
+
+    #[test]
+    fn plain_and_avx2_agree() {
+        let (x, _) = synth(256, 20e6, 6.9e6, 0.0, 30.0, 100_000);
+        let taps: Vec<f32> = (0..64).flat_map(|i| [(i as f32 * 0.7).sin(); 2]).collect();
+        let (mut a, mut b) = (vec![C32::default(); 1000], vec![C32::default(); 1000]);
+        fir_part(&x, &taps, &mut a);
+        fir_part_body(&x, &taps, &mut b, fir_sum);
+        assert_eq!(a, b);
+        let (fix, sps) = (Corrections { mean: x[0] * 0.01, beta: x[1] * 0.01, turn: 1e-4 }, 20.0 / 6.9);
+        let (a, ppm) = gardner(&x, sps, &fix, 0.01);
+        let (b, ppm2) = gardner_body(&x, sps, &fix, 0.01, fir_sum);
+        assert_eq!((&a.re, &a.im, ppm), (&b.re, &b.im, ppm2));
+        let (mut e, mut f) = (Equalizer::new(), Equalizer::new());
+        let n = Equalizer::symbols(&a);
+        assert_eq!(e.dd(&a, 0, n, 64, 1e-4, None), dd_body(&mut f, &a, 0, n, 64, 1e-4, None));
+        assert_eq!((e.rr, e.ri, e.ir, e.ii, e.theta), (f.rr, f.ri, f.ir, f.ii, f.theta));
+        let (mut da, mut db) = (vec![Decision::UNKNOWN; x.len()], vec![Decision::UNKNOWN; x.len()]);
+        let r = Refine { pts: &x, order: 256, known: &[], w: 4, known_weight: 16.0 };
+        assert_eq!(refine_part(&r, 0, &mut da, &mut []), refine_part_body(&r, 0, &mut db, &mut []));
+        assert_eq!(da, db);
+    }
+
+    #[test]
+    fn cos_sin_is_close() {
+        for i in -700..=700 {
+            let x = i as f32 / 100.0;
+            let (c, s) = cos_sin(x);
+            assert!((c - x.cos()).abs() < 2e-6 && (s - x.sin()).abs() < 2e-6, "{x}");
+        }
+    }
+
+    #[test]
+    fn refine_removes_phase_errors() {
+        // a phase that swings by ±0.15 rad within 200 symbols, over several blocks
+        let (_, sent) = synth(256, 20e6, 6.9e6, 0.0, 40.0, 20_000);
+        let scale = grid_scale(256);
+        let pts: Vec<C32> = sent
+            .iter()
+            .enumerate()
+            .map(|(i, d)| C32::new(d.x as f32, d.y as f32) / scale * C32::from_polar(1.0, 0.15 * (i as f32 / 32.0).sin()))
+            .collect();
+        let wrong = |dec: &[Decision]| dec.iter().zip(&sent).filter(|(a, b)| a != b).count();
+        let (_, plain) = refine_phase(&pts, 256, &[], 4, None);
+        // three symbols in four known
+        let known: Vec<Decision> = sent.iter().enumerate().map(|(i, &d)| if i % 4 == 3 { Decision::UNKNOWN } else { d }).collect();
+        let mut out = vec![C32::default(); pts.len()];
+        let (mer, helped) = refine_phase(&pts, 256, &known, 4, Some(&mut out));
+        assert!(wrong(&plain) > 100);
+        assert_eq!(wrong(&helped), 0);
+        assert!(mer > 35.0, "{mer}");
+        assert!((out[4000].re * scale - sent[4000].x as f32).abs() < 0.3);
+    }
+
+    #[test]
+    fn locks_from_any_phase() {
+        let (x, _) = synth(256, 20e6, 6.9e6, 1_000.0, 32.0, 600_000);
+        for deg in (0..90).step_by(9) {
+            let turn = C32::from_polar(1.0, (deg as f32).to_radians());
+            let x: Vec<C32> = x.iter().map(|v| v * turn).collect();
+            let r = demodulate(&x, 20e6, None, false);
+            assert_eq!(r.order, 256, "{deg} degrees: {:?}", r.notes);
+        }
+    }
+
+    #[test]
+    fn aims_at_the_phase() {
+        // points at 2 samples per symbol, the strobe's under the main tap
+        let (_, dec) = synth(256, 20e6, 6.9e6, 0.0, 40.0, 10_000);
+        let turn = C32::from_polar(1.0 / grid_scale(256), 0.6);
+        let mut z = Split::default();
+        for d in &dec {
+            let v = C32::new(d.x as f32, d.y as f32) * turn;
+            z.re.extend([0.0, v.re]);
+            z.im.extend([0.0, v.im]);
+        }
+        let mut eq = Equalizer::new();
+        eq.aim(&z, 2000);
+        assert!((eq.theta - 0.6).abs() < 0.08, "{}", eq.theta);
     }
 
     #[test]

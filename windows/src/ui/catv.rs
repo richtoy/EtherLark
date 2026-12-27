@@ -371,7 +371,7 @@ fn legend(ui: &mut egui::Ui) {
         for (col, name) in [
             (C_DVBC, "DVB-C"),
             (C_DOCSIS, "DOCSIS SC-QAM"),
-            (C_QAM, "QAM (not probed)"),
+            (C_QAM, "QAM (not decoded)"),
             (C_OFDM, "OFDM"),
             (C_NARROW, "narrow"),
             (C_OTHER, "other"),
@@ -506,8 +506,9 @@ fn radio_view(ui: &mut egui::Ui, r: &crate::catv::radio::RadioStatus) -> bool {
         ui.label(RichText::new(&r.detail).small().weak());
     }
     ui.label(RichText::new(format!(
-        "Records {:.1} s at a time and decodes it on all cores while the next records, so the sound starts ~12 s after pressing Listen and runs that far behind.",
-        crate::catv::radio::CHUNK_SECS
+        "Records {:.1} s at a time and decodes it on all cores while the next records, so the sound starts ~{} s after pressing Listen and runs that far behind.",
+        crate::catv::radio::CHUNK_SECS,
+        crate::catv::radio::DELAY_SECS
     )).small().weak());
     stop
 }
@@ -568,7 +569,10 @@ fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::rad
                     } else if audio.is_some() && !s.scrambled {
                         if ui
                             .small_button("▶ Listen")
-                            .on_hover_text("Play this radio service (stops the lock; the sound starts after ~12 s)")
+                            .on_hover_text(format!(
+                                "Play this radio service (stops the lock; the sound starts after ~{} s)",
+                                crate::catv::radio::DELAY_SECS
+                            ))
                             .clicked()
                         {
                             let name = if s.name.is_empty() { format!("service {}", s.id) } else { s.name.clone() };

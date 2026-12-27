@@ -41,8 +41,10 @@ const IL_DELAY: usize = (IL_I - 1) * IL_M * IL_I;
 pub struct Rs {
     exp: [u8; 512],
     log: [u8; 256],
-    /// mul_a[j][x] = x·α^j: the syndrome loop is then one table lookup per byte
-    mul_a: Box<[[u8; 256]; 16]>,
+    /// mul_a[j][x] = x·α^j, for the loops that step through the powers of α
+    mul_a: Box<[[u8; 256]; 17]>,
+    /// f·x^16 modulo the generator polynomial, for every f: 16 bytes, highest power first
+    fold: Box<[u128; 256]>,
 }
 
 impl Rs {
@@ -62,13 +64,26 @@ impl Rs {
         for i in 255..512 {
             exp[i] = exp[i - 255];
         }
-        let mut mul_a = Box::new([[0u8; 256]; 16]);
+        let mut mul_a = Box::new([[0u8; 256]; 17]);
         for (j, row) in mul_a.iter_mut().enumerate() {
             for x in 1..256usize {
                 row[x] = exp[log[x] as usize + j];
             }
         }
-        Self { exp, log, mul_a }
+        let mut rs = Self { exp, log, mul_a, fold: Box::new([0; 256]) };
+        // the generator Π (x − α^i), i = 0…15, highest power first; x^16 ≡ the other 16 terms
+        let mut g = vec![1u8];
+        for i in 0..16 {
+            g.push(0);
+            for k in (1..g.len()).rev() {
+                g[k] ^= rs.mul(g[k - 1], rs.pow_a(i));
+            }
+        }
+        for f in 0..256usize {
+            let row: [u8; 16] = std::array::from_fn(|k| rs.mul(f as u8, g[k + 1]));
+            rs.fold[f] = u128::from_be_bytes(row);
+        }
+        rs
     }
     #[inline]
     fn mul(&self, a: u8, b: u8) -> u8 {
@@ -92,24 +107,27 @@ impl Rs {
         self.exp[e % 255]
     }
 
-    /// The 16 syndromes S_j = c(α^j). Byte 0 of the codeword is the highest power of x.
-    fn syndromes(&self, cw: &[u8]) -> [u8; 16] {
-        let mut s = [0u8; 16];
-        for (j, sj) in s.iter_mut().enumerate() {
-            // Horner: ((c0·a + c1)·a + c2)… with a = α^j
-            let t = &self.mul_a[j];
-            let mut acc = 0u8;
-            for &c in cw {
-                acc = t[acc as usize] ^ c;
-            }
-            *sj = acc;
+    /// The codeword modulo the generator polynomial; 0 when there are no errors. One table lookup
+    /// per byte does the division for all 16 check bytes at once.
+    fn remainder(&self, cw: &[u8]) -> [u8; 16] {
+        let (msg, check) = cw.split_at(cw.len() - 16);
+        let mut r = 0u128;
+        for &c in msg {
+            r = (r << 8) ^ self.fold[((r >> 120) as u8 ^ c) as usize];
         }
-        s
+        (r ^ u128::from_be_bytes(check.try_into().unwrap())).to_be_bytes()
     }
 
-    /// True when the codeword has no errors (all syndromes zero). Much cheaper than `decode`.
+    /// The 16 syndromes S_j = c(α^j), from the [`Rs::remainder`], which has the same value there
+    /// as the codeword (the generator is 0 at α^j) and is much shorter.
+    fn syndromes(&self, remainder: &[u8; 16]) -> [u8; 16] {
+        // Horner: ((r0·a + r1)·a + r2)… with a = α^j
+        std::array::from_fn(|j| remainder.iter().fold(0, |acc, &c| self.mul_a[j][acc as usize] ^ c))
+    }
+
+    /// True when the codeword has no errors.
     pub fn check(&self, cw: &[u8]) -> bool {
-        self.syndromes(cw).iter().all(|&s| s == 0)
+        self.remainder(cw) == [0; 16]
     }
 
     /// Corrects up to 8 byte errors in place. Returns the number of bytes corrected, or None if
@@ -135,10 +153,11 @@ impl Rs {
         if rho > 16 {
             return None;
         }
-        let s = self.syndromes(cw);
-        if s.iter().all(|&x| x == 0) {
+        let r = self.remainder(cw);
+        if r == [0; 16] {
             return Some((0, 0));
         }
+        let s = self.syndromes(&r);
         // --- erasure locator Γ(x) = Π (1 + X_i·x), X_i = α^(203 − p_i)
         let mut gamma = [0u8; 17];
         gamma[0] = 1;
@@ -184,17 +203,21 @@ impl Rs {
         // --- Chien search over the 204 real positions. Position p (0 = first byte) holds the
         // coefficient of x^(203−p); its locator is X = α^(203−p), a root of Λ is X⁻¹.
         let mut positions = Vec::with_capacity(l);
+        // the terms Λ_i·X⁻ⁱ for position 0; from one position to the next X⁻¹ grows by a factor α
+        let xinv = 255 - (RS_N - 1);
+        let mut terms: [u8; 17] = std::array::from_fn(|i| self.mul(lambda[i], self.pow_a(xinv * i)));
         for p in 0..RS_N {
-            let e = RS_N - 1 - p;
-            let xinv = self.pow_a(255 - (e % 255));
-            let mut v = 0u8;
-            let mut xp = 1u8;
-            for &li in lambda.iter().take(l + 1) {
-                v ^= self.mul(li, xp);
-                xp = self.mul(xp, xinv);
+            let mut v = terms[0];
+            for i in 1..=l {
+                v ^= terms[i];
+                terms[i] = self.mul_a[i][terms[i] as usize];
             }
             if v == 0 {
                 positions.push(p);
+                // Λ has no more roots than its degree
+                if positions.len() == l {
+                    break;
+                }
             }
         }
         if positions.len() != l {
@@ -329,6 +352,18 @@ pub struct Mapping {
 }
 
 impl Mapping {
+    /// The one found on all 256-QAM channels of the Ziggo network. Worth trying before any other.
+    pub const USUAL_256: Self = Self {
+        conj: false,
+        mirror: false,
+        diff_alt: true,
+        swap: false,
+        interleave: true,
+        inv_a: 0,
+        inv_b: 0,
+        phase: 0,
+    };
+
     pub fn describe(&self) -> String {
         format!(
             "{}{}{}{}{} inv {:x}/{:x}",
@@ -358,6 +393,8 @@ pub struct Mapper {
     /// quadrant step (0..3) → the two MSBs
     diff: [u8; 4],
     map: Mapping,
+    /// for every point (see [`Mapper::cell`]): its quadrant 0…3 and its lower bits
+    cells: [(u8, u8); 256],
 }
 
 impl Mapper {
@@ -392,13 +429,58 @@ impl Mapper {
         } else {
             [0b00, 0b10, 0b11, 0b01]
         };
-        Self {
+        let mut mapper = Self {
             m,
             half,
             lut,
             diff,
             map,
+            cells: [(0, 0); 256],
+        };
+        let top = 2 * half as i8 - 1;
+        for x in (-top..=top).step_by(2) {
+            for y in (-top..=top).step_by(2) {
+                let d = Decision { x, y, q: 0 };
+                mapper.cells[Self::cell(&d)] = mapper.look_up(&d);
+            }
         }
+        mapper
+    }
+
+    /// Index of a point in `cells`: both coordinates (odd, −15…15) as 0…15.
+    #[inline]
+    fn cell(d: &Decision) -> usize {
+        ((((d.x + 15) as u8 >> 1) << 4) | ((d.y + 15) as u8 >> 1)) as usize
+    }
+
+    /// Quadrant (counter-clockwise: 0 = both positive) and lower bits of a point.
+    fn look_up(&self, d: &Decision) -> (u8, u8) {
+        let (x, y) = if self.map.conj {
+            (d.x as i32, -(d.y as i32))
+        } else {
+            (d.x as i32, d.y as i32)
+        };
+        let q: u8 = match (x < 0, y < 0) {
+            (false, false) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+            (false, true) => 3,
+        };
+        // bring the point back into quadrant 1
+        let (a, b) = if self.map.mirror {
+            (x.abs(), y.abs())
+        } else {
+            match q {
+                0 => (x, y),
+                1 => (y, -x),
+                2 => (-x, -y),
+                _ => (-y, x),
+            }
+        };
+        // odd coordinates 1,3,5… → level index 0,1,2…
+        let ia = (((a - 1) / 2) as usize).min(self.half - 1);
+        let ib = (((b - 1) / 2) as usize).min(self.half - 1);
+        (q, self.lut[ia * self.half + ib])
     }
 
     /// The inverse of [`Mapper::symbols`] for one symbol: the grid point that carries the
@@ -435,41 +517,14 @@ impl Mapper {
     /// Symbol values (m bits each) for a run of decisions. The first symbol has no
     /// predecessor, so its MSBs are wrong; callers skip a few symbols anyway.
     pub fn symbols(&self, dec: &[Decision], out: &mut Vec<u8>) {
-        out.clear();
-        out.reserve(dec.len());
         let mut q_prev = 0u8;
-        for d in dec {
-            let (x, y) = if self.map.conj {
-                (d.x as i32, -(d.y as i32))
-            } else {
-                (d.x as i32, d.y as i32)
-            };
-            // quadrant index counter-clockwise: Q1 (+,+)=0, Q2 (−,+)=1, Q3 (−,−)=2, Q4 (+,−)=3
-            let q: u8 = match (x < 0, y < 0) {
-                (false, false) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-                (false, true) => 3,
-            };
-            // bring the point back into quadrant 1
-            let (a, b) = if self.map.mirror {
-                (x.abs(), y.abs())
-            } else {
-                match q {
-                    0 => (x, y),
-                    1 => (y, -x),
-                    2 => (-x, -y),
-                    _ => (-y, x),
-                }
-            };
-            // odd coordinates 1,3,5… → level index 0,1,2…
-            let ia = (((a - 1) / 2) as usize).min(self.half - 1);
-            let ib = (((b - 1) / 2) as usize).min(self.half - 1);
+        out.clear();
+        out.extend(dec.iter().map(|d| {
+            let (q, low) = self.cells[Self::cell(d)];
             let step = (q + 4 - q_prev) & 3;
             q_prev = q;
-            let msb = self.diff[step as usize];
-            out.push((msb << (self.m - 2)) | self.lut[ia * self.half + ib]);
-        }
+            (self.diff[step as usize] << (self.m - 2)) | low
+        }));
     }
 }
 
@@ -537,17 +592,17 @@ fn sync_offset(bytes: &[u8]) -> Option<(usize, usize, usize)> {
     if periods < 4 {
         return None;
     }
-    let mut best = (0usize, 0usize);
-    for o in 0..RS_N {
-        let mut hits = 0;
-        for j in 0..periods {
-            let b = bytes[o + j * RS_N];
-            if b == 0x47 || b == 0xB8 {
-                hits += 1;
-            }
+    // counted for all offsets together, period by period (the order the bytes are in memory)
+    let mut hits = [0u32; RS_N];
+    for period in bytes.chunks_exact(RS_N) {
+        for (h, &b) in hits.iter_mut().zip(period) {
+            *h += (b == 0x47 || b == 0xB8) as u32;
         }
-        if hits > best.1 {
-            best = (o, hits);
+    }
+    let mut best = (0usize, 0usize);
+    for (o, &h) in hits.iter().enumerate() {
+        if h as usize > best.1 {
+            best = (o, h as usize);
         }
     }
     Some((best.0, best.1, periods))
@@ -562,10 +617,33 @@ pub struct SyncInfo {
     pub clean: usize,
 }
 
-/// Tries the candidate labellings on the first symbols and returns the one that gives sync
-/// bytes every 204 bytes and Reed-Solomon codewords that check. `dec` should hold at least
-/// ~8 000 symbols (more for 16/64-QAM).
+/// Tries the candidate labellings and returns the one that gives sync bytes every 204 bytes and
+/// Reed-Solomon codewords that check. `dec` should hold at least ~12 000 symbols (more for
+/// 16/64-QAM).
+///
+/// It looks at the first symbols, and then, if that doesn't settle it, at up to seven more
+/// stretches of the capture: with a weak signal the good codewords come in runs, between bursts
+/// of phase noise.
 pub fn find_sync(order: u32, dec: &[Decision], rs: &Rs) -> Option<SyncInfo> {
+    let mut best: Option<SyncInfo> = None;
+    for i in 0..8 {
+        let Some(found) = find_sync_at(order, &dec[dec.len() / 8 * i..], rs) else {
+            continue;
+        };
+        // a wrong labelling gives a decodable codeword about once in 40 000
+        let sure = found.clean > 1;
+        if best.as_ref().is_none_or(|b| found.clean > b.clean) {
+            best = Some(found);
+        }
+        if sure {
+            break;
+        }
+    }
+    best
+}
+
+/// [`find_sync`] with the first symbols of `dec`.
+fn find_sync_at(order: u32, dec: &[Decision], rs: &Rs) -> Option<SyncInfo> {
     let m = bits_per_symbol(order);
     if !(m == 4 || m == 6 || m == 8) {
         return None;
@@ -577,9 +655,9 @@ pub fn find_sync(order: u32, dec: &[Decision], rs: &Rs) -> Option<SyncInfo> {
         6 => 4,
         _ => 1,
     };
-    // sync test window: ~12 codewords; RS test window: the deinterleaver delay + 16 codewords
-    let sync_syms = ((14 * RS_N * 8) as u32 / m) as usize;
-    let rs_syms = (((IL_DELAY + 20 * RS_N) * 8) as u32 / m) as usize + 8;
+    // sync test window: 40 codewords; RS test window: the deinterleaver delay + 40 codewords
+    let sync_syms = ((40 * RS_N * 8) as u32 / m) as usize;
+    let rs_syms = (((IL_DELAY + 40 * RS_N) * 8) as u32 / m) as usize + 8;
     if dec.len() < rs_syms + 16 {
         return None;
     }
@@ -638,7 +716,9 @@ pub fn find_sync(order: u32, dec: &[Decision], rs: &Rs) -> Option<SyncInfo> {
                         continue;
                     };
                     best_hits = best_hits.max(hits as f32 / periods as f32);
-                    if hits * 10 < periods * 9 {
+                    // (random bytes hit once in 128; a weak signal has errors in the sync
+                    // bytes, too)
+                    if hits * 10 < periods * 6 {
                         continue;
                     }
                     // promising: decode a longer stretch and count clean RS codewords
@@ -673,37 +753,39 @@ fn rs_test(order: u32, map: Mapping, dec: &[Decision], off_hint: usize, rs: &Rs)
     let _ = off_hint;
     let mut tested = 0;
     let mut clean = 0;
-    let mut cw = [0u8; RS_N];
-    let mut p = 0;
-    loop {
-        let start = off + IL_DELAY + p * RS_N;
-        if start + RS_N > bytes.len() {
-            break;
-        }
-        for (i, c) in cw.iter_mut().enumerate() {
-            *c = deint_byte(&bytes, off, start + i);
-        }
+    while let Some(mut cw) = deinterleave(&bytes, off, tested) {
         tested += 1;
         // decodable, not just clean: at a 256-QAM MER of ~26 dB few codewords are error-free
         if rs.decode(&mut cw).is_some() {
             clean += 1;
         }
-        p += 1;
     }
     (tested, clean)
 }
 
-/// Deinterleaved byte at stream position `k` (k ≥ off + IL_DELAY). Branch j = (k − off) mod 12
-/// is delayed by (11 − j) × 17 visits of that branch, i.e. (11 − j) × 204 bytes.
-#[inline]
-fn deint_byte(bytes: &[u8], off: usize, k: usize) -> u8 {
-    let j = (k - off) % IL_I;
-    bytes[k - (IL_I - 1 - j) * IL_M * IL_I]
+/// How much later in the stream than in the codeword each byte of a codeword arrives after the
+/// deinterleaver: branch j = i mod 12 is delayed by (11 − j) × 17 visits of that branch, i.e.
+/// (11 − j) × 204 bytes.
+const DELAYS: [usize; RS_N] = {
+    let mut d = [0; RS_N];
+    let mut i = 0;
+    while i < RS_N {
+        d[i] = (IL_I - 1 - i % IL_I) * IL_M * IL_I;
+        i += 1;
+    }
+    d
+};
+
+/// Codeword `p` of the received bytes, deinterleaved; `off` = the offset of a sync byte.
+fn deinterleave(bytes: &[u8], off: usize, p: usize) -> Option<[u8; RS_N]> {
+    let start = off + IL_DELAY + p * RS_N;
+    let bytes = bytes.get(..start + RS_N)?;
+    Some(std::array::from_fn(|i| bytes[start + i - DELAYS[i]]))
 }
 
 // ------------------------------------------------------------------ full decode
 
-/// Output of [`decode_ts`].
+/// Output of [`TsDecoder::decode`].
 #[derive(Clone, Debug, Default)]
 pub struct FecStats {
     pub packets: usize,
@@ -717,192 +799,196 @@ pub struct FecStats {
     pub by_erasures: usize,
 }
 
-/// Decodes all the decisions with a known mapping into TS packets (188 bytes, sync 0x47).
-/// Packets RS could not correct are returned too, with the transport_error_indicator set,
-/// which is what a real demodulator does; the TS parser skips them.
-pub fn decode_ts(order: u32, map: Mapping, dec: &[Decision], rs: &Rs) -> (Vec<[u8; RS_K]>, FecStats) {
-    decode_ts_known(order, map, dec, rs, None)
+/// One codeword, as far as it could be corrected.
+#[derive(Clone, Copy)]
+struct Word {
+    bytes: [u8; RS_N],
+    /// a codeword (after correction); else as received
+    good: bool,
 }
 
-/// [`decode_ts`] that can also hand back what the corrected codewords say was sent: for each
-/// decision, the transmitted grid point, or None where its codeword failed (or for 16/64-QAM,
-/// where bytes and symbols don't line up; only 256-QAM is done).
-pub fn decode_ts_known(
+/// Decodes one capture with a known mapping, if need be several times: `decode` it, ask what is
+/// `known` about the sent symbols, make better decisions with that (`qam::refine_phase`), and
+/// `decode` those. Codewords that were good once are kept, so a further pass only has the failed
+/// ones to do. `packets` gives the result.
+pub struct TsDecoder<'a> {
     order: u32,
-    map: Mapping,
-    dec: &[Decision],
-    rs: &Rs,
-    mut known: Option<&mut Vec<Option<Decision>>>,
-) -> (Vec<[u8; RS_K]>, FecStats) {
-    // known byte values in received (interleaved) stream order; byte b is symbol b + 1
-    let mut known_bytes: Vec<i16> = Vec::new();
-    let m = bits_per_symbol(order);
-    let mut sym = Vec::new();
-    let mut bytes = Vec::new();
-    Mapper::new(order, map).symbols(dec, &mut sym);
-    // the first symbol of `dec` has a wrong differential reference: drop it
-    pack_bytes(&sym[1.min(sym.len())..], m, map.phase as usize, &mut bytes);
-    // Erasure decoding (see `Rs::decode_erasures`) is off by default: once the data-aided
-    // second pass runs (`analyse`) it no longer saves packets but doubles the decoding time.
-    // CATV_ERASE=1 turns it on.
-    let use_erasures = crate::catv::qam::knob("ERASE", 0.0) > 0.5;
-    let diag = std::env::var_os("CATV_DIAG").is_some();
-    // byte reliabilities: only needed for erasures and the diagnostics
-    let mut rel = Vec::new();
-    if use_erasures || diag {
-        let mut rel_sym = Vec::new();
-        symbol_reliability(dec, &mut rel_sym);
-        pack_reliability(&rel_sym[1.min(rel_sym.len())..], m, map.phase as usize, &mut rel);
+    mapper: Mapper,
+    rs: &'a Rs,
+    /// where the sync bytes are in the byte stream (see `sync_offset`)
+    offset: usize,
+    words: Vec<Word>,
+}
+
+impl<'a> TsDecoder<'a> {
+    pub fn new(order: u32, map: Mapping, rs: &'a Rs) -> Self {
+        Self {
+            order,
+            mapper: Mapper::new(order, map),
+            rs,
+            offset: 0,
+            words: Vec::new(),
+        }
     }
-    let mut cw_rel = [0u8; RS_N];
-    let mut rank_hist = [0usize; 26];
-    let mut err_hist = [0usize; 17];
-    let mut order_buf: Vec<usize> = Vec::with_capacity(RS_N);
-    let mut stats = FecStats::default();
-    let mut out = Vec::new();
-    let Some((off, _, _)) = sync_offset(&bytes) else {
-        return (out, stats);
-    };
-    let prbs = prbs_sequence();
-    let mut cw = [0u8; RS_N];
-    // index of the current packet inside its 8-packet energy-dispersal group (None until the
-    // first inverted sync byte)
-    let mut group_pos: Option<usize> = None;
-    let mut p = 0;
-    loop {
-        let start = off + IL_DELAY + p * RS_N;
-        if start + RS_N > bytes.len() {
-            break;
+
+    /// Decodes the capture's decisions (the same number of them in every pass).
+    pub fn decode(&mut self, dec: &[Decision]) -> FecStats {
+        let (m, phase) = (self.mapper.m, self.mapper.map.phase as usize);
+        let mut sym = Vec::new();
+        let mut bytes = Vec::new();
+        self.mapper.symbols(dec, &mut sym);
+        // the first symbol of `dec` has a wrong differential reference: drop it
+        pack_bytes(&sym[1.min(sym.len())..], m, phase, &mut bytes);
+        // Erasure decoding (see `Rs::decode_erasures`) is off by default: once the data-aided
+        // second pass runs (`analyse`) it no longer saves packets but doubles the decoding time.
+        // CATV_ERASE=1 turns it on.
+        let use_erasures = crate::catv::qam::knob("ERASE", 0.0) > 0.5;
+        // byte reliabilities: only needed for erasures
+        let mut rel = Vec::new();
+        if use_erasures {
+            let mut rel_sym = Vec::new();
+            symbol_reliability(dec, &mut rel_sym);
+            pack_reliability(&rel_sym[1.min(rel_sym.len())..], m, phase, &mut rel);
         }
-        p += 1;
-        for (i, c) in cw.iter_mut().enumerate() {
-            *c = deint_byte(&bytes, off, start + i);
-        }
-        stats.packets += 1;
-        let raw = cw;
-        let mut res = rs.decode(&mut cw);
-        if diag && matches!(res, Some(n) if n > 0) {
-            // where did the corrected bytes rank in the reliability order?
-            let mut r = [0u8; RS_N];
-            for (i, v) in r.iter_mut().enumerate() {
-                *v = deint_byte(&rel, off, start + i);
-            }
-            let mut idx: Vec<usize> = (0..RS_N).collect();
-            idx.sort_by_key(|&i| r[i]);
-            for i in 0..RS_N {
-                if raw[i] != cw[i] {
-                    let rank = idx.iter().position(|&j| j == i).unwrap();
-                    rank_hist[(rank / 8).min(25)] += 1;
-                }
-            }
-            err_hist[res.unwrap().min(16)] += 1;
-        }
-        if res.is_none() && use_erasures {
-            // More than 8 byte errors. Erase the least reliable bytes and try again, with a
-            // decreasing number of erasures. Keep two check bytes in reserve (2ν + ρ ≤ 14) so
-            // a wrong "correction" is still caught, and the result must start with a sync byte.
-            for (i, r) in cw_rel.iter_mut().enumerate() {
-                *r = deint_byte(&rel, off, start + i);
-            }
-            order_buf.clear();
-            order_buf.extend(0..RS_N);
-            order_buf.sort_by_key(|&i| cw_rel[i]);
-            let keep = crate::catv::qam::knob("EKEEP", 2.0) as usize;
-            for rho in (1..=16usize).rev() {
-                let mut trial = cw;
-                if let Some((n, nu)) = rs.decode_erasures(&mut trial, &order_buf[..rho]) {
-                    let sure = 2 * nu + rho <= 14 || (nu == 0 && n + keep <= rho);
-                    if sure && (trial[0] == 0x47 || trial[0] == 0xB8) {
-                        cw = trial;
-                        stats.by_erasures += 1;
-                        res = Some(n.max(1));
-                        break;
-                    }
-                }
-            }
-        }
-        if res.is_some() && known.is_some() && order == 256 {
-            if known_bytes.is_empty() {
-                known_bytes = vec![-1; bytes.len()];
-            }
-            // put the corrected bytes back where the interleaver had them
-            for (i, &c) in cw.iter().enumerate() {
-                let k = start + i;
-                let j = (k - off) % IL_I;
-                known_bytes[k - (IL_I - 1 - j) * IL_M * IL_I] = c as i16;
-            }
-        }
-        let ok = match res {
-            Some(0) => {
-                stats.clean += 1;
-                true
-            }
-            Some(n) => {
-                stats.corrected += 1;
-                stats.bytes_fixed += n;
-                true
-            }
-            None => {
-                stats.failed += 1;
-                false
-            }
-        };
-        // energy dispersal: 0xB8 starts a group
-        if ok && cw[0] == 0xB8 {
-            group_pos = Some(0);
-        } else if let Some(g) = group_pos.as_mut() {
-            *g = (*g + 1) % 8;
-        }
-        let Some(g) = group_pos else {
-            continue;
-        };
-        let mut pkt = [0u8; RS_K];
-        pkt[0] = 0x47;
-        for i in 1..RS_K {
-            pkt[i] = cw[i] ^ prbs[g * RS_K + i - 1];
-        }
-        if !ok {
-            pkt[1] |= 0x80; // transport_error_indicator
-        }
-        out.push(pkt);
-    }
-    if let Some(kn) = known.as_deref_mut() {
-        kn.clear();
-        kn.resize(dec.len(), None);
-        if !known_bytes.is_empty() {
-            let mapper = Mapper::new(order, map);
-            let quad = |d: &Decision| -> u8 {
-                let y = if map.conj { -(d.y as i32) } else { d.y as i32 };
-                match (d.x < 0, y < 0) {
-                    (false, false) => 0,
-                    (true, false) => 1,
-                    (true, true) => 2,
-                    (false, true) => 3,
-                }
+        let first = self.words.is_empty();
+        let mut stats = FecStats::default();
+        if first {
+            let Some((offset, _, _)) = sync_offset(&bytes) else {
+                return stats;
             };
-            // the quadrant of the previous symbol: the reconstructed one if that was known,
-            // else the decision's
-            let mut q_prev = quad(&dec[0]);
-            for (b, &v) in known_bytes.iter().enumerate() {
-                let k = b + 1;
-                if k >= dec.len() {
-                    break;
+            self.offset = offset;
+        }
+        let mut p = 0;
+        while let Some(received) = deinterleave(&bytes, self.offset, p) {
+            if first {
+                self.words.push(Word { bytes: received, good: false });
+            }
+            let word = &mut self.words[p];
+            stats.packets += 1;
+            let fixed = if word.good {
+                // known from an earlier pass: only count what these decisions got wrong
+                Some(word.bytes.iter().zip(&received).filter(|(a, b)| a != b).count())
+            } else {
+                word.bytes = received;
+                let mut fixed = self.rs.decode(&mut word.bytes);
+                if fixed.is_none() && use_erasures {
+                    let rel = deinterleave(&rel, self.offset, p).unwrap_or([255; RS_N]);
+                    fixed = decode_least_reliable(self.rs, &mut word.bytes, &rel);
+                    stats.by_erasures += fixed.is_some() as usize;
                 }
-                if v >= 0 {
-                    let (d, q) = mapper.point_of(v as u8, q_prev);
-                    kn[k] = Some(d);
-                    q_prev = q;
-                } else {
-                    q_prev = quad(&dec[k]);
+                word.good = fixed.is_some();
+                fixed
+            };
+            match fixed {
+                Some(0) => stats.clean += 1,
+                Some(n) => {
+                    stats.corrected += 1;
+                    stats.bytes_fixed += n;
                 }
+                None => stats.failed += 1,
+            }
+            p += 1;
+        }
+        stats
+    }
+
+    /// What the good codewords say was sent: the grid point for each of the decisions `dec`, or
+    /// [`Decision::UNKNOWN`] where the codeword failed. Only for 256-QAM; with 16 and 64-QAM
+    /// bytes and symbols don't line up.
+    pub fn known(&self, dec: &[Decision]) -> Vec<Decision> {
+        let mut known = vec![Decision::UNKNOWN; dec.len()];
+        if self.order != 256 || dec.is_empty() {
+            return known;
+        }
+        // byte values in the order they were received; byte b is symbol b + 1
+        let mut sent = vec![-1i16; dec.len() - 1];
+        for (p, word) in self.words.iter().enumerate().filter(|(_, w)| w.good) {
+            let start = self.offset + IL_DELAY + p * RS_N;
+            for (i, &c) in word.bytes.iter().enumerate() {
+                sent[start + i - DELAYS[i]] = c as i16;
+            }
+        }
+        // the point for each byte value and quadrant of the symbol before it
+        let points: Vec<(Decision, u8)> = (0..4 * 256)
+            .map(|i| self.mapper.point_of(i as u8, (i >> 8) as u8))
+            .collect();
+        // the quadrant of the previous symbol, if that was known
+        let mut q_prev = None;
+        for ((kn, d), &v) in known[1..].iter_mut().zip(&dec[1..]).zip(&sent) {
+            if v < 0 {
+                q_prev = None;
+                continue;
+            }
+            let at = |q: u8| points[(q as usize) << 8 | v as usize];
+            let (point, q) = match q_prev {
+                Some(q) => at(q),
+                // the byte leaves four points, a quarter turn apart; no doubt it was the one
+                // nearest to the decision
+                None => (0..4)
+                    .map(at)
+                    .min_by_key(|(p, _)| {
+                        let (x, y) = (p.x as i32 - d.x as i32, p.y as i32 - d.y as i32);
+                        x * x + y * y
+                    })
+                    .unwrap(),
+            };
+            *kn = point;
+            q_prev = Some(q);
+        }
+        known
+    }
+
+    /// The transport stream packets (188 bytes, sync 0x47). Packets RS could not correct are
+    /// returned too, with the transport_error_indicator set, which is what a real demodulator
+    /// does; the TS parser skips them.
+    pub fn packets(&self) -> Vec<[u8; RS_K]> {
+        let prbs = prbs_sequence();
+        // index of the current packet inside its 8-packet energy-dispersal group (None until the
+        // first inverted sync byte)
+        let mut group_pos: Option<usize> = None;
+        let mut out = Vec::with_capacity(self.words.len());
+        for word in &self.words {
+            // energy dispersal: 0xB8 starts a group
+            if word.good && word.bytes[0] == 0xB8 {
+                group_pos = Some(0);
+            } else if let Some(g) = group_pos.as_mut() {
+                *g = (*g + 1) % 8;
+            }
+            let Some(g) = group_pos else {
+                continue;
+            };
+            let mut pkt = [0u8; RS_K];
+            pkt[0] = 0x47;
+            for i in 1..RS_K {
+                pkt[i] = word.bytes[i] ^ prbs[g * RS_K + i - 1];
+            }
+            if !word.good {
+                pkt[1] |= 0x80; // transport_error_indicator
+            }
+            out.push(pkt);
+        }
+        out
+    }
+}
+
+/// For a codeword with more than 8 byte errors: erases the least reliable bytes and tries again,
+/// with a decreasing number of erasures. Keeps two check bytes in reserve (2ν + ρ ≤ 14) so a
+/// wrong "correction" is still caught, and the result must start with a sync byte.
+fn decode_least_reliable(rs: &Rs, cw: &mut [u8; RS_N], reliability: &[u8; RS_N]) -> Option<usize> {
+    let mut order: Vec<usize> = (0..RS_N).collect();
+    order.sort_by_key(|&i| reliability[i]);
+    let keep = crate::catv::qam::knob("EKEEP", 2.0) as usize;
+    for rho in (1..=16usize).rev() {
+        let mut trial = *cw;
+        if let Some((n, nu)) = rs.decode_erasures(&mut trial, &order[..rho]) {
+            let sure = 2 * nu + rho <= 14 || (nu == 0 && n + keep <= rho);
+            if sure && (trial[0] == 0x47 || trial[0] == 0xB8) {
+                *cw = trial;
+                return Some(n.max(1));
             }
         }
     }
-    if diag {
-        println!("diag: byte errors per corrected codeword {err_hist:?}");
-        println!("diag: reliability rank of corrected bytes, per 8 ranks {rank_hist:?}");
-    }
-    (out, stats)
+    None
 }
 
 #[cfg(test)]
@@ -989,6 +1075,67 @@ mod tests {
         for k in 1..pts.len() {
             let (d, _) = mapper.point_of(sym[k], quad(&pts[k - 1]));
             assert_eq!(d, pts[k], "symbol {k}");
+        }
+    }
+
+    #[test]
+    fn decodes_in_passes() {
+        let rs = Rs::new();
+        let map = Mapping { mirror: true, swap: true, inv_a: 3, ..Default::default() };
+        // 60 packets: energy dispersal, Reed-Solomon, interleaver, 256-QAM points
+        let packet = |p: usize| -> [u8; RS_K] {
+            std::array::from_fn(|i| match i {
+                0 => 0x47,
+                1 => 0,
+                _ => (p * 31 + i * i) as u8,
+            })
+        };
+        let prbs = prbs_sequence();
+        let mut stream = Vec::new();
+        for p in 0..60 {
+            let mut pkt = packet(p);
+            for i in 1..RS_K {
+                pkt[i] ^= prbs[p % 8 * RS_K + i - 1];
+            }
+            if p % 8 == 0 {
+                pkt[0] = 0xB8;
+            }
+            stream.extend(rs.encode(&pkt));
+        }
+        let mapper = Mapper::new(256, map);
+        let mut q = 0;
+        let mut sent = vec![Decision { x: 1, y: 1, q: 255 }];
+        for k in 0..stream.len() {
+            let delay = k % IL_I * IL_M * IL_I;
+            let (d, q2) = mapper.point_of(if k >= delay { stream[k - delay] } else { 0 }, q);
+            q = q2;
+            sent.push(d);
+        }
+        assert_eq!(find_sync(256, &sent, &rs).map(|s| s.clean > 30), Some(true));
+        // everything arrives, but for a burst too long to repair
+        let mut received = sent.clone();
+        for d in &mut received[5000..7000] {
+            d.x = d.x.signum() * 16 - d.x;
+        }
+        let mut ts = TsDecoder::new(256, map, &rs);
+        let stats = ts.decode(&received);
+        assert!(stats.failed > 0 && stats.clean > 0, "{stats:?}");
+        let known = ts.known(&received);
+        let right = known.iter().zip(&sent).filter(|(k, s)| **k != Decision::UNKNOWN && k == s).count();
+        let wrong = known.iter().zip(&sent).filter(|(k, s)| **k != Decision::UNKNOWN && k != s).count();
+        assert!(right > 3000 && wrong == 0, "{right} right, {wrong} wrong");
+        // the next pass gets the rest right, and what was good stays so even if it is worse now
+        let mut again = sent.clone();
+        for d in &mut again[2300..2600] {
+            d.y = -d.y;
+        }
+        let stats = ts.decode(&again);
+        assert_eq!(stats.failed, 0);
+        assert!(stats.bytes_fixed > 0);
+        let packets = ts.packets();
+        let first = (0..60).find(|&p| packet(p) == packets[0]).unwrap();
+        for (i, p) in packets.iter().enumerate() {
+            assert_eq!(*p, packet(first + i), "packet {i}");
         }
     }
 
