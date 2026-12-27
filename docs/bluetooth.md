@@ -99,6 +99,7 @@ the packet types, which tell music, calls and an idle link apart.
 
 | Title | Meaning |
 |---|---|
+| **Connection** | A link that carries data, such as music or a call |
 | **Idle connection** | Linked, but hardly any packet carries data |
 | **Calling this device** | Some device is trying to reach the one with this address |
 | **Looking for devices** | A search for anything nearby |
