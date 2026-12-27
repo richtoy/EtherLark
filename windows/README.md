@@ -264,8 +264,9 @@ bytes that are not known: names and the rest of the address are never
 sent in the clear.
 
 **Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
-2474 MHz. The table shows the address, whether it is a mouse or a keyboard, channel, signal of the
-device and of its receiver, packet rate and repeated packets. Cycling stays on a range while a device
+2474 MHz. The table shows the address, whether it is a mouse or a keyboard, the channel in MHz,
+the signal of the device and of its receiver, and the packet rate. Point at the packet count for the
+repeated packets. "Reconnecting" can show for a while when a device wakes up. Cycling stays on a range while a device
 is in use there ("cycle on hold") and goes on 30 s after the last key or movement.
 
 "Hide keep-alive" (in Logitech "Hide keep-alive and ACK") leaves the packets that only keep a
