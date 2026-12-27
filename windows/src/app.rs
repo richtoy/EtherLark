@@ -115,6 +115,7 @@ pub struct RfaApp {
     pub show_dab_window: bool,
     pub dab_tab: usize,
     pub show_about: bool,
+    pub show_licenses: bool,
     pub show_help: bool,
     pub scan: Option<Scan>,
     pub scan_state: DabScanState,
@@ -269,6 +270,7 @@ impl RfaApp {
             show_dab_window: false,
             dab_tab: 0,
             show_about: false,
+            show_licenses: false,
             show_help: false,
             scan: None,
             scan_state: DabScanState {

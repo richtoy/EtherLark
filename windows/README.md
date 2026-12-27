@@ -306,3 +306,18 @@ WinLibs MinGW-w64 (POSIX/UCRT): `rustup target add x86_64-pc-windows-gnu`, put W
 on PATH, set `CC_x86_64_pc_windows_gnu=gcc`, `CXX_x86_64_pc_windows_gnu=g++`,
 `AR_x86_64_pc_windows_gnu=ar`, `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=gcc`, then
 `cargo build --release --target x86_64-pc-windows-gnu`. `cargo test` runs the DSP/RDS/DAB-model unit tests.
+
+## License
+
+The Windows app as a whole is distributed under the GNU General Public License, version 3 or later
+([full text](../LICENSES/GPL-3.0.txt)): its DAB+ decoder contains code from GNU Radio under GPL
+version 3, and some of its Rust libraries are under the Apache License 2.0, which only goes together
+with version 3. It is a modified version based on [RF Analyzer](https://github.com/demantz/RFAnalyzer),
+copyright (C) Dennis Mantz.
+
+[`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt) holds the notices of everything built into the
+program, and is also in the app under **About**. After changing a dependency, run
+`python3 tools/licenses/third_party.py` from the repository and commit the result.
+
+When you pass on `rfanalyzer.exe`, also offer the source code it was built from, for example by
+publishing it as a GitHub release of the tagged version.
