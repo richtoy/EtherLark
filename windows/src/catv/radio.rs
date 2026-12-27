@@ -882,10 +882,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Seconds of radio recorded per chunk. Each chunk is decoded while the next one records,
-/// so this is also roughly the delay before the sound starts.
-/// 6.4 s gives 16 pieces of 0.5 s: one per decoding thread. On the 16-core i9-12900T that
-/// decodes in ~5.4 s, just inside real time.
-pub const CHUNK_SECS: f64 = 6.4;
+/// so this and the decoding time are most of the delay before the sound starts.
+/// 3.6 s gives 9 pieces of 0.5 s, each decoded on a thread of its own; on an i9-12900T that takes
+/// about a quarter of the time the chunk lasts.
+pub const CHUNK_SECS: f64 = 3.6;
+/// How long the first sound is held back, s: the next chunk may take that much longer to decode
+/// before there is a gap.
+const MARGIN_SECS: f32 = 1.0;
+/// About how long after the click the sound starts, s (for the panel).
+pub const DELAY_SECS: u32 = 6;
 /// Data-aided passes per piece in the live player (see `analyse_packets`).
 const LIVE_PASSES: usize = 4;
 /// Overlap carried from one chunk into the next, so the packets at the boundary decode.
@@ -1093,17 +1098,25 @@ fn decode_loop(
 fn feed_loop(audio: Arc<AudioShared>, pcm: Arc<Mutex<VecDeque<[f32; 2]>>>, stop: Arc<AtomicBool>) {
     audio.clear();
     let mut started = false;
+    // when there was first enough to start
+    let mut ready: Option<std::time::Instant> = None;
     let mut buf: Vec<[f32; 2]> = Vec::with_capacity(4800);
     while !stop.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(20));
         let mut q = pcm.lock();
-        // start once two seconds are ready: chunks arrive every CHUNK_SECS, a little late
-        // now and then
+        // start (also again, after running out) once two seconds are ready, and a little later:
+        // chunks arrive every CHUNK_SECS, now and then a bit late
+        started &= !q.is_empty();
         if !started {
             if q.len() < OUT_RATE as usize * 2 {
+                ready = None;
+                continue;
+            }
+            if ready.get_or_insert_with(std::time::Instant::now).elapsed().as_secs_f32() < MARGIN_SECS {
                 continue;
             }
             started = true;
+            ready = None;
         }
         // keep the output queue around its 0.1 s target (audio.rs trims its resampling rate
         // to hold that; it drops anything above 0.5 s). 0.12 s here: it drains by ~0.02 s
