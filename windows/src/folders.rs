@@ -4,13 +4,14 @@
 //! * settings, stations and logs: copied, so the old folder stays behind as a backup
 //! * recordings: renamed, because they can be many gigabytes
 //!
-//! Each happens once, when the new folder doesn't exist yet.
+//! Each happens once, when the new settings file or recordings folder doesn't exist yet.
 
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
 const NAME: &str = "Etherlark";
 const OLD_NAME: &str = "RFAnalyzer";
+const SETTINGS: &str = "settings.json";
 
 /// %APPDATA%\Etherlark (or ~/.config/Etherlark elsewhere), created on demand.
 pub fn config_dir() -> Option<PathBuf> {
@@ -24,28 +25,38 @@ pub fn config_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
+/// The folder itself doesn't tell whether the copy was made: eframe keeps its own data in
+/// %APPDATA%\Etherlark\data and creates that before the app asks for its settings. So
+/// settings.json does. It is copied last: an interrupted copy is completed at the next start.
 fn copy_old_config(base: &Path) {
     let (old, new) = (base.join(OLD_NAME), base.join(NAME));
-    if new.exists() || !old.is_dir() {
+    if new.join(SETTINGS).exists() || !old.is_dir() {
         return;
     }
-    // under another name first, so that an interrupted copy isn't taken for a complete one
-    let part = base.join(format!("{NAME}.copying"));
-    let _ = std::fs::remove_dir_all(&part);
-    if copy_dir(&old, &part).is_ok() {
-        let _ = std::fs::rename(part.join("rfanalyzer.log"), part.join("etherlark.log"));
-        let _ = std::fs::rename(&part, &new);
+    if let Err(e) = copy_dir(&old, &new) {
+        eprintln!("copying the settings from {}: {e}", old.display());
+        return;
+    }
+    let part = new.join("settings.json.copying");
+    if std::fs::copy(old.join(SETTINGS), &part).is_ok() {
+        let _ = std::fs::rename(&part, new.join(SETTINGS));
     }
 }
 
+/// Copies everything but settings.json. Files that `to` already has are left alone.
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
-        let target = to.join(entry.file_name());
+        let name = entry.file_name();
+        let target = if name == "rfanalyzer.log" {
+            to.join("etherlark.log")
+        } else {
+            to.join(&name)
+        };
         if entry.file_type()?.is_dir() {
             copy_dir(&entry.path(), &target)?;
-        } else {
+        } else if name != SETTINGS && !target.exists() {
             std::fs::copy(entry.path(), target)?;
         }
     }
@@ -118,6 +129,8 @@ mod tests {
         std::fs::write(b.join("RFAnalyzer/settings.json"), "old").unwrap();
         std::fs::write(b.join("RFAnalyzer/rfanalyzer.log"), "log").unwrap();
         std::fs::write(b.join("RFAnalyzer/sub/a"), "a").unwrap();
+        // eframe has made its own folder by then
+        std::fs::create_dir_all(b.join("Etherlark/data")).unwrap();
         copy_old_config(&b);
         let read = |p: &str| std::fs::read_to_string(b.join(p)).unwrap();
         assert_eq!(read("Etherlark/settings.json"), "old");
@@ -128,6 +141,22 @@ mod tests {
         std::fs::write(b.join("Etherlark/settings.json"), "new").unwrap();
         copy_old_config(&b);
         assert_eq!(read("Etherlark/settings.json"), "new");
+        std::fs::remove_dir_all(&b).unwrap();
+    }
+
+    #[test]
+    fn an_interrupted_copy_is_completed() {
+        let b = temp("interrupted");
+        std::fs::create_dir_all(b.join("RFAnalyzer")).unwrap();
+        std::fs::write(b.join("RFAnalyzer/settings.json"), "old").unwrap();
+        std::fs::write(b.join("RFAnalyzer/dab_scan_log.txt"), "dab").unwrap();
+        std::fs::create_dir_all(b.join("Etherlark")).unwrap();
+        std::fs::write(b.join("Etherlark/etherlark.log"), "log").unwrap();
+        copy_old_config(&b);
+        let read = |p: &str| std::fs::read_to_string(b.join(p)).unwrap();
+        assert_eq!(read("Etherlark/settings.json"), "old");
+        assert_eq!(read("Etherlark/dab_scan_log.txt"), "dab");
+        assert_eq!(read("Etherlark/etherlark.log"), "log");
         std::fs::remove_dir_all(&b).unwrap();
     }
 
