@@ -1,5 +1,5 @@
 // Turns the SVG diagrams into the PNG files that the documentation shows.
-// The SVG files did not show on a phone when the pages were read on GitHub; PNG shows everywhere.
+// PNG, because some viewers (a chat app on a phone, for example) do not draw SVG files.
 //
 //     python3 tools/diagrams/diagrams.py     writes tools/diagrams/svg/*.svg
 //     node tools/diagrams/render.js          writes docs/assets/how/*.png (needs Playwright)
