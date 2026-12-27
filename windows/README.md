@@ -85,7 +85,7 @@ sent. It also shows the PLL settings and the frequency error between receiver an
 ![LAB mode decoding Morse, following ADF Lab](docs/rfa-lab-morse.jpg)
 
 ### Measure tab
-<img src="docs/rfa-measure-hop.jpg" alt="Measure tab tracking ADF Lab hop channels" width="420">
+![Measure tab: ADF Lab hopping over 12 channels, all of them found](docs/rfa-measure-hop.jpg)
 
 Strongest signal (interpolated frequency and level), other peaks in dBc, noise floor, SNR, 99 %
 occupied bandwidth, phase noise at 1 k/10 k/100 k/1 MHz offsets, optional 1 s max hold, and a
