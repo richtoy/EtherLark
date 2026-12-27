@@ -783,6 +783,8 @@ pub struct RadioDecoder {
     clock: Option<(u64, usize)>,
     /// frames dropped from the start of `out`, so positions stay comparable
     taken: usize,
+    /// frames of silence put in for sound that never came
+    absent: u64,
     pub pes_count: u64,
     pub pes_damaged: u64,
     tmp: Sound,
@@ -809,6 +811,7 @@ impl RadioDecoder {
             rate: 0,
             clock: None,
             taken: 0,
+            absent: 0,
             pes_count: 0,
             pes_damaged: 0,
             tmp: Sound::default(),
@@ -853,6 +856,7 @@ impl RadioDecoder {
             if off.unsigned_abs() > 2 * self.rate as u64 {
                 self.clock = Some((pts, now));
             } else if off > 256 {
+                self.absent += off as u64;
                 self.out.resize(self.out.len() + off as usize, [0.0; 2]);
                 self.gaps.push((self.out.len() - off as usize, self.out.len()));
             } else if off < -256 {
@@ -881,13 +885,16 @@ impl RadioDecoder {
         }
     }
 
+    /// Audio frames so far; those that never came are counted as lost.
     pub fn counts(&self) -> Counts {
-        self.dec.counts()
+        let mut n = self.dec.counts();
+        n.lost += self.absent.div_ceil(MP2_FRAME as u64);
+        n
     }
 
     /// Audio frames, TS packets / errored / continuity gaps on the PID.
     pub fn stats(&self) -> String {
-        let n = self.dec.counts();
+        let n = self.counts();
         format!(
             "{} audio frames ok, {} partly and {} wholly filled in; {} PES ({} damaged); {} TS packets ({} errored, {} CC gaps)",
             n.ok, n.patched, n.lost, self.pes_count, self.pes_damaged, self.pes.packets, self.pes.errored, self.pes.cc_gaps
@@ -1450,7 +1457,7 @@ mod tests {
             let (n, len) = play(&bad);
             assert_eq!(len, 38 * MP2_FRAME, "{count} damaged from {from}");
             // (a single one can fall into the unused end of a frame)
-            assert!(count == 1 || n.lost > 0);
+            assert!(count == 1 || n.lost > 0, "{count} damaged from {from}");
             // missing altogether
             let mut gone = good.clone();
             gone.drain(from..from + count);
