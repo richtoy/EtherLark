@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    embed_icon();
     println!("cargo:rerun-if-changed=native/dab_capi.cpp");
     if std::env::var("CARGO_FEATURE_STATIC_SDR").is_ok() {
         build_sdr_libs();
@@ -119,6 +120,30 @@ fn main() {
     } else if !windows {
         println!("cargo:rustc-link-lib=stdc++");
     }
+}
+
+/// Puts assets/etherlark.ico into the exe, for File Explorer and shortcuts. It uses windres, which
+/// comes with MinGW. Without it the build goes on, and the exe has the standard icon.
+fn embed_icon() {
+    println!("cargo:rerun-if-changed=assets/etherlark.ico");
+    println!("cargo:rerun-if-changed=assets/etherlark.rc");
+    if !std::env::var("TARGET").unwrap().ends_with("windows-gnu") {
+        return;
+    }
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("etherlark_icon.o");
+    // the plain name on Windows (WinLibs), the prefixed one when cross-compiling from Linux
+    for windres in ["windres", "x86_64-w64-mingw32-windres"] {
+        let done = std::process::Command::new(windres)
+            .args(["--target=pe-x86-64", "-I", "assets", "-O", "coff"])
+            .arg("assets/etherlark.rc")
+            .arg(&out)
+            .status();
+        if done.is_ok_and(|s| s.success()) {
+            println!("cargo:rustc-link-arg-bins={}", out.display());
+            return;
+        }
+    }
+    println!("cargo:warning=windres not found: the exe gets the standard icon");
 }
 
 /// librtlsdr (with RTL-SDR Blog V4 support) and libhackrf from the Android app's sources, linked

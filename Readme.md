@@ -1,14 +1,16 @@
-# RF Analyzer for Android
+# Etherlark
 
-**RF Analyzer** is an Android app for real-time spectrum analysis using SDR
-hardware such as HackRF and RTL-SDR. It displays live **FFT and waterfall
-plots** of the radio frequency (RF) spectrum and supports **demodulation**,
-**recording**, and more.
+**Etherlark** shows what is in the air around you, with a USB radio (SDR) such as
+an RTL-SDR or HackRF: FM, digital radio, Wi-Fi, Bluetooth and more. It runs on
+**Windows** and **Android**, and shows the live spectrum and waterfall, plays
+and records signals, and decodes them.
+
+<p align="center"><img src="docs/assets/logo.png" width="160" alt="The Etherlark icon: a lark climbing over a rising spectrum"></p>
 
 ## This Fork
 
-This is a personal fork of [RF Analyzer by Dennis Mantz](https://github.com/demantz/RFAnalyzer).
-It adds decoders that run inside the app, and a **Windows version**. None of this is in RF Analyzer
+Etherlark is a fork of [RF Analyzer by Dennis Mantz](https://github.com/demantz/RFAnalyzer), and is not
+connected with it: please don't report its problems to Dennis. It adds decoders that run inside the app, and a **Windows version**. None of this is in RF Analyzer
 from Google Play or F-Droid: to use it, [build it from source](#building-from-source).
 
 | Added | What it shows | Receiver | Android | Windows |
@@ -32,6 +34,9 @@ step by step.
 The decoders only receive. They show technical details of the signals, not the contents of
 encrypted packets.
 
+**The name** comes from "the ether", an old word for the airwaves, and from *The Lark Ascending* by
+Ralph Vaughan Williams.
+
 **Made with AI:** [how this fork was made](docs/how-it-was-made.md), with an estimate of the time it
 took and of the work it would have been without AI.
 
@@ -39,13 +44,11 @@ took and of the work it would have been without AI.
   <a href="docs/how-it-works.md"><img src="docs/assets/how/overview.png" width="560" alt="From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen"></a>
 </p>
 
-## About RF Analyzer
+## About the Android App
 
 Whether you're a radio hobbyist, ham operator, or just curious about what's
-flying through the airwaves, RF Analyzer makes exploring the RF world from your
+flying through the airwaves, Etherlark makes exploring the RF world from your
 phone both practical and fun.
-
-![RF Analyzer Screenshot](./resources/graphics/appstore/feature_graphic.png)
 
 ---
 
@@ -80,7 +83,7 @@ phone both practical and fun.
 
 ## Manual
 
-**Video Tutorial:**
+**Video tutorial** for RF Analyzer, the app that Etherlark is based on:
 
 <div style="text-align: center;">
   <a target="_blank" href="https://www.youtube.com/watch?v=Wa7WnWIl0Ss">
@@ -107,60 +110,18 @@ Topics include:
 
 ---
 
-## Download & Support
+## Supporting the Original App
 
-Get the original RF Analyzer on **Google Play** (without the decoders of this fork):
+Etherlark would not exist without RF Analyzer, which **Dennis Mantz** (DM4NTZ)
+develops in his spare time. If you enjoy Etherlark, please support him:
 
-[![Get it on Google Play](./docs/assets/google_play_badge.png)](https://play.google.com/store/apps/details?id=com.mantz_it.rfanalyzer)
+- Buy [RF Analyzer on Google Play](https://play.google.com/store/apps/details?id=com.mantz_it.rfanalyzer).
+  It has a free trial, but not the decoders of this fork.
+- Donate through [Ko-fi](https://ko-fi.com/T6T11M88LK),
+  [Liberapay](https://liberapay.com/DM4NTZ/donate) or [PayPal](https://paypal.me/dennismantz).
 
-The app is available as a **free trial** with 60 minutes of operating time;
-once it is used up, each start still runs for 30 seconds. This allows you to
-fully explore the features and see if it fits your needs and works with your
-hardware.
-
-If you enjoy using the app, you can unlock the full version via a **one-time
-in-app purchase**.
-
-RF Analyzer is a passion project developed in my spare time. A lot of
-effort has gone into making it useful, reliable, and fun to use. Supporting
-the app through the in-app purchase not only removes the trial limitations -
-it also helps me keep improving and maintaining the project. Thank you! 🙏
-
-You can also donate to support my work:
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/T6T11M88LK)
-
-[![liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/DM4NTZ/donate)
-
-Paypal: https://paypal.me/dennismantz
-
-Bitcoin: bc1qnzuvkpxd08grw505aurw45y7rty60554kd2ja2
-
----
-
-## About the Author
-
-Hello, my name is Dennis Mantz and I greet you from Heidelberg in Germany! How
-to reach me:
-
-- Callsign: DM4NTZ
-- Mastodon: [@dm4ntz@chaos.social](https://chaos.social/@dm4ntz)
-- Mail: rfanalyzerapp -at- gmail -dot- com
-
-## Acknowledgments
-
-I'd like to thank some people for their support and contributions
-during the development of RF Analyzer:
-
-- My partner **Anja**, who helped me a lot during the development of the new UI
-  (she's the reason this app finally has a clean UX and looks so polished!)
-- All **Testers on Reddit** who joined the beta test and reported issues
-- **Michael Ossmann** and the team around the HackRF which initially inspired
-  me to start this app years ago
-- **Martin Marinov**, the developer of the RTL-SDR Android driver
-- **Everyone who shared positive feedback** - your encouragement means a lot
-  and motivates me to keep improving the app!
-
+The people Dennis thanks for their help with RF Analyzer are named in
+[its readme](https://github.com/demantz/RFAnalyzer#acknowledgments).
 
 ## Building from Source
 
@@ -213,9 +174,9 @@ Those added by this fork are listed in full in
 [`docs/legal/third-party.md`](docs/legal/third-party.md) for the Android app and in
 [`windows/THIRD-PARTY-LICENSES.txt`](windows/THIRD-PARTY-LICENSES.txt) for the Windows app.
 
-Principal Author: Dennis Mantz
+Principal author of RF Analyzer: Dennis Mantz
 
-The following assets are NOT covered by the GPL and remain the exclusive
+The following assets of RF Analyzer are NOT covered by the GPL and remain the exclusive
 property of the original author:
 
 - Application name

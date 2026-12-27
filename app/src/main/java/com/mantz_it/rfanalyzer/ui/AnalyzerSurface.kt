@@ -2206,7 +2206,7 @@ class AnalyzerSurface(context: Context,
 
         fun drawWatermark() {
             var c: Canvas? = null
-            val bitmap: Bitmap = BitmapFactory.decodeResource(resources, R.drawable.rfanalyzer2)
+            val bitmap: Bitmap = BitmapFactory.decodeResource(resources, R.drawable.etherlark)
             var text = if(BuildConfig.IS_FOSS) {
                 "FOSS VERSION"
             } else {

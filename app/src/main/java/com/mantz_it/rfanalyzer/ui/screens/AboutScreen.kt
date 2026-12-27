@@ -49,7 +49,7 @@ fun AboutScreen(versionName: String, navController: NavController) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("RF Analyzer $versionName") },
+                title = { Text("Etherlark $versionName") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

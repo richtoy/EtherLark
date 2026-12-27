@@ -48,7 +48,7 @@ data class FullExportFile(
     @Serializable
     data class ExportMetadata(
         val schemaVersion: Int = CURRENT_DB_SCHEMA_VERSION,
-        val appName: String = "RF Analyzer",
+        val appName: String = "Etherlark",
         val appVersion: String = BuildConfig.VERSION_NAME,
         val fullBackup: Boolean = false // indicates that this is a full backup of the bookmark db
     )

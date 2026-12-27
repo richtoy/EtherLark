@@ -1,8 +1,8 @@
-RF Analyzer turns your Android device into a real-time spectrum analyzer for
+Etherlark is a fork of RF Analyzer by Dennis Mantz. It turns your Android device into a real-time spectrum analyzer for
 Software Defined Radio (SDR). Visualize and listen to radio signals around
 you - from amateur radio to broadcast signals and beyond.
 
-Whether you're a curious beginner or a seasoned ham, RF Analyzer offers a
+Whether you're a curious beginner or a seasoned ham, Etherlark offers a
 hands-on, interactive way to explore radio signals.
 
 FEATURES
@@ -36,7 +36,7 @@ REQUIREMENTS
 
 LEARN MORE
 
-Want to go deeper? The full user manual is available online with signal
+Want to go deeper? The user manual of the original app is available online with signal
 identification tips, ham radio basics, and more:
 https://demantz.github.io/RFAnalyzer/
 
@@ -46,11 +46,8 @@ SUPPORT
 
 This app is open-source so anyone can explore SDR without barriers and let
 the community benefit from a Google-free, privacy-respecting version. If you
-enjoy using it, please support the project - your donation helps keep it
-alive and accessible to everyone.
-
-73!
-- Dennis (DM4NTZ), Heidelberg, Germany
+enjoy using it, please support the original project by Dennis Mantz (DM4NTZ) -
+your donation helps keep it alive and accessible to everyone.
 
 LICENSE
 

@@ -58,7 +58,7 @@ fun ManualScreen(navController: NavController, subUrl: String = "index.html") {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("RF Analyzer Manual") },
+                title = { Text("Etherlark Manual") },
                 navigationIcon = {
                     IconButton(onClick = goBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

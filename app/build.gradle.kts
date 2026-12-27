@@ -34,7 +34,7 @@ android {
             // RF Analyzer 2.3, while the extension is in its closed test; true from 2.4 on.
             buildConfigField("boolean", "DIGITAL_LAUNCHED", "false")
             resValue("string", "flavor_name", "Google Play")
-            resValue("string", "app_name", "RF Analyzer")
+            resValue("string", "app_name", "Etherlark")
         }
         create("foss") {
             dimension = "distribution"
@@ -44,7 +44,7 @@ android {
             buildConfigField("boolean", "IS_FOSS", "true")
             buildConfigField("boolean", "DIGITAL_LAUNCHED", "false") // never shown in this build anyway
             resValue("string", "flavor_name", "FOSS")
-            resValue("string", "app_name", "RF Analyzer (FOSS)")
+            resValue("string", "app_name", "Etherlark")
         }
     }
 

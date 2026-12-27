@@ -1350,7 +1350,7 @@ fun ExportSheet(
     }
     val itemTypeNamePlural = itemTypeName + "s"
     val destinationFileChooser = rememberCreateFilePicker(
-        suggestedFileName = "RFAnalyzer_Exported_$itemTypeNamePlural.json",
+        suggestedFileName = "Etherlark_Exported_$itemTypeNamePlural.json",
         mimeType = "application/json",
         onAbort = { },
         onFileCreated = { destUri -> onExport(destUri); onDismiss() })

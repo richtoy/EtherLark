@@ -1,12 +1,15 @@
 # About the App
 
-RF Analyzer is an open source spectrum analyzer that lets you use your
+Etherlark is a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
+Dennis Mantz. It is an open source spectrum analyzer that lets you use your
 SDR hardware together with an Android device. A detailed description
-can be found in the [manual](https://demantz.github.io/RFAnalyzer/index.html).
+can be found in the original app's [manual](https://demantz.github.io/RFAnalyzer/index.html).
 
-Changelog: [changelog.txt](https://raw.githubusercontent.com/demantz/RFAnalyzer/master/changelog.txt)
+Changelog of the original app: [changelog.txt](https://raw.githubusercontent.com/demantz/RFAnalyzer/master/changelog.txt)
 
-## About the author
+## About the Author of RF Analyzer
+
+In the words of Dennis Mantz:
 
 Hi! I’m DM4NTZ, a ham radio operator and open-source developer.
 
@@ -36,9 +39,9 @@ How to reach me:
 - Mastodon: [@dm4ntz@chaos.social](https://chaos.social/@dm4ntz)
 - Mail: rfanalyzerapp -at- gmail -dot- com
 
-## Get Beta Releases
+## Get Beta Releases of RF Analyzer
 
-If you want to help me by testing beta releases you can join the beta program
+If you want to help Dennis by testing beta releases of the original app you can join the beta program
 on Google Play:
 
 [https://play.google.com/apps/testing/com.mantz_it.rfanalyzer](https://play.google.com/apps/testing/com.mantz_it.rfanalyzer)
@@ -49,18 +52,18 @@ If a bug also occurs in the original RF Analyzer, or if you want to request
 a new feature for it, please use the GitHub page of the project:
 [https://github.com/demantz/RFAnalyzer/issues](https://github.com/demantz/RFAnalyzer/issues)
 
-Alternatively you could write me an email to **rfanalyzerapp -at- gmail.com**
+Alternatively you could write Dennis an email about the original app: **rfanalyzerapp -at- gmail.com**
 
 ## Privacy Policy
 
-RF Analyzer has no accounts, no ads and no analytics, and your data stays on your device. The
-details for RF Analyzer and the RF Analyzer Digital Extension are in the
+Etherlark has no accounts, no ads and no analytics, and your data stays on your device. The
+details for the original RF Analyzer and the RF Analyzer Digital Extension are in the
 [Privacy Policy](./legal/privacy.md). The [Terms of Use](./legal/terms.md) and the
 [Imprint](./legal/imprint.md) are in the Legal section of this manual.
 
 ## License
 
-RF Analyzer is free software: you can redistribute it and/or modify it under the terms of the GNU
+Etherlark is free software: you can redistribute it and/or modify it under the terms of the GNU
 General Public License as published by the Free Software Foundation, either
 [version 2](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) of the License or (at your
 option) any later version. Some parts are derived from GNU Radio
@@ -72,8 +75,8 @@ This application is distributed in the hope that it will be useful, but WITHOUT 
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
-This is a modified version of RF Analyzer, with decoders added by its fork
-[richtoy/RFAnalyzer](https://github.com/richtoy/RFAnalyzer), where its source code is. Dennis Mantz is
+Etherlark is a modified version of RF Analyzer, with decoders added. Its repository is
+[richtoy/RFAnalyzer](https://github.com/richtoy/RFAnalyzer). Dennis Mantz is
 not responsible for this version: please don't report its problems to Dennis. The source code of the
 original app is on [GitHub](https://github.com/demantz/RFAnalyzer).
 

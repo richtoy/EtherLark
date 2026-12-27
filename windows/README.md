@@ -1,6 +1,7 @@
-# RF Analyzer for Windows (x64)
+# Etherlark for Windows (x64)
 
-A desktop version of this RF Analyzer fork, written in Rust (egui). It has the features of the
+The desktop version of Etherlark, a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
+Dennis Mantz. It is written in Rust (egui). It has the features of the
 Android app and several modes of its own.
 
 | Mode or tab | For | SDR |
@@ -26,7 +27,8 @@ app, but the values are the same.
 
 ## Running
 
-`rfanalyzer.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\RFAnalyzer`,
+The program file and the folders still have the original name, so existing settings and recordings
+are found. `rfanalyzer.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\RFAnalyzer`,
 recordings go to `%USERPROFILE%\RFAnalyzer recordings` by default.
 
 ### SDR drivers

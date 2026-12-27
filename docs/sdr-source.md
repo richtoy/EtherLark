@@ -37,10 +37,10 @@ When started, the app begins receiving and displaying IQ samples from the
 source. Once started, the analyzer keeps running when the app is moved into
 the background, as long as it demodulates or records (otherwise it stops after a
 few seconds). A notification icon is displayed in the status bar. Tap the
-notification to bring the RF Analyzer app back into the foreground or use the
+notification to bring the Etherlark app back into the foreground or use the
 **Stop** button in the notification to stop and terminate the app.
 
-Swiping RF Analyzer away from the recent apps closes it and stops the analyzer -
+Swiping Etherlark away from the recent apps closes it and stops the analyzer -
 except while a recording runs: the recording goes on, and a notice says so and
 offers **Stop recording**.
 
@@ -63,7 +63,7 @@ the current signal also causes an automatic retune of the device.
     The app limits the frequency values to the range of the connected SDR. The
     RTL-SDR is not limited (0 Hz to 3 GHz), because dongles differ so much; if
     the tuner chip can't receive the chosen frequency (e.g. below 24 MHz without
-    the upconverter of a Blog V4 or V4L, or direct sampling), RF Analyzer says
+    the upconverter of a Blog V4 or V4L, or direct sampling), Etherlark says
     so once.
 
 ### Sample Rate
@@ -179,15 +179,15 @@ be done before starting the analyzer. Input the IP and TCP port of the
 not blocking the connection with a firewall.
 
 On Android 17 and newer, a server in your local network (for example
-`192.168.1.20` or `raspberrypi.local`) needs RF Analyzer's **local network
-access**: RF Analyzer asks for it when you start the analyzer. Android lists it
+`192.168.1.20` or `raspberrypi.local`) needs Etherlark's **local network
+access**: Etherlark asks for it when you start the analyzer. Android lists it
 under **Nearby devices**. If you denied it, allow it in the app's settings
 (Permissions → Nearby devices) - without it the connection times out. Servers
 on the internet don't need it.
 
 The samples arrive over the network in bursts (`rtl_tcp` sends a quarter
 megabyte at a time - half a second at 250 kSps), so the audio plays a little
-behind the spectrum: RF Analyzer keeps enough audio in reserve to bridge the gaps
+behind the spectrum: Etherlark keeps enough audio in reserve to bridge the gaps
 between bursts. If the audio breaks up, it enlarges the reserve (up to one second);
 it starts small again with the next start of the analyzer. The same applies to a
 KiwiSDR.
@@ -331,7 +331,7 @@ The HydraSDR has 3 ports from which RF signals can be captured:
 
 ## KiwiSDR Specific Settings
 
-When **KiwiSDR** is selected as the signal source, RF Analyzer connects to a
+When **KiwiSDR** is selected as the signal source, Etherlark connects to a
 remote [KiwiSDR](http://kiwisdr.com/) receiver over the network instead of
 using local USB hardware.
 
@@ -344,7 +344,7 @@ one. The Password field is only editable when **Secure Connection** (below)
 is enabled, since it would otherwise be transmitted unencrypted. This must
 be configured before starting the analyzer.
 
-A KiwiSDR in your own local network needs RF Analyzer's local network access on
+A KiwiSDR in your own local network needs Etherlark's local network access on
 Android 17 and newer, as described for the
 [External RTL-SDR Server](#external-rtl-sdr-server).
 
@@ -370,7 +370,7 @@ is kept for an hour; **Refresh** loads it again.
 
 A KiwiSDR covers HF (0 to 30 MHz, or what the receiver reports) and sends only
 a narrow slice of it: 12 kSps, about 10 kHz of usable spectrum (wideband
-receivers about 20 kSps). The receiver decides the rate; RF Analyzer takes it
+receivers about 20 kSps). The receiver decides the rate; Etherlark takes it
 over when connected. Scroll or tune to move the slice. The receiver's own AGC
 sets the level, so there are no gain controls.
 
@@ -390,7 +390,7 @@ closed the connection, or it sent no IQ stream within 15 seconds.
 
 If you select **File Source**, you can load and replay an IQ recording. This is
 useful for analyzing captured signals at a later time. IQ recordings can be
-created via the PC software tools `rtl_sdr` and `hackrf_transfer`. RF Analyzer
+created via the PC software tools `rtl_sdr` and `hackrf_transfer`. Etherlark
 can also record IQ files directly (see [Recordings](./recording.md)).
 
 Once playback has started, the **tune frequency, sample rate, and file format**
@@ -406,7 +406,7 @@ the file format, frequency and sample rate. Therefore, these values need
 to be specified after selecting the file.
 
 !!! note "Auto-Detection"
-    When you open a file, RF Analyzer fills in frequency, sample rate and file
+    When you open a file, Etherlark fills in frequency, sample rate and file
     format from its **file name** where it can, e.g. `hackrf_123000kHz_2Msps.iq`:
     the parts in any order, each after `_`, `-` or a space, with the units MHz,
     kHz or Hz and MSps, kSps or Sps. The extension `.cu8`, `.cs8`, `.cs16` or
@@ -439,7 +439,7 @@ The SDR devices use different file formats:
 - RTLSDR: interleaved, 8-bit, **unsigned** IQ samples
 - HackRF: interleaved, 8-bit, **signed** IQ samples
 - AIRSPY: interleaved, 16-bit, **signed** IQ samples
-- AIRSPYHF: interleaved, 32-bit **float** IQ samples (also RF Analyzer's baseband
+- AIRSPYHF: interleaved, 32-bit **float** IQ samples (also Etherlark's baseband
   recordings and the `.cf32` files of other tools)
 - HYDRASDR: interleaved, 16-bit, **signed** IQ samples
 

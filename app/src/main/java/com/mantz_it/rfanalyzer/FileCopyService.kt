@@ -179,7 +179,7 @@ class FileCopyService : Service() {
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("RF Analyzer: Exporting file ($progress%)")
+            .setContentTitle("Etherlark: Exporting file ($progress%)")
             .setContentText("File: $fileName")
             .setProgress(100, progress, false)
             .setOngoing(ongoing)
@@ -202,7 +202,7 @@ class FileCopyService : Service() {
     private fun showCompletedNotification() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("RF Analyzer: File saved")
+            .setContentTitle("Etherlark: File saved")
             .setContentText("Copy completed")
             .setAutoCancel(true)
             .build()
@@ -212,7 +212,7 @@ class FileCopyService : Service() {
     private fun showCancelledNotification() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel)
-            .setContentTitle("RF Analyzer: Copy cancelled")
+            .setContentTitle("Etherlark: Copy cancelled")
             .setContentText("Operation aborted")
             .setAutoCancel(true)
             .build()
@@ -222,7 +222,7 @@ class FileCopyService : Service() {
     private fun showErrorNotification(message: String) {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle("RF Analyzer: Copy failed")
+            .setContentTitle("Etherlark: Copy failed")
             .setContentText(message)
             .setAutoCancel(true)
             .build()

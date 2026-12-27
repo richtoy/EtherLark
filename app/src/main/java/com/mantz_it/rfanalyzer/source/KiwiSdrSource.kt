@@ -36,7 +36,7 @@ class KiwiSdrSource(
     private val host: String,
     private val port: Int = DEFAULT_PORT,
     private var password: String = "",
-    private var identUser: String = "RF Analyzer ${BuildConfig.VERSION_NAME}",
+    private var identUser: String = "Etherlark ${BuildConfig.VERSION_NAME}",
     private val useTls: Boolean = false
 ) : IQSourceInterface {
 

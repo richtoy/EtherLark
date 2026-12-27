@@ -1,6 +1,7 @@
 # Quick Start
 
-The following YouTube video explains how to set up your SDR with RF Analyzer:
+The following YouTube video explains how to set up your SDR with RF Analyzer,
+the app that Etherlark is based on. The steps are the same:
 
 <div style="text-align: center;">
   <a target="_blank" href="https://www.youtube.com/watch?v=Wa7WnWIl0Ss">
@@ -10,8 +11,7 @@ The following YouTube video explains how to set up your SDR with RF Analyzer:
 
 Alternatively, follow these steps to get started quickly:
 
-1. **Install the app** from Google Play Store: 
-   [RF Analyzer for Android](https://play.google.com/store/apps/details?id=com.mantz_it.rfanalyzer)
+1. **Install the app**: see [Installation & Setup](./setup.md#installing-the-app)
 2. **Connect your SDR device**:
     - For **USB SDRs (RTL-SDR, HackRF, Airspy, Airspy HF+, HydraSDR)** → use a
       **USB-OTG adapter**.

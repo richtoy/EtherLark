@@ -1,4 +1,4 @@
-//! RF Analyzer for Windows: a desktop port of Richard's RF Analyzer fork (spectrum/waterfall,
+//! Etherlark for Windows: a desktop port of Richard's RF Analyzer fork (spectrum/waterfall,
 //! analog demodulation, FM stereo + RDS, DAB/DAB+), for RTL-SDR and HackRF.
 //! License: GPL-3.0-or-later as a whole, see THIRD-PARTY-LICENSES.txt.
 //!
@@ -98,7 +98,7 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("RF Analyzer")
+            .with_title("Etherlark")
             // only until `window::fit_to_monitor` adapts both to the monitor, before the first frame
             .with_inner_size(window::PREFERRED)
             .with_min_inner_size(window::PREFERRED_MIN)
@@ -110,7 +110,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "RF Analyzer",
+        "Etherlark",
         options,
         Box::new(|cc| {
             if let Some(w) = cc.winit_window() {

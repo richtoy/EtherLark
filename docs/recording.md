@@ -5,8 +5,8 @@ either the raw samples of your SDR, or the demodulator's baseband (just the
 channel). The data is saved in a file, which can later be replayed using the
 **File Source** in the **Source** tab or exported for analysis in other tools.
 
-A recording keeps running in the background, also when you swipe RF Analyzer
-away; the notification then offers **Stop recording**. If RF Analyzer is closed
+A recording keeps running in the background, also when you swipe Etherlark
+away; the notification then offers **Stop recording**. If Etherlark is closed
 while a recording runs (force-stopped, or after a crash), it asks at the next
 start whether to keep the unfinished recording or delete it.
 
@@ -134,7 +134,6 @@ Tap a recording card to reveal the following actions:
 
 ## Wrapping Up
 
-Now you are familiar with most of RF Analyzer's features. What's left is the
+Now you are familiar with most of Etherlark's features. What's left is the
 [Settings Tab](./settings.md) where you can tweak some parts of the app to your
-preferences and the **About Tab** where you find this manual, what you
-purchased, and the options to purchase RF Analyzer.
+preferences and the **About Tab** where you find this manual.

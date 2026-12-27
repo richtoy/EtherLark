@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">RF Analyzer</string>
+    <string name="app_name">Etherlark</string>
     <string name="about_screen_html"><![CDATA[
 Copyright &#169; 2014-2026 Dennis Mantz<br /><br />
-This is a modified version of RF Analyzer, with decoders added by the fork
+Etherlark is a fork of <a href=https://github.com/demantz/RFAnalyzer>RF Analyzer</a> by Dennis Mantz, with decoders added. Its source code is at
 <a href=https://github.com/richtoy/RFAnalyzer>github.com/richtoy/RFAnalyzer</a>.
 Dennis Mantz is not responsible for this version: please don\'t report its problems to Dennis.<br /><br />
 
 <h1>About the App</h1>
-RF Analyzer is an open source spectrum analyzer that lets you use your
+Etherlark is an open source spectrum analyzer that lets you use your
 SDR hardware together with an Android device. A detailed description
-can be found in the <a href=https://demantz.github.io/RFAnalyzer/>
+can be found in the original app\'s <a href=https://demantz.github.io/RFAnalyzer/>
 manual</a>.
 
-Show the <a href=https://raw.githubusercontent.com/demantz/RFAnalyzer/master/changelog.txt>
+Show the original app\'s <a href=https://raw.githubusercontent.com/demantz/RFAnalyzer/master/changelog.txt>
 changelog</a>.
 
-<h1>Get Beta Releases</h1>
-If you want to help the developer by testing beta releases you can
+<h1>Get Beta Releases of RF Analyzer</h1>
+If you want to help Dennis Mantz by testing beta releases of the original app you can
 join the beta program on Google Play:<br />
 <a href=https://play.google.com/apps/testing/com.mantz_it.rfanalyzer>
 https://play.google.com/apps/testing/com.mantz_it.rfanalyzer</a>
@@ -28,11 +28,11 @@ a new feature for it, please use the GitHub page of the project:<br />
 <a href=https://github.com/demantz/RFAnalyzer/issues>
 https://github.com/demantz/RFAnalyzer/issues</a>
 <br /><br />
-Alternatively you could write me an email to
+Alternatively you could write Dennis an email about the original app:
 <a href=mailto:rfanalyzerapp@gmail.com>rfanalyzerapp@gmail.com</a>.
 
 <h1>License</h1>
-RF Analyzer is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either <a href=https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>version 2</a> of the License or (at your option) any later version. Some parts are derived from GNU Radio (<a href=https://www.gnu.org/licenses/gpl-3.0.html>GPL version 3</a> or later) and RDS Surveyor (<a href=https://www.gnu.org/licenses/lgpl-3.0.html>LGPL version 3</a> or later), so the app as a whole is distributed under the GPL version 3 or later.
+Etherlark is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either <a href=https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>version 2</a> of the License or (at your option) any later version. Some parts are derived from GNU Radio (<a href=https://www.gnu.org/licenses/gpl-3.0.html>GPL version 3</a> or later) and RDS Surveyor (<a href=https://www.gnu.org/licenses/lgpl-3.0.html>LGPL version 3</a> or later), so the app as a whole is distributed under the GPL version 3 or later.
 <br /><br />
 <small>This application is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</small>
 <br /><br />

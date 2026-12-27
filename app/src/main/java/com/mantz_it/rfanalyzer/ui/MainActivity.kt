@@ -154,7 +154,7 @@ class MainActivity: ComponentActivity() {
         if (!localNetworkExplainedBefore && !shouldShowRequestPermissionRationale(LocalNetworkAccess.PERMISSION))
             showLocalNetworkSettingsHint(host) // refused without a dialog: the user denied it for good earlier
         else
-            mainViewModel.showSnackbar(SnackbarEvent("Without local network access, RF Analyzer can't reach $host."))
+            mainViewModel.showSnackbar(SnackbarEvent("Without local network access, Etherlark can't reach $host."))
     }
 
     companion object {
@@ -297,7 +297,7 @@ class MainActivity: ComponentActivity() {
 
         // Get build type (debug/release)
         val buildType = BuildConfig.BUILD_TYPE
-        Log.i(TAG, "This is RF Analyzer $versionName ($buildType) by Dennis Mantz.");
+        Log.i(TAG, "This is Etherlark $versionName ($buildType), a fork of RF Analyzer by Dennis Mantz.");
         appStateRepository.appBuildType.set(buildType)
 
         // Device Info
@@ -484,14 +484,15 @@ class MainActivity: ComponentActivity() {
                                 composable(AppScreen.WelcomeScreen.route) {
                                     TutorialScreen(
                                         pages = listOf(
-                                            TutorialScreenCard("Welcome to RF Analyzer", image = R.drawable.rfanalyzer2, description =
-                                                "RF Analyzer turns your Android device into a real-time spectrum analyzer for " +
+                                            TutorialScreenCard("Welcome to Etherlark", image = R.drawable.etherlark, description =
+                                                "Etherlark turns your Android device into a real-time spectrum analyzer for " +
                                                 "Software Defined Radio (SDR). \n\nVisualize and listen to radio signals around you" +
                                                 " - from amateur radio to broadcast signals and beyond." +
+                                                "\n\nEtherlark is a fork of RF Analyzer by Dennis Mantz." +
                                                 (if (BuildConfig.IS_FOSS) "" else
                                                     "\n\nThe TRIAL VERSION allows you to test compatibility with your hardware and lets you try all features.")),
                                             TutorialScreenCard("How To Start",
-                                                description = "This tutorial is also available on YouTube. \n\nThe 10-minute video guides you through the first steps with RF Analyzer. \n\nOr simply tap 'Next' to continue with the in-app tutorial.",
+                                                description = "This tutorial is also available on YouTube. \n\nThe 10-minute video guides you through the first steps with RF Analyzer, the app that Etherlark is based on. \n\nOr simply tap 'Next' to continue with the in-app tutorial.",
                                                 image = R.drawable.youtube_quick_start_tutorial,
                                                 imageLink = "https://www.youtube.com/watch?v=Wa7WnWIl0Ss"),
                                             TutorialScreenCard("Connect SDR","Plug your SDR dongle into the USB-OTG adapter and the USB-OTG adapter into your Android device.\n\nThe USB-OTG adapter sometimes comes with your phone or can be bought at very low cost. \nInstead of a USB-OTG adapter it is also possible to use a USB hub or docking station with USB-C connector.", image = R.drawable.tutorial_connect_sdr),
@@ -519,7 +520,7 @@ class MainActivity: ComponentActivity() {
                                                     "\n\nTap through the next pages for the highlights, or skip ahead if you'd rather explore on your own."),
                                             TutorialScreenCard("Built-in SDR Drivers", image = R.drawable.whatsnew_sources, description =
                                                 "RTL-SDR dongles now work with a built-in driver, like HackRF, Airspy, Airspy HF+ and HydraSDR - no separate driver app needed." +
-                                                "\n\nPlugging in an SDR selects its source type, RF Analyzer can start by itself when one is plugged in (Settings), " +
+                                                "\n\nPlugging in an SDR selects its source type, Etherlark can start by itself when one is plugged in (Settings), " +
                                                 "and it restarts on its own after a short USB dropout."),
                                             TutorialScreenCard("KiwiSDR Web Receivers", image = R.drawable.whatsnew_kiwisdr, description =
                                                 "No SDR at hand? Listen through public KiwiSDR web receivers all over the world." +
@@ -591,7 +592,7 @@ class MainActivity: ComponentActivity() {
                                                 secondImage = R.drawable.bookmark_favorites_button),
                                             TutorialScreenCard("Import & Export", image = R.drawable.bookmarks_settings, description =
                                                 "You can import bookmarks from SDR# or SDR++.\n\n" +
-                                                "Export bookmarks to share them among RF Analyzer users or with other devices." +
+                                                "Export bookmarks to share them among Etherlark users or with other devices." +
                                                 "\n\nAlso remember to create a backup of your bookmarks regularly. Bookmarks are not synced to the cloud - they will be deleted when you reinstall the app!"),
                                         ),
                                         onFinish = {
@@ -928,8 +929,8 @@ class MainActivity: ComponentActivity() {
         Log.i(TAG, "dialog: Local network access (asking before the permission request)")
         AlertDialog.Builder(this)
             .setTitle("Local network access")
-            .setMessage("RF Analyzer connects to $host in your local network. Android asks for your permission for this " +
-                        "(\"Nearby devices\"). RF Analyzer only connects to the servers you enter.")
+            .setMessage("Etherlark connects to $host in your local network. Android asks for your permission for this " +
+                        "(\"Nearby devices\"). Etherlark only connects to the servers you enter.")
             .setPositiveButton("Continue") { _, _ ->
                 localNetworkHost = host
                 localNetworkExplainedBefore = shouldShowRequestPermissionRationale(LocalNetworkAccess.PERMISSION)
@@ -950,7 +951,7 @@ class MainActivity: ComponentActivity() {
         Log.i(TAG, "dialog: Local network access is off (Android no longer asks)")
         AlertDialog.Builder(this)
             .setTitle("Local network access is off")
-            .setMessage("Android no longer asks for RF Analyzer's local network permission, so it can't reach $host. " +
+            .setMessage("Android no longer asks for Etherlark's local network permission, so it can't reach $host. " +
                         "Allow it in the app's settings: Permissions → Nearby devices.")
             .setPositiveButton("Open settings") { _, _ -> openAppSettings(this) }
             .setNegativeButton("Cancel", null)

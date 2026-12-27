@@ -21,7 +21,7 @@ scanner a second later.
 
 Think of a microphone in a busy café. It records everything: voices, music, the
 coffee machine. The recording is one stream of numbers, and yet your brain can
-follow a single voice in it. The SDR is the microphone. RF Analyzer is the part
+follow a single voice in it. The SDR is the microphone. Etherlark is the part
 that listens for one voice.
 
 <details markdown="1">

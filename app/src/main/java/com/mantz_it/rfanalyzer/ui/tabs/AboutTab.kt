@@ -194,7 +194,7 @@ fun AboutTabComposable(
             ) { Text("Tutorials") }
         }
 
-        Text("RF Analyzer - Version $appVersion ($appBuildType)",
+        Text("Etherlark - Version $appVersion ($appBuildType)",
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp))
         Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
             // The Terms cover the Google Play version only (they say so)
@@ -210,7 +210,7 @@ fun AboutTabComposable(
             title = { Text("Select Tutorial") },
             text = {
                 Column {
-                    TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.WelcomeScreen) }) { Text("RF Analyzer Quick Start") }
+                    TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.WelcomeScreen) }) { Text("Etherlark Quick Start") }
                     TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.BookmarksTutorial) }) { Text("Bookmark Manager Tutorial") }
                     TextButton(onClick = { showTutorialDialog = false; aboutTabActions.onTutorialClicked(AppScreen.WhatsNewScreen) }) { Text("What's New") }
                 }

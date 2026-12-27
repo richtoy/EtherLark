@@ -196,7 +196,7 @@ def build(app, manifest, target):
 
 def windows_text():
     listed, parts, rust, full = build("W", "windows/Cargo.toml", "x86_64-pc-windows-gnu")
-    out = ["RF ANALYZER FOR WINDOWS: THIRD-PARTY LICENCES", "",
+    out = ["ETHERLARK FOR WINDOWS: THIRD-PARTY LICENCES", "",
            "This program as a whole is distributed under the GNU General Public License, version 3 or later",
            "(full text at the end). Source code: https://github.com/richtoy/RFAnalyzer",
            "The source of the Rust libraries, unmodified, is at https://crates.io.", "",

@@ -271,7 +271,7 @@ class AnalyzerService : Service() {
             // Android 17 lets a connection into the local network just time out without the
             // permission - say so (MainActivity asks before starting, but not every start comes from there)
             val hint = if ((source is RtltcpSource || source is KiwiSdrSource) && LocalNetworkAccess.isBlocked(this@AnalyzerService))
-                " - if the server is in your local network, allow RF Analyzer's local network access (app settings: Permissions → Nearby devices)" else ""
+                " - if the server is in your local network, allow Etherlark's local network access (app settings: Permissions → Nearby devices)" else ""
             serviceScope.launch {
                 appStateRepository.emitAnalyzerEvent(AppStateRepository.AnalyzerEvent.SourceFailure("Source: $message$hint"))
                 stopAnalyzer("source error: $message")
@@ -488,8 +488,8 @@ class AnalyzerService : Service() {
         )
         val notice = NotificationCompat.Builder(this, "RECORDING_CHANNEL")
             .setContentTitle("Recording continues in the background")
-            .setContentText("RF Analyzer was closed while recording. The recording goes on until you stop it or its limit is reached.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("RF Analyzer was closed while recording. The recording goes on until you stop it or its limit is reached."))
+            .setContentText("Etherlark was closed while recording. The recording goes on until you stop it or its limit is reached.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Etherlark was closed while recording. The recording goes on until you stop it or its limit is reached."))
             .setSmallIcon(R.drawable.signal_wave)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openIntent)
@@ -541,7 +541,7 @@ class AnalyzerService : Service() {
         val notice = digitalExtensionStatus.status.value.notice()?.takeIf {
             DigitalFeatures.shown && usesDigitalExtension(appStateRepository.demodulationMode.value, appStateRepository.demodulationWfmStereoAndRdsEnabled.value)
         }
-        return if (notice != null) "${notice.title} - ${notice.text}" else "RF Analyzer is running..."
+        return if (notice != null) "${notice.title} - ${notice.text}" else "Etherlark is running..."
     }
 
     private fun refreshNotification() {
@@ -555,7 +555,7 @@ class AnalyzerService : Service() {
         }
     }
 
-    private fun createNotification(text: String = "RF Analyzer is running..."): Notification {
+    private fun createNotification(text: String = "Etherlark is running..."): Notification {
         shownNotificationText = text
         Log.d(TAG, "createNotification: Creating foreground notification.")
 
@@ -576,7 +576,7 @@ class AnalyzerService : Service() {
         )
 
         return NotificationCompat.Builder(this, "SERVICE_CHANNEL")
-            .setContentTitle("RF Analyzer")
+            .setContentTitle("Etherlark")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(R.drawable.signal_wave)

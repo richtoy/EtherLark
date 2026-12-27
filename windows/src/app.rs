@@ -173,30 +173,17 @@ pub struct RfaApp {
     next_default_check: f64,
 }
 
+/// The window and taskbar icon while the app runs. File Explorer shows assets/etherlark.ico
+/// instead, which build.rs puts into the exe.
 pub fn icon() -> egui::IconData {
-    // a simple generated icon: a spectrum peak on dark blue
-    let n = 64usize;
-    let mut rgba = vec![0u8; n * n * 4];
-    for y in 0..n {
-        for x in 0..n {
-            let i = (y * n + x) * 4;
-            let fx = (x as f32 - 32.0) / 10.0;
-            let curve = 52.0 - 38.0 * (-fx * fx).exp() - 4.0 * ((x as f32) * 0.7).sin().abs();
-            let (r, g, b) = if (y as f32) > curve {
-                (40, 170, 240)
-            } else {
-                (14, 22, 40)
-            };
-            rgba[i] = r;
-            rgba[i + 1] = g;
-            rgba[i + 2] = b;
-            rgba[i + 3] = 255;
-        }
-    }
+    let img = image::load_from_memory(include_bytes!("../assets/etherlark-64.png"))
+        .expect("the built-in icon is a valid PNG")
+        .into_rgba8();
+    let (width, height) = img.dimensions();
     egui::IconData {
-        rgba,
-        width: n as u32,
-        height: n as u32,
+        rgba: img.into_raw(),
+        width,
+        height,
     }
 }
 
