@@ -26,7 +26,8 @@ receiver or directly by Bluetooth, because both use Bluetooth Low Energy.
 
 1. Choose the HackRF in the Source tab and press **Start**.
 2. Choose **Bluetooth** in the [Demodulation tab](./demodulation.md).
-3. Tap **Use recommended** next to the gains (amp on, LNA 32 dB, VGA 20 dB).
+3. Open **Details**, then **Reception**, and tap **Use recommended** next to the
+   gains (amp on, LNA 32 dB, VGA 20 dB). This is only needed once.
 4. Pick a view, and a channel or range. **Cycle** goes through all of them.
 
 <!-- Screenshot: Bluetooth panel, Low Energy, made-up devices (Android) -->
@@ -126,9 +127,9 @@ and 2474 MHz.
 <!-- Screenshot: Logitech, made-up signals (Android) -->
 
 The list shows whether it is a mouse or a keyboard, its address, channel and
-signal, and how often packets are sent. A combined keyboard
-and touchpad shows as "Keyboard with touchpad or mouse". Tap an entry for the signal of its receiver, repeated packets and
-the packet types. Devices whose addresses start with the same four bytes belong
+signal, and how often packets are sent. A combined keyboard and touchpad shows
+as "Keyboard with touchpad or mouse". Tap an entry for the signal of its
+receiver, repeated packets and the packet types. Devices whose addresses start with the same four bytes belong
 to the same receiver. An address that ends in **00** is the receiver's own.
 
 **Hide keep-alive and ACK** leaves out packets that only keep the connection up

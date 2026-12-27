@@ -13,7 +13,8 @@ network or sends anything.
 1. Choose the HackRF in the Source tab and press **Start**.
 2. Choose **WiFi** in the [Demodulation tab](./demodulation.md).
 3. Tap **2.4 GHz** or **5 GHz**.
-4. Tap **Use recommended** next to the gains (amp on, LNA 32 dB, VGA 20 dB).
+4. Open **Details**, then **Channels**, and tap **Use recommended** next to the
+   gains (amp on, LNA 32 dB, VGA 20 dB). This is only needed once.
 5. Leave **Scan all channels** on to see the whole band, or pick a channel to
    stay on it.
 
@@ -46,8 +47,11 @@ listed as **(hidden)**.
 |---|---|
 | **Networks** | All networks. Tap one for its address, signal and beacons. |
 | **Devices** | Devices that send data, with the network they use, and devices that are looking for networks. |
-| **Channels** | Channel use, the packets of the last moments on a time line, the generations of Wi-Fi in use, and the reception settings. |
+| **Channels** | Channel use, a table with the noise and the packets of each channel, the packets of the last moments on a time line, the generations of Wi-Fi in use, and the reception settings. |
 | **Packets** | The latest packets with their kind, speed and length. |
+
+After a change of band, networks from the other band stay in the list. **Clear**
+in **Details** empties it.
 
 ---
 
@@ -85,5 +89,5 @@ These are under **Details**, **Channels**:
 | "Needs the HackRF" | Choose the HackRF in the Source tab. |
 | "Needs 20 MSps" | A file was recorded at a lower rate. Record at 20 MSps. |
 | No networks at 5 GHz | Switch the amp on, use a 5 GHz antenna, and lower the threshold. |
-| Only very near networks | Tap **Use recommended**. Both too little and too much gain hide networks. |
+| Only very near networks | Tap **Use recommended** under **Details**, **Channels**. Both too little and too much gain hide networks. |
 | "The phone fell behind" | Raise the threshold, close other apps, or let the phone cool down. |
