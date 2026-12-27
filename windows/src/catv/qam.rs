@@ -713,6 +713,20 @@ impl Equalizer {
         (z.len().saturating_sub(NTAPS + 2)) / 2
     }
 
+    /// Sets the phase loop from the outputs for the last symbols before `k`: the fourth power
+    /// takes the data out of a square QAM's phase, but for quarter turns (which the differential
+    /// code of the quadrants allows for). Left to find the phase by itself, the decision-directed
+    /// loop sometimes never does with 256-QAM: it only pulls in when it starts close.
+    fn aim(&mut self, z: &Split, k: usize) {
+        let sum = (k.saturating_sub(1000)..k).fold(C32::new(0.0, 0.0), |sum, k| {
+            let y = self.output(z, k);
+            sum + (y * y) * (y * y)
+        });
+        // E[a⁴] of a square QAM is negative
+        self.theta = (-sum).arg() / 4.0;
+        self.freq = 0.0;
+    }
+
     /// Blind CMA over symbols `k0..k1`. `r2` = E|a|⁴ / E|a|² of the constellation.
     fn cma(&mut self, z: &Split, k0: usize, k1: usize, r2: f32, mu: f32) {
         cma(self, z, k0, k1, r2, mu);
@@ -924,6 +938,7 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
     lap("CMA");
     // --- order: try each from the CMA state on the same stretch, keep the best MER
     let ntry = 25_000.min((nsym - ncma) / 2);
+    eq.aim(&z, ncma);
     let mut best = (0u32, -99f32, eq.clone());
     for order in [16u32, 64, 256] {
         let mut e = eq.clone();
@@ -964,7 +979,11 @@ pub fn demodulate(x: &[C32], fs: f64, rs_hint: Option<f64>, want_decisions: bool
         let m = eq.dd(&z, k, k1, order, mu, Some(&mut pts));
         if m < best_mer - 4.0 && best_mer >= locked_mer {
             eq = good.clone();
+            eq.aim(&z, k1);
             restores += 1;
+        } else if m < locked_mer {
+            // not locked yet: start the phase loop again
+            eq.aim(&z, k1);
         } else {
             good = eq.clone();
             best_mer = best_mer.max(m);
@@ -1349,6 +1368,33 @@ mod tests {
         assert_eq!(wrong(&helped), 0);
         assert!(mer > 35.0, "{mer}");
         assert!((out[4000].re * scale - sent[4000].x as f32).abs() < 0.3);
+    }
+
+    #[test]
+    fn locks_from_any_phase() {
+        let (x, _) = synth(256, 20e6, 6.9e6, 1_000.0, 32.0, 600_000);
+        for deg in (0..90).step_by(9) {
+            let turn = C32::from_polar(1.0, (deg as f32).to_radians());
+            let x: Vec<C32> = x.iter().map(|v| v * turn).collect();
+            let r = demodulate(&x, 20e6, None, false);
+            assert_eq!(r.order, 256, "{deg} degrees: {:?}", r.notes);
+        }
+    }
+
+    #[test]
+    fn aims_at_the_phase() {
+        // points at 2 samples per symbol, the strobe's under the main tap
+        let (_, dec) = synth(256, 20e6, 6.9e6, 0.0, 40.0, 10_000);
+        let turn = C32::from_polar(1.0 / grid_scale(256), 0.6);
+        let mut z = Split::default();
+        for d in &dec {
+            let v = C32::new(d.x as f32, d.y as f32) * turn;
+            z.re.extend([0.0, v.re]);
+            z.im.extend([0.0, v.im]);
+        }
+        let mut eq = Equalizer::new();
+        eq.aim(&z, 2000);
+        assert!((eq.theta - 0.6).abs() < 0.08, "{}", eq.theta);
     }
 
     #[test]
