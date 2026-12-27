@@ -126,8 +126,8 @@ and 2474 MHz.
 <!-- Screenshot: Logitech, made-up signals (Android) -->
 
 The list shows whether it is a mouse or a keyboard, its address, channel and
-signal, and how often packets are sent. A combined keyboard with touchpad can
-show as both. Tap an entry for the signal of its receiver, repeated packets and
+signal, and how often packets are sent. A combined keyboard
+and touchpad shows as "Keyboard with touchpad or mouse". Tap an entry for the signal of its receiver, repeated packets and
 the packet types. Devices whose addresses start with the same four bytes belong
 to the same receiver. An address that ends in **00** is the receiver's own.
 

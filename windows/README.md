@@ -255,6 +255,8 @@ channels. Ten are received at once, so about a quarter of the packets. The table
 meetings and the rate. A mouse or keyboard sends contents only while it is used, which tells which
 connection is its. What it could be is a guess from interval and packet length.
 
+![Active Low Energy connections: a mouse and a keyboard with a Logi Bolt receiver](docs/rfa-bt-connections.jpg)
+
 **Classic.** These connections hop over 79 channels 1600 times a second; 19 are watched at once.
 The app counts them as "piconets": a piconet is one device in charge and the devices linked to it.
 The table lists part of the address and the packet types, which hint at music, calls or an idle link.
@@ -263,11 +265,17 @@ some device is trying to reach the one with this address. Question marks in an a
 bytes that are not known: names and the rest of the address are never
 sent in the clear.
 
+![Classic view: music from a phone to headphones, and an idle connection](docs/rfa-bt-classic.jpg)
+
 **Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
 2474 MHz. The table shows the address, whether it is a mouse or a keyboard, the channel in MHz,
 the signal of the device and of its receiver, and the packet rate. Point at the packet count for the
 repeated packets. "Reconnecting" can show for a while when a device wakes up. Cycling stays on a range while a device
 is in use there ("cycle on hold") and goes on 30 s after the last key or movement.
+
+![Logitech view: a Unifying keyboard with touchpad in use](docs/rfa-bt-logitech.jpg)
+
+Names and addresses are covered in these pictures.
 
 "Hide keep-alive" (in Logitech "Hide keep-alive and ACK") leaves the packets that only keep a
 connection up out of the packet list; the table still counts them. The contents of packets, such as
