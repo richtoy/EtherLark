@@ -295,10 +295,12 @@ pub fn analyse_packets(
         ..Default::default()
     };
     if q.order != 0 && q.decisions.len() > 20_000 {
-        // the mapping that worked last time first (cheap), else search
-        let mut map = mapping
+        // the mapping that worked last time, or the usual one, first (cheap), else search
+        let guess = mapping
             .filter(|(o, _)| *o == q.order)
-            .map(|(_, m)| m);
+            .map(|(_, m)| m)
+            .or((q.order == 256).then_some(fec::Mapping::USUAL_256));
+        let mut map = guess;
         if let Some(m) = map {
             let start = &q.decisions[..q.decisions.len().min(40_000)];
             let st = fec::TsDecoder::new(q.order, m, rs).decode(start);
@@ -306,7 +308,6 @@ pub fn analyse_packets(
                 map = None;
             }
         }
-        let cached = mapping.filter(|(o, _)| *o == q.order).map(|(_, m)| m);
         if map.is_none() {
             if let Some(si) = fec::find_sync(q.order, &q.decisions, rs) {
                 rep.notes.push(format!(
@@ -316,13 +317,11 @@ pub fn analyse_packets(
                     si.map.describe()
                 ));
                 map = Some(si.map);
-            } else if cached.is_some() {
-                // the search needs a stretch of clean codewords; at a marginal MER the
-                // mapping that worked before is still the best guess (it rarely changes)
-                rep.notes.push("no TS sync found, using the previous mapping".into());
-                map = cached;
             } else {
-                rep.notes.push("no TS sync".into());
+                // the search needs a stretch of clean codewords; at a marginal MER the first
+                // guess may still be right (a network uses the same mapping everywhere)
+                rep.notes.push("no TS sync found".into());
+                map = guess;
             }
         }
         let timing = std::env::var_os("CATV_TIMING").is_some();
@@ -368,11 +367,14 @@ pub fn analyse_packets(
                 }
                 dec = dec2;
             }
-            out_packets = ts.packets();
-            // (with a wrong mapping about 1 codeword in 40 000 is decodable)
-            rep.ts_sync = (stats.clean + stats.corrected) * 10 > stats.packets;
-            rep.mapping = m.describe();
-            rep.fec = stats;
+            // with a wrong mapping about 1 codeword in 40 000 is decodable
+            let good = stats.clean + stats.corrected;
+            rep.ts_sync = good * 10 > stats.packets;
+            if good * 100 > stats.packets {
+                out_packets = ts.packets();
+                rep.mapping = m.describe();
+                rep.fec = stats;
+            }
             if rep.ts_sync {
                 *mapping = Some((q.order, m));
             }

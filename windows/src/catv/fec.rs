@@ -352,6 +352,18 @@ pub struct Mapping {
 }
 
 impl Mapping {
+    /// The one found on all 256-QAM channels of the Ziggo network. Worth trying before any other.
+    pub const USUAL_256: Self = Self {
+        conj: false,
+        mirror: false,
+        diff_alt: true,
+        swap: false,
+        interleave: true,
+        inv_a: 0,
+        inv_b: 0,
+        phase: 0,
+    };
+
     pub fn describe(&self) -> String {
         format!(
             "{}{}{}{}{} inv {:x}/{:x}",
