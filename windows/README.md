@@ -154,7 +154,8 @@ recalibrate.
 
 1. Choose the HackRF, press **Start** and choose **WIFI**.
 2. Choose 2.4 or 5 GHz. Good gains: amp on, LNA 32, VGA 20. 5 GHz needs an antenna made for it.
-3. Leave the scan on to see the whole band, or pick one channel.
+3. Tick **Scan 1–13** (at 5 GHz **Scan all**) to see the whole band, or pick one channel.
+   **Reset** empties the tables.
 
 It listens to one Wi-Fi channel at 20 Msps (set automatically) in the **2.4 GHz** band (channels 1–13)
 or the **5 GHz** band (36–64, 100–140, 149–165), or scans the whole band.
@@ -192,7 +193,7 @@ CPU core.
 
 ![WIFI mode on 5 GHz channel 100](docs/rfa-wifi-5ghz.jpg)
 
-Tested live (network names and addresses blurred above):
+Tested live (network names and addresses covered above):
 - 2.4 GHz, original antenna, LNA 16 dB, VGA 30 dB: the home router's 802.11b beacons with WPA2 and a
   measured 100 ms interval (80–85 % pass the FCS on a busy channel); OFDM decoding added a
   neighbour's network that beacons only at 6 Mbit/s, about 190 OFDM frames a second, and the
@@ -201,11 +202,11 @@ Tested live (network names and addresses blurred above):
   the home network, about 8 of every 10 beacons decoded with a 5 GHz antenna; RTS, CTS and Block
   Acks decode with good FCS, and 802.11ac data is recognised.
 
-Tips: keep the VGA gain around 30 dB (at very low gain the signal sinks into the HackRF's 8-bit
-quantisation); on 5 GHz switch the RF amplifier on and use an antenna made for 5 GHz. A 2.4 GHz
-antenna was about 13 dB weaker there, and the 5 GHz antenna about 14 dB weaker at 2.4 GHz. On 5 GHz
-lower the threshold to 5 dB for weak networks; at 2.4 GHz keep it at 8 dB, weak beacons are found
-anyway. Good gains with the amplifier on: LNA 32 dB, VGA 20 dB in both bands.
+Tips: good gains with the amplifier on are LNA 32 dB and VGA 20 dB in both bands. On 5 GHz use an
+antenna made for 5 GHz: a 2.4 GHz antenna was about 13 dB weaker there, and the 5 GHz antenna about
+14 dB weaker at 2.4 GHz. The threshold starts at 6 dB and is the same for both bands. Lower it to
+5 dB for weak networks at 5 GHz, and raise it to 8 dB at 2.4 GHz to save computing: weak beacons are
+found there anyway.
 
 <details>
 <summary><b>Survey from the command line</b></summary>
@@ -242,10 +243,11 @@ and a connection carries hardly any data. The [Bluetooth manual page](../docs/bl
 every view and value.
 
 **Low Energy.** Devices advertise on channels 37, 38 and 39. The table shows each device's address
-and its kind (public, static, private), name, maker (the Bluetooth SIG's full list), what it is where
-its data tells (Windows laptop, iPhone, Find My tag, SmartTag, Fast Pair accessory...), services,
-signal over noise, packets per channel, advertising interval and frequency error. Below are a
-10-second timeline and the latest packets.
+and its kind (public, static, private), its name or maker (the Bluetooth SIG's full list), what it is
+where its data tells (Windows laptop, iPhone, Find My tag, SmartTag, Fast Pair accessory...), signal
+over noise, packets, advertising interval and when it was last heard. Point at a cell for more: at
+the address for the services and the frequency error, at the packets for the count per channel. Below
+are a 10-second timeline and the latest packets.
 
 **Connections.** The two sides of a connection meet every 7.5 ms to 4 s, each time on another of 37
 channels. Ten are received at once, so about a quarter of the packets. The table shows the address
@@ -254,6 +256,7 @@ meetings and the rate. A mouse or keyboard sends contents only while it is used,
 connection is its. What it could be is a guess from interval and packet length.
 
 **Classic.** These connections hop over 79 channels 1600 times a second; 19 are watched at once.
+The app counts them as "piconets": a piconet is one device in charge and the devices linked to it.
 The table lists part of the address and the packet types, which hint at music, calls or an idle link.
 "Idle connection" means linked, but hardly any packet carries data. "Calling this device" means that
 some device is trying to reach the one with this address. Names and the rest of the address are never
@@ -262,7 +265,7 @@ sent in the clear.
 **Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
 2474 MHz. The table shows the address, whether it is a mouse or a keyboard, channel, signal of the
 device and of its receiver, packet rate and repeated packets. Cycling stays on a range while a device
-is in use there and goes on 30 s after the last key or movement.
+is in use there ("cycle on hold") and goes on 30 s after the last key or movement.
 
 "Hide keep-alive" (in Logitech "Hide keep-alive and ACK") leaves the packets that only keep a
 connection up out of the packet list; the table still counts them. The contents of packets, such as

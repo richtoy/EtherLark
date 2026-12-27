@@ -18,7 +18,8 @@ analysis and cable TV. They are described in the
 [Windows guide](https://github.com/richtoy/RFAnalyzer/blob/master/windows/README.md).
 
 The pages here describe the Android app. The Windows app shows the same
-information, arranged for a large screen.
+information, arranged for a large screen, and a few labels differ: **Clear** is
+called **Reset** there, and **Channel use** is **Channel occupancy**.
 
 RF Analyzer from Google Play or F-Droid does not have these decoders. To get
 them, build this fork: see
