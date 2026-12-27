@@ -18,7 +18,7 @@ network or sends anything.
 5. Leave **Scan all channels** on to see the whole band, or pick a channel to
    stay on it.
 
-<!-- Screenshot: WiFi panel, scanning 2.4 GHz, made-up networks (Android) -->
+<p align="center"><img src="./assets/wireless/phone-wifi.jpg" alt="The WiFi panel scanning the 2.4 GHz band (names covered)" width="380px"></p>
 
 | Band | Channels |
 |---|---|
@@ -58,6 +58,8 @@ in **Details** empties it.
 ## Settings
 
 These are under **Details**, **Channels**:
+
+<p align="center"><img src="./assets/wireless/phone-wifi-channels.jpg" alt="The Channels page: channel use, packets, reception and settings" width="380px"></p>
 
 - **Threshold**: how far a signal must rise above the noise to be examined. The
   default is 8 dB at 2.4 GHz and 5 dB at 5 GHz. A lower value finds weaker
