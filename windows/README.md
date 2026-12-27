@@ -89,8 +89,10 @@ sent. It also shows the PLL settings and the frequency error between receiver an
 
 Strongest signal (interpolated frequency and level), other peaks in dBc, noise floor, SNR, 99 %
 occupied bandwidth, phase noise at 1 k/10 k/100 k/1 MHz offsets, optional 1 s max hold, and a
-peak-frequency history that finds hop channels, spacing, dwell and hop rate (time resolution is one
-spectrum frame). A step-by-step guide with the transmitter is in the
+peak-frequency history that finds hop channels, spacing, dwell and hop rate. Its time resolution is
+one spectrum frame; the frame rate is set on the Display tab. "Ignore the DC spike" (on by default)
+leaves out the receiver's own spike in the middle. With the ADF Lab link on, the tab also tells how
+many of the transmitter's channels were seen. A step-by-step guide with the transmitter is in the
 [ADF Lab user manual](https://github.com/richtoy/esp32-adf4351-lab/blob/main/docs/USER_MANUAL.md).
 
 ### SA mode (spectrum analyser)
