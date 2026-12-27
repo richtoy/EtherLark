@@ -442,6 +442,9 @@ class AnalyzerSurface(context: Context,
         SQUELCH
     }
     private var scrollType = ScrollType.NORMAL
+    // Whether a NORMAL drag moves the vertical scale instead of the frequency: null until the first
+    // movement shows its direction, which then holds until the finger is lifted
+    private var dragIsVertical: Boolean? = null
     private var channelWidthDragStartValue = channelWidth.value  // reference channel width during scrolling/draging the width
 
     private final val scaleGestureListener = object: ScaleGestureDetector.OnScaleGestureListener {
@@ -479,6 +482,7 @@ class AnalyzerSurface(context: Context,
 
     private val gestureListener = object: GestureDetector.OnGestureListener {
         override fun onDown(e: MotionEvent): Boolean {
+            dragIsVertical = null
             // Find out which type of scrolling is requested:
             val demodulationEnabled = demodulationEnabled.value
             val demodulationMode = demodulationMode.value
@@ -569,23 +573,21 @@ class AnalyzerSurface(context: Context,
             // scroll horizontally or adjust the channel selector (scrollType was chosen in onDown()):
             when (scrollType) {
                 ScrollType.NONE -> Log.w(LOGTAG, "onScroll: No ScrollType specified!")
-                // Scroll horizontal if touch point in the main area
+                // Touch point in the main area: sideways moves the frequency, up or down the scale
                 ScrollType.NORMAL -> {
+                    val vertical = dragIsVertical ?: (e1.y < fftHeight && e2.pointerCount == 1
+                            && abs(e2.y - e1.y) > abs(e2.x - e1.x)).also { dragIsVertical = it }
+                    if (vertical) {
+                        scrollVerticalScale(distanceY)
+                        return true
+                    }
                     // Scroll viewport frequency (horizontal)
                     val oldViewportFrequency = viewportFrequency.value
                     val newViewportFrequency = (oldViewportFrequency + (hzPerPx * distanceX).toLong())
                     analyzerSurfaceActions.onViewportFrequencyChanged(newViewportFrequency)
                 }
                 ScrollType.NORMAL_VERTICAL -> {
-                    // Scroll viewport vertical scale
-                    if (fftHeight <= 0) return true
-                    val minDB = viewportVerticalScaleMin.value
-                    val maxDB = viewportVerticalScaleMax.value
-                    var yDiff = (maxDB - minDB) * (distanceY / fftHeight.toFloat())
-                    // Make sure we stay in the boundaries:
-                    if (maxDB - yDiff > VERTICAL_SCALE_UPPER_BOUNDARY) yDiff = VERTICAL_SCALE_UPPER_BOUNDARY - maxDB
-                    if (minDB - yDiff < VERTICAL_SCALE_LOWER_BOUNDARY) yDiff = VERTICAL_SCALE_LOWER_BOUNDARY - minDB
-                    analyzerSurfaceActions.onViewportVerticalScaleChanged(Pair(minDB - yDiff, maxDB - yDiff))
+                    scrollVerticalScale(distanceY)
                 }
 
                 ScrollType.CHANNEL_FREQUENCY -> {
@@ -607,6 +609,17 @@ class AnalyzerSurface(context: Context,
                 }
             }
             return true
+        }
+
+        /** Moves the vertical scale with the finger, up to the ends of its range. */
+        private fun scrollVerticalScale(distanceY: Float) {
+            if (fftHeight <= 0) return
+            val minDB = viewportVerticalScaleMin.value
+            val maxDB = viewportVerticalScaleMax.value
+            val yDiff = ((maxDB - minDB) * (distanceY / fftHeight.toFloat()))
+                .coerceAtLeast(maxDB - VERTICAL_SCALE_UPPER_BOUNDARY)
+                .coerceAtMost(minDB - VERTICAL_SCALE_LOWER_BOUNDARY)
+            analyzerSurfaceActions.onViewportVerticalScaleChanged(Pair(minDB - yDiff, maxDB - yDiff))
         }
 
         override fun onLongPress(e: MotionEvent) { }

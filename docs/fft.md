@@ -19,8 +19,8 @@ limit a bit higher than the strongest signal. This maximizes the contrast in
 the waterfall display.
 
 !!! tip 
-    The vertical scale can also be adjusted via scroll or zoom gestures on the
-    vertical grid area on the left of the FFT plot.
+    Drag up or down anywhere in the FFT plot to move the scale. To stretch or
+    compress it, use two fingers on the dB numbers at the left.
 
 Use **Autoscale** to automatically adjust the range based on the current signal.
 
