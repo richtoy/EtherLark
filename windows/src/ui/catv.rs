@@ -371,7 +371,7 @@ fn legend(ui: &mut egui::Ui) {
         for (col, name) in [
             (C_DVBC, "DVB-C"),
             (C_DOCSIS, "DOCSIS SC-QAM"),
-            (C_QAM, "QAM (not probed)"),
+            (C_QAM, "QAM (not decoded)"),
             (C_OFDM, "OFDM"),
             (C_NARROW, "narrow"),
             (C_OTHER, "other"),

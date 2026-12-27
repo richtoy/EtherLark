@@ -887,7 +887,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// decodes in ~5.4 s, just inside real time.
 pub const CHUNK_SECS: f64 = 6.4;
 /// Data-aided passes per piece in the live player (see `analyse_packets`).
-const LIVE_PASSES: usize = 2;
+const LIVE_PASSES: usize = 4;
 /// Overlap carried from one chunk into the next, so the packets at the boundary decode.
 const CARRY: usize = RATE as usize / 8;
 
@@ -1015,7 +1015,7 @@ fn decode_loop(
         }
         chunks += 1;
         let t0 = std::time::Instant::now();
-        // two data-aided passes instead of four: most of the gain, and the live player has
+        // half the data-aided passes: they give most of the gain, and the live player has
         // to keep up with real time (CATV_PASSES overrides)
         let passes = std::env::var("CATV_PASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(LIVE_PASSES);
         let d = decode_recording(&chunk, freq, &mut mapping, threads, Some(passes));
