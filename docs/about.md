@@ -54,12 +54,10 @@ a new feature for it, please use the GitHub page of the project:
 
 Alternatively you could write Dennis an email about the original app: **rfanalyzerapp -at- gmail.com**
 
-## Privacy Policy
+## Privacy
 
-Etherlark has no accounts, no ads and no analytics, and your data stays on your device. The
-details for the original RF Analyzer and the RF Analyzer Digital Extension are in the
-[Privacy Policy](./legal/privacy.md). The [Terms of Use](./legal/terms.md) and the
-[Imprint](./legal/imprint.md) are in the Legal section of this manual.
+Etherlark has no accounts, no ads and no analytics, and sends nothing to its
+maintainer. What it saves and which servers it uses is on the [Privacy](./legal/privacy.md) page.
 
 ## License
 

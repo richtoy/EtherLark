@@ -39,10 +39,7 @@ nav:
   - Troubleshooting & FAQs: troubleshooting.md
   - About: about.md
   - Legal:
-      - Privacy Policy: legal/privacy.md
-      - Terms of Use: legal/terms.md
-      - Nutzungsbedingungen (DE): legal/terms-de.md
-      - Imprint / Impressum: legal/imprint.md
+      - Privacy: legal/privacy.md
       - Third-Party Licences of This Fork: legal/third-party.md
 
 # RF Analyzer 2.3: the digital features are hidden until the extension is installed, so the manual

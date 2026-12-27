@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -288,6 +289,7 @@ fun MainScreen(analyzerSurface: AnalyzerSurface, viewModel: MainViewModel, appSt
             val billing by viewModel.billingState.collectAsState()
             val license by appStateRepository.license.stateFlow.collectAsState()
             val licenseSheetMessage by viewModel.licenseSheetMessage.collectAsState()
+            val uriHandler = LocalUriHandler.current
             LicenseSheet(
                 billing = billing,
                 license = license,
@@ -299,7 +301,8 @@ fun MainScreen(analyzerSurface: AnalyzerSurface, viewModel: MainViewModel, appSt
                 onRetry = viewModel::retryBilling,
                 onTermsClicked = {
                     viewModel.dismissLicenseSheet()
-                    viewModel.openManual("legal/terms.html")
+                    // what is sold here is the original RF Analyzer, under its own terms
+                    uriHandler.openUri("https://demantz.github.io/RFAnalyzer/legal/terms.html")
                 },
                 onDismiss = viewModel::dismissLicenseSheet,
             )
