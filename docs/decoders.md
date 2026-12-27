@@ -18,7 +18,8 @@ analysis and cable TV. They are described in the
 [Windows guide](https://github.com/richtoy/RFAnalyzer/blob/master/windows/README.md).
 
 How each of them gets its message out of the received signal is shown in
-[How the Demodulators Work](./how-demodulators-work.md).
+[How the Demodulators Work](./how-demodulators-work.md). Who wrote them, and how
+much work it was, is in [How This Fork Was Made](./how-it-was-made.md).
 
 The pages here describe the Android app. The Windows app shows the same
 information, arranged for a large screen, and a few labels differ: **Clear** is

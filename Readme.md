@@ -32,6 +32,9 @@ step by step.
 The decoders only receive. They show technical details of the signals, not the contents of
 encrypted packets.
 
+**Made with AI:** [how this fork was made](docs/how-it-was-made.md), with an estimate of the time it
+took and of the work it would have been without AI.
+
 <p align="center">
   <a href="docs/how-it-works.md"><img src="docs/assets/how/overview.svg" width="560" alt="From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen"></a>
 </p>
