@@ -390,6 +390,12 @@ unencrypted. It doesn't show television.
   its points. 256-QAM needs about 28 dB or more.
 - A de-interleaver (I = 12) spreads bursts of errors. Reed-Solomon (204,188)
   repairs up to 8 bytes in each packet.
+- The received phase jumps by 6 to 20 degrees many times a second, for a few
+  millionths of a second. That turns the whole pattern, and points land in the
+  wrong place. The packets that did arrive show what was sent around such a
+  jump, so the app can find it, turn the pattern back and decode again.
+- What is still damaged isn't played, because it would chirp. The app fills the
+  hole with the sound just before and after it.
 - Source:
   [windows/src/catv](https://github.com/richtoy/RFAnalyzer/tree/master/windows/src/catv)
 

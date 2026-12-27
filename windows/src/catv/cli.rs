@@ -642,6 +642,8 @@ fn radio_cmd(cfg: &mut SourceConfig, f: u64, sid: u16, secs: f64, out: &str) -> 
             }
             raw.extend_from_slice(&blk.raw);
         }
+        // a full channel would block the USB callback, and stop() waits for that
+        drop(rx);
         src.stop();
         println!("recorded {:.1} s at {:.3} MHz{}", secs, f as f64 / 1e6, if gaps > 0 { " (USB backlog: samples may be missing)" } else { "" });
         if let Some(path) = &raw_file {
@@ -700,7 +702,7 @@ fn radio_out(ts_all: Vec<[u8; 188]>, sid: u16, out: &str) -> Result<(), String> 
         dec.push(p);
     }
     println!("{}", dec.stats());
-    let pcm = dec.take_pcm();
+    let pcm = dec.take_pcm(true);
     radio::write_wav(out, &pcm).map_err(|e| e.to_string())?;
     println!("wrote {:.1} s of audio to {out}", pcm.frames.len() as f64 / pcm.rate as f64);
     Ok(())

@@ -157,7 +157,7 @@ impl RfaApp {
             let src = &mut self.s.source;
             ui.label("HackRF");
             ui.checkbox(&mut src.hackrf_amp, "amp")
-                .on_hover_text("RF amplifier (+14 dB). Off by default here: a cable carries strong signals. On the Ziggo feed (no attenuator) amp on, LNA 40, VGA 10 gave the best MER (~28.7 dB on 256-QAM) with almost no clipping; amp off is fine for sweeping.");
+                .on_hover_text("RF amplifier (+14 dB). Off by default here: a cable carries strong signals. Check the level first with it off. Best on the Ziggo feed, straight into the HackRF: amp on, LNA 32, VGA 10. LNA 40 overloads it, and the MER drops.");
             ui.label("LNA");
             ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
             ui.label("VGA");
@@ -496,7 +496,7 @@ fn radio_view(ui: &mut egui::Ui, r: &crate::catv::radio::RadioStatus) -> bool {
     if r.load > 0.0 {
         let col = if r.loss < 0.05 { GOOD } else if r.loss < 0.25 { WARN } else { BAD };
         ui.label(RichText::new(format!(
-            "{:.0} % of audio frames lost in the last chunk · {:.1} s buffered · decoding takes {:.0} % of real time",
+            "{:.0} % of the sound damaged and filled in, last chunk · {:.1} s buffered · decoding takes {:.0} % of real time",
             r.loss * 100.0,
             r.buffered_s,
             r.load * 100.0
