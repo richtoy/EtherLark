@@ -123,6 +123,11 @@ impl EsInfo {
 }
 
 impl Service {
+    /// Digital radio: service_type 0x02, or 0x0A for the advanced codecs.
+    pub fn is_radio(&self) -> bool {
+        matches!(self.kind, 0x02 | 0x0A)
+    }
+
     pub fn kind_name(&self) -> &'static str {
         match self.kind {
             0x01 | 0x11 => "TV",
@@ -176,6 +181,11 @@ pub struct TsInfo {
 }
 
 impl TsInfo {
+    /// Centre frequency (Hz) of the multiplex `ts_id`, if the NIT has been seen and lists it.
+    pub fn mux_freq(&self, ts_id: u16) -> Option<u64> {
+        self.muxes.iter().find(|m| m.ts_id == ts_id && m.frequency > 0).map(|m| m.frequency)
+    }
+
     /// True when this looks like a DOCSIS downstream (most packets on PID 0x1FFE).
     pub fn is_docsis(&self) -> bool {
         let d = self.pids.get(&PID_DOCSIS).copied().unwrap_or(0);
@@ -529,5 +539,15 @@ mod tests {
     fn mjd() {
         // EN 300 468 example: 93/10/13 12:45:00 = MJD 0xC079
         assert_eq!(mjd_utc(&[0xC0, 0x79, 0x12, 0x45, 0x00]), "1993-10-13 12:45:00");
+    }
+
+    #[test]
+    fn channel_of_another_multiplex() {
+        let mux = |ts_id, frequency| CableMux { ts_id, frequency, qam: 256, symbol_rate: 6_900_000 };
+        let t = TsInfo { muxes: vec![mux(7, 0), mux(5, 322_000_000), mux(7, 330_000_000)], ..Default::default() };
+        assert_eq!(t.mux_freq(5), Some(322_000_000));
+        // an entry without a frequency is no use for tuning
+        assert_eq!(t.mux_freq(7), Some(330_000_000));
+        assert_eq!(t.mux_freq(9), None);
     }
 }

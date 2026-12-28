@@ -1352,7 +1352,12 @@ fn decode_loop(
             }
         }
         if dec.is_none() {
-            let st = if parser.info.services.contains_key(&sid) {
+            let service = parser.info.services.get(&sid);
+            let st = if let Some(s) = service.filter(|s| !s.streams.is_empty()) {
+                // the PMT is there, but has no sound the player can decode
+                let kinds: Vec<_> = s.streams.iter().map(|e| e.kind_name()).collect();
+                format!("Can't play {name}: its format isn't supported ({})", kinds.join(", "))
+            } else if service.is_some() {
                 format!("Waiting for the PMT of {name} ({chunks} chunks, {:.0} % unrepairable)", fail * 100.0)
             } else {
                 format!("Looking for service {sid} ({chunks} chunks, {:.0} % unrepairable)", fail * 100.0)
