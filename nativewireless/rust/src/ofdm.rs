@@ -224,6 +224,12 @@ fn trellis() -> &'static Trellis {
 /// Soft Viterbi decoder for the K = 7, 133/171 code (newest bit at bit 0 of the register).
 /// `llr`: positive = 1, pairs (A, B) per bit.
 pub fn viterbi(llr: &[f32], nbits: usize) -> Vec<u8> {
+    viterbi_to(llr, nbits, None)
+}
+
+/// As [`viterbi`]; `end` is the encoder's final state where it is known (0 when the bits end in
+/// six zeros). Without it the path with the best metric wins.
+fn viterbi_to(llr: &[f32], nbits: usize, end: Option<usize>) -> Vec<u8> {
     const NS: usize = 64;
     let tr = trellis();
     let mut pm = [-1e30f32; NS];
@@ -249,7 +255,8 @@ pub fn viterbi(llr: &[f32], nbits: usize) -> Vec<u8> {
         }
         dec[t] = d;
     }
-    let mut s = (0..NS).max_by(|&x, &y| pm[x].total_cmp(&pm[y])).unwrap();
+    let best = || (0..NS).max_by(|&x, &y| pm[x].total_cmp(&pm[y])).unwrap();
+    let mut s = end.unwrap_or_else(best);
     let mut bits = vec![0u8; nbits];
     for t in (0..nbits).rev() {
         bits[t] = (s & 1) as u8;
@@ -486,14 +493,30 @@ fn demod_inner(x: &[C32], payload: bool, mut trace: Option<&mut OfdmTrace>) -> O
     }
     let perm = interleaver(48, 1);
     let deint: Vec<f32> = (0..48).map(|k| llr[perm[k]]).collect();
-    let bits = viterbi(&deint, 24);
+    let free = viterbi(&deint, 24);
+    // The header ends in six zero bits. If they came out as zeros by themselves, it is right almost
+    // for certain. (The last one has only one pair of coded bits: with deep fades it is often
+    // wrong.) If not, assume them: that saves many weak headers, but lets wrong ones through too,
+    // so such a frame only counts when its checksum is right.
+    let sure = free[18..23].iter().all(|&b| b == 0);
+    let bits = if sure {
+        free
+    } else {
+        viterbi_to(&deint, 24, Some(0))
+    };
+    let unproven = |frame: OfdmFrame| {
+        if sure {
+            OfdmResult::Frame(frame)
+        } else {
+            OfdmResult::BadSignal
+        }
+    };
     if let Some(t) = trace.as_deref_mut() {
         t.header = SymbolTrace::new(&y, sig_at, &sig_sym);
         t.header_bits = bits.clone();
     }
     let parity = bits[..17].iter().fold(0u8, |a, &b| a ^ b);
-    // (the last tail bit has only one pair of coded bits: with deep fades it is often wrong)
-    if parity != bits[17] || bits[18..23].iter().any(|&b| b != 0) || bits[4] != 0 {
+    if parity != bits[17] || bits[4] != 0 {
         return OfdmResult::BadSignal;
     }
     let Some(rate) = rate_from_bits([bits[0], bits[1], bits[2], bits[3]]) else {
@@ -547,10 +570,13 @@ fn demod_inner(x: &[C32], payload: bool, mut trace: Option<&mut OfdmTrace>) -> O
         snr_db: sync.snr_db,
     };
     if kind != OfdmKind::Legacy || !payload {
-        return OfdmResult::Frame(frame);
+        return unproven(frame);
     }
     // ---- DATA (legacy)
     let partial = length > FULL_DECODE_MAX;
+    if partial && !sure {
+        return OfdmResult::BadSignal; // no checksum to prove it
+    }
     let keep = if partial {
         HEADER_BYTES
     } else {
@@ -573,7 +599,7 @@ fn demod_inner(x: &[C32], payload: bool, mut trace: Option<&mut OfdmTrace>) -> O
     let mut sym_llr = Vec::with_capacity(rate.cbps);
     for i in 0..nsym {
         let Some(s) = equalised(&y, sig_at + 80 * (1 + i), &sync.h, pp[(1 + i) % 127]) else {
-            return OfdmResult::Frame(frame);
+            return unproven(frame);
         };
         if let Some(t) = trace.as_deref_mut() {
             t.symbols.push(SymbolTrace::new(&y, sig_at + 80 * (1 + i), &s));
@@ -617,7 +643,11 @@ fn demod_inner(x: &[C32], payload: bool, mut trace: Option<&mut OfdmTrace>) -> O
             == u32::from_le_bytes([psdu[n], psdu[n + 1], psdu[n + 2], psdu[n + 3]])
     };
     frame.psdu = psdu;
-    OfdmResult::Frame(frame)
+    if frame.fcs_ok {
+        OfdmResult::Frame(frame)
+    } else {
+        unproven(frame)
+    }
 }
 
 /// x[from..to] multiplied by e^(-j2π f n) (f in cycles per sample, n the absolute index),
@@ -786,6 +816,24 @@ pub mod tests {
             .map(|&b| if b == 1 { 1.0 } else { -1.0 })
             .collect();
         assert_eq!(viterbi(&llr, bits.len()), bits);
+    }
+
+    /// Weak beacons: assuming the header's zero tail must bring in frames, and no wrong headers.
+    #[test]
+    fn weak_headers() {
+        let psdu = crate::example::beacon_psdu("Weak", [0x02, 1, 2, 3, 4, 5], 36);
+        let sig = ofdm_packet(&psdu, 6);
+        let (mut good, mut wrong) = (0, 0);
+        for seed in 0..1500u32 {
+            let x = channel(&sig, 37_000.0, 0.0, seed.wrapping_mul(2_654_435_761));
+            if let OfdmResult::Frame(f) = ofdm_demod(&x[960..]) {
+                good += f.fcs_ok as u32;
+                wrong += (f.length as usize != psdu.len() || f.rate_mbps != 6) as u32;
+            }
+        }
+        eprintln!("0 dB: {good} of 1500 read, {wrong} wrong headers");
+        assert!(good >= 215, "{good}");
+        assert!(wrong <= 5, "{wrong}");
     }
 
     #[test]

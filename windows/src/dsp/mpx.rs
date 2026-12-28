@@ -54,7 +54,7 @@ pub struct MpxDemodulator {
     pll_freq: f64,
     /// Allowed pull range around nominal (±30 Hz), in cycles per sample.
     pll_max_offset: f64,
-    /// Proportional and integral gains (critically damped 2nd-order loop, ωn = 2π·4 Hz).
+    /// Proportional and integral gains (2nd-order loop, ωn = 2π·4 Hz, damping 0.707).
     pll_kp: f64,
     pll_ki: f64,
     /// Coefficient of the 150 Hz one-pole low-pass used on the pilot I/Q products.
@@ -233,9 +233,60 @@ impl MpxDemodulator {
     }
 }
 
+/// Measures how a phase-locked loop answers a small phase step, to pin its gains in tests.
+#[cfg(test)]
+pub(crate) mod loop_test {
+    /// Checks a step response (1 = the old phase, 0 = settled; `dt` seconds between values)
+    /// against the ideal 2nd-order loop with natural frequency `fn_hz` and damping 0.707. That one
+    /// overshoots by 21 %, `0.354 / fn_hz` seconds after the step.
+    pub fn check(error: &[f64], dt: f64, fn_hz: f64) {
+        let (at, low) = (error.iter().enumerate())
+            .min_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap();
+        let peak = at as f64 * dt * fn_hz;
+        eprintln!(
+            "{fn_hz} Hz: overshoot {:.3}, peak at {peak:.3} periods",
+            -low
+        );
+        assert!((0.17..0.27).contains(&-low), "overshoot {}", -low);
+        assert!((0.30..0.42).contains(&peak), "peak at {peak} periods");
+    }
+
+    /// Phase difference in cycles, wrapped to ±`turn`/2.
+    pub fn wrap(x: f64, turn: f64) -> f64 {
+        x - (x / turn).round() * turn
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pilot jumps by 0.05 cycles: the loop must follow as a 4 Hz one, damped at 0.707.
+    #[test]
+    fn pilot_loop_response() {
+        let r = MPX_RATE as f64;
+        let pilot = |i: usize| i as f64 * PILOT_HZ / r + if i >= 384_000 { 0.05 } else { 0.0 };
+        let mpx: Vec<f32> = (0..384_000 + 96_000)
+            .map(|i| 0.09 * (2.0 * PI * pilot(i)).cos() as f32)
+            .collect();
+        let mut d = MpxDemodulator::new(MPX_RATE);
+        let (mut out, mut error) = (Vec::new(), Vec::new());
+        for (k, chunk) in fm_modulate(&mpx).chunks(192).enumerate() {
+            let settled = k * 192 == 384_000;
+            if settled {
+                assert!(d.pilot_locked);
+            }
+            if k * 192 >= 384_000 {
+                error.push(super::loop_test::wrap(pilot(k * 192) - d.pll_phase, 1.0));
+            }
+            d.process(chunk, &mut out);
+        }
+        // relative to the constant offset that is left at the end, one step high
+        let rest = *error.last().unwrap();
+        let step: Vec<f64> = error.iter().map(|e| (e - rest) / 0.05).collect();
+        super::loop_test::check(&step, 0.001, 4.0);
+    }
 
     /// FM-modulates an MPX signal at 192 kHz.
     pub fn fm_modulate(mpx: &[f32]) -> Vec<C32> {

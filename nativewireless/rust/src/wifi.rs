@@ -332,11 +332,9 @@ impl WifiReceiver {
                     below = 0;
                 }
                 if below >= 15 || self.burst.len() >= MAX_BURST {
-                    self.t += (i + G - 1) as u64; // finish() needs the current sample index
                     self.below = below * G;
                     self.noise = noise;
-                    self.finish(out);
-                    self.t -= (i + G - 1) as u64;
+                    self.finish(self.t + (i + G - 1) as u64, out);
                     noise = self.noise;
                     active = false;
                     above = 0;
@@ -371,7 +369,8 @@ impl WifiReceiver {
         self.scanner.run(until, self.ofdm_payload, out);
     }
 
-    fn finish(&mut self, out: &mut Vec<Burst>) {
+    /// Judges the burst collected so far; `now` is the absolute index of its last sample.
+    fn finish(&mut self, now: u64, out: &mut Vec<Burst>) {
         self.active = false;
         self.above = 0;
         self.pre_n = 0;
@@ -392,7 +391,7 @@ impl WifiReceiver {
         let lead = PRE.min(total);
         let core_end = total.saturating_sub(self.below + AVG / 2);
         let core_len = core_end.saturating_sub(lead);
-        let start = self.t + 1 - total as u64 + lead as u64;
+        let start = now + 1 - total as u64 + lead as u64;
         self.below = 0;
         if core_len < MIN_BURST {
             return;

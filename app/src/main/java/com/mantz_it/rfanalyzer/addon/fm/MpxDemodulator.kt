@@ -92,8 +92,10 @@ class MpxDemodulator(
     val isStereo: Boolean get() = stereoEnabled && pilotLocked
 
     init {
-        val wn = 2 * PI * 4.0 / inputRate   // ~4 Hz loop
-        pllKp = 2 * 0.707 * wn / (2 * PI) * 2 * PI
+        // Natural frequency 4 Hz (25 rad/s), damping 0.707. The error and the phase are both in
+        // cycles, so no 2π is left in the gains. LoopResponseTest pins the result.
+        val wn = 2 * PI * 4.0 / inputRate
+        pllKp = 2 * 0.707 * wn
         pllKi = wn * wn
         updateDeemphasis()
     }

@@ -1386,6 +1386,33 @@ mod tests {
         assert!(sync.blocks_corrected >= 1);
     }
 
+    /// The subcarrier jumps by 0.03 cycles: the Costas loop must follow as an 8 Hz one, damped
+    /// at 0.707.
+    #[test]
+    fn costas_loop_response() {
+        use crate::dsp::mpx::loop_test;
+        let rate = 192_000.0;
+        let shift = |i: usize| if i >= 384_000 { 0.03 } else { 0.0 };
+        let mpx: Vec<f32> = (0..384_000 + 96_000)
+            .map(|i| 0.04 * (2.0 * PI * (i as f64 * 57_000.0 / rate + shift(i))).cos() as f32)
+            .collect();
+        let mut d = RdsDemodulator::new(rate);
+        let (mut bits, mut error) = (Vec::new(), Vec::new());
+        for (k, chunk) in mpx.chunks(192).enumerate() {
+            if k * 192 >= 384_000 {
+                // (locks to either sign of the carrier)
+                error.push(loop_test::wrap(-d.costas_phase, 0.5));
+            }
+            d.process(chunk, &mut bits);
+        }
+        let rest = *error.last().unwrap();
+        let step: Vec<f64> = error
+            .iter()
+            .map(|e| 1.0 + (e - error[0]) / (error[0] - rest))
+            .collect();
+        loop_test::check(&step, 0.001, 8.0);
+    }
+
     /// End-to-end through the demodulator: an MPX with an RDS subcarrier.
     #[test]
     fn demodulates_rds_subcarrier() {
