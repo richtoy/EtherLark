@@ -13,6 +13,8 @@ extension, no account and no internet connection, and they only receive.
 | [Classic Bluetooth](./bluetooth.md#classic) | Headphones, car kits and other classic connections | HackRF | yes | yes |
 | [Logitech Unifying](./bluetooth.md#logitech) | Older Logitech mice and keyboards (orange star) | HackRF | yes | yes |
 | [Cable TV](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | yes |
+| [Aircraft (ADS-B)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ads-b-mode-aircraft) | Position, height, speed and call sign of aircraft, on a map | RTL-SDR, HackRF | | yes |
+| [Pagers (FLEX, POCSAG)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#pager-mode-flex-and-pocsag) | Pager messages, such as the Dutch P2000 network | RTL-SDR, HackRF | | yes |
 | [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
 | [Test signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals) and [measurements](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | yes |
 
@@ -30,9 +32,10 @@ called **Reset** there, and **Channel use** is **Channel occupancy**.
 RF Analyzer from Google Play or F-Droid does not have these decoders. To get
 them, build Etherlark: see
 [Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
-The other digital modes (RTTY, FT8, ADS-B, POCSAG, LoRa and so on) belong to
-the author's own Digital Extension on Google Play, which does not work with this
-fork.
+Other digital modes on the phone (RTTY, FT8, ADS-B, POCSAG, LoRa and so on)
+belong to the author's own Digital Extension on Google Play, which does not work
+with this fork. The aircraft and pager modes of the Windows app are separate
+work and contain nothing from that extension.
 
 ---
 
