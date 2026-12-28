@@ -5,6 +5,7 @@
 //     python3 tools/diagrams/waterfalls.py   writes tools/diagrams/svg/wf-*.svg
 //     node tools/diagrams/render.js          writes docs/assets/how/*.png (needs Playwright)
 //     python3 tools/diagrams/shrink.py       fewer colours, so the files stay small (needs Pillow)
+//     python3 tools/diagrams/check.py --fix  puts the descriptions into the pages, then checks all
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');

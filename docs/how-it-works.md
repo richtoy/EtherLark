@@ -13,7 +13,7 @@ that draw the pictures are in
 
 ## The Whole Picture
 
-[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.png)](assets/how/overview.png)
+[![From the air to your screen: The antenna hears everything at once. The SDR amplifies, tunes and measures a slice of the spectrum. Its output is I/Q data, two numbers for each moment. From it the app makes the spectrum, sound, text, digital radio, network lists and measurements.](assets/how/overview.png)](assets/how/overview.png)
 
 An ordinary radio is built for one purpose: an FM radio plays FM, a Wi-Fi
 adapter speaks Wi-Fi. A **software defined radio (SDR)** doesn't know what it is
@@ -50,7 +50,7 @@ over thousands of lines, and so shows signals far below that.
 
 ## The Output of the SDR: I/Q Data
 
-[![An I/Q sample is an arrow with a length and a direction](assets/how/iq.png)](assets/how/iq.png)
+[![What is I/Q data?: Each sample is an arrow, drawn with two numbers: 1. One sample is an arrow: I tells how far it points right, Q how far it points up. Together: a length and a direction. 2. The arrow turns: A steady radio wave makes it turn at a steady speed. I and Q are its shadows on the two axes. 3. Why two numbers?: The turning direction tells above from below the tuned frequency. One number alone could not. 4. Three things to change: Every transmitter changes the length, the speed or the angle to send its message.](assets/how/iq.png)](assets/how/iq.png)
 
 For every moment, the SDR delivers two numbers, **I** and **Q**. Together they
 describe an arrow, like the hand of a clock. All that a radio wave can do shows
@@ -86,7 +86,7 @@ of the SDR: a constant voltage on I and Q, an arrow that doesn't turn.
 
 ## How a Message Gets onto a Radio Wave
 
-[![AM, FM, FSK, PSK, QAM and OFDM](assets/how/modulation.png)](assets/how/modulation.png)
+[![Six ways to send a message: AM: The strength; used by shortwave, aircraft. FM: The frequency; used by radio, walkie-talkies. FSK: One frequency for 1, one for 0; used by Bluetooth, sensors. PSK: The angle jumps; used by RDS, satellites. QAM: Strength and angle together; used by cable TV, fast Wi-Fi. OFDM: Many slow carriers at once; used by DAB+, Wi-Fi, 4G and 5G.](assets/how/modulation.png)](assets/how/modulation.png)
 
 A steady wave carries no message. The transmitter has to change it, and there is
 only the arrow to change: its length, its speed or its angle. This is called
@@ -108,6 +108,8 @@ noise is enough to confuse them. Typical values for the signal over the noise:
 | 4 states (QPSK) | 2 | 10-13 dB | DAB+ |
 | 64 states (64-QAM) | 6 | 22-26 dB | fast Wi-Fi |
 | 256 states (256-QAM) | 8 | 28-32 dB | cable TV, faster Wi-Fi |
+
+[![Same noise, more states: With the signal 22 dB above the noise, before error correction. 4 states (QPSK): no errors. 16 states (16-QAM): no errors. 64 states (64-QAM): 0.9% wrong. 256 states (256-QAM): 29% wrong.](assets/how/noise.png)](assets/how/noise.png)
 
 These are rough values without error correction. With it, several dB less are
 enough.
@@ -138,7 +140,7 @@ doesn't decode them.) They pay with time:
 
 ## Choosing One Signal: Tuning in Software
 
-[![Shift, filter and thin out the I/Q data to get one station](assets/how/tuning.png)](assets/how/tuning.png)
+[![Tuning in software: How one station is cut out of the I/Q data: 1. Everything in the slice: The I/Q data holds all signals in the slice. You choose one with the channel frequency. 2. Shift it to the middle: Each arrow is turned back a little. This moves the whole spectrum until your station is at 0 Hz. 3. Filter: A digital filter keeps the channel and throws its neighbours away. 4. Fewer samples: A narrow signal needs fewer samples: from millions down to 48,000 to 192,000 a second. 5. On to the demodulator: What is left is one clean signal. Now its message can be read, in a way that depends on the mode.](assets/how/tuning.png)](assets/how/tuning.png)
 
 When you move the channel in the spectrum, the SDR isn't touched. The app shifts
 the numbers instead, and cuts out the part you want. The same I/Q data could be
@@ -166,7 +168,7 @@ FM. Source:
 
 ## The Picture on the Screen: Spectrum and Waterfall
 
-[![From a piece of I/Q data to the spectrum and the waterfall](assets/how/spectrum.png)](assets/how/spectrum.png)
+[![Spectrum and waterfall: How the picture on the screen is made: 1. Take a short piece: A few thousand samples in a row, with all signals on top of each other. 2. Fade the ends: Both ends are faded out, so that the cut itself doesn't show up as a false signal. 3. Sort by frequency: The Fourier transform (FFT) asks for each frequency: how much of this is in there? 4. Show it in decibels: Strong signals are millions of times stronger than weak ones. The dB scale shows both. 5. Line after line: Each new line pushes the older ones down, colour shows strength: that is the waterfall.](assets/how/spectrum.png)](assets/how/spectrum.png)
 
 A prism splits white light into its colours. The **Fourier transform (FFT)** does
 the same with the I/Q data: it splits the mixture into its frequencies. The

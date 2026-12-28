@@ -35,7 +35,7 @@ If words like *arrow* or *filter* are new to you, read
 
 ## AM
 
-[![AM: pick the channel, measure the length, remove the carrier, sound](assets/how/am.png)](assets/how/am.png)
+[![AM: The message is in the strength: 1. Pick the channel: In the middle the carrier, on both sides the sound. A filter removes the neighbours. 2. Measure the length: For every sample: how long is the I/Q arrow? Which way it points doesn't matter. 3. Remove the carrier: The constant part is taken away. The volume is set automatically. 4. Sound: What is left is the voice or the music itself.](assets/how/am.png)](assets/how/am.png)
 
 **In short:** the louder the voice, the stronger the wave. So the app only has
 to measure how long the arrow is. AM is the oldest way to send sound and still
@@ -45,7 +45,7 @@ used by aircraft, because two pilots who speak at once can both be heard.
 on both sides of it, as a mirror image. When nobody speaks, only the line is
 left.
 
-[![AM in the waterfall: a steady vertical line, the carrier, with the voice on both sides of it as a mirror image](assets/how/wf-am.png)](assets/how/wf-am.png)
+[![AM: A steady vertical line, the carrier, with the voice as a mirror image on both sides.](assets/how/wf-am.png)](assets/how/wf-am.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -64,7 +64,7 @@ left.
 
 ## Narrow FM
 
-[![Narrow FM: compare each arrow with the one before](assets/how/nfm.png)](assets/how/nfm.png)
+[![FM (narrow): The message is in the frequency: 1. Pick the channel: A filter keeps one radio channel, usually 12.5 or 25 kHz wide. 2. Compare two arrows: How far did the arrow turn since the last sample? A big turn is a high frequency, a small one a low. 3. Turn after turn: These turns, one after the other, already are the sound, with hiss. 4. Keep the voice: A filter removes everything above 3 kHz. Speech doesn't need it. 5. Sound: The strength never mattered, so crackling and fading are hardly heard.](assets/how/nfm.png)](assets/how/nfm.png)
 
 **In short:** the voice pushes the frequency up and down a little. The app
 compares each arrow with the one before: a big turn means a high frequency.
@@ -74,7 +74,7 @@ Changes in strength are ignored, and with them most of the crackling.
 pause it shrinks to a thin line, and it vanishes when the transmitter is
 switched off.
 
-[![Narrow FM in the waterfall: a narrow band that shrinks to a line in the pauses](assets/how/wf-nfm.png)](assets/how/wf-nfm.png)
+[![Narrow FM: A band a few kilohertz wide that shrinks to a line when nobody speaks and is gone between transmissions.](assets/how/wf-nfm.png)](assets/how/wf-nfm.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -93,7 +93,7 @@ switched off.
 
 ## Wide FM in Stereo
 
-[![Wide FM: the demodulated signal holds L+R, a pilot tone, L-R and RDS](assets/how/wfm-stereo.png)](assets/how/wfm-stereo.png)
+[![FM radio in stereo: One signal, four things inside: 1. Pick the station: About 200 kHz wide, sixteen times as much as a walkie-talkie. 2. Measure the turning: As with narrow FM, the turn from sample to sample is the message. But it is more than sound. 3. Look inside: Left plus right, a pilot tone at 19 kHz, left minus right, and the RDS data at 57 kHz. 4. Follow the pilot tone: The app locks onto the pilot and doubles it. That is the key to the hidden L-R part. 5. Add and subtract: Adding the two gives the left channel, subtracting the right. 6. Stereo sound: A treble filter undoes what the transmitter boosted. Without a pilot tone you hear mono.](assets/how/wfm-stereo.png)](assets/how/wfm-stereo.png)
 
 **In short:** a broadcast station sends left plus right, so that an old mono
 radio just works. The difference between left and right is hidden higher up,
@@ -103,7 +103,7 @@ tone. More about this mode: [FM Stereo, RDS and Station Scan](./fm-stations.md).
 **In the waterfall:** a broad band with ragged edges that get wider and
 narrower with the music. No other analog mode here is this wide.
 
-[![Wide FM in Stereo in the waterfall: a broad band with ragged edges](assets/how/wf-wfm.png)](assets/how/wf-wfm.png)
+[![Wide FM: A broad band that gets wider and narrower with the music, up to about 200 kilohertz.](assets/how/wf-wfm.png)](assets/how/wf-wfm.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -134,7 +134,7 @@ samples a second:
 
 ## RDS
 
-[![RDS: a weak data signal at 57 kHz becomes the station's name](assets/how/rds.png)](assets/how/rds.png)
+[![RDS: Text hidden in an FM station: 1. Pick 57 kHz: Above the sound, too high to hear, sits a weak data signal. It is shifted to 0 and filtered. 2. Plus or minus: The arrow only points one way or the other. A loop holds it on the horizontal axis. 3. Read the bits: 1187.5 bits a second. Each bit has two halves of opposite sign. The change between bits counts. 4. Check and repair: Four blocks make a group. Ten check bits in each show errors and repair small ones. 5. Name, text, time: A name arrives two letters at a time, so it takes a second or two to appear.](assets/how/rds.png)](assets/how/rds.png)
 
 **In short:** next to the sound, many stations send a slow stream of bits. It
 holds the station's name, the title of the song and the time. At about 1,200
@@ -146,7 +146,7 @@ strong station is silent for a moment, zoom in: the pilot tone shows up as thin
 lines 19 kHz from the middle, and RDS as slightly wider ones at 57 kHz. The
 fainter lines are by-products of the two.
 
-[![RDS in the waterfall: in a pause between two songs, thin lines at 19 and 57 kHz on both sides of the carrier](assets/how/wf-rds.png)](assets/how/wf-rds.png)
+[![Wide FM in a pause: While the music pauses, thin lines remain: the carrier, the pilot tone at 19 and RDS at 57 kilohertz on both sides.](assets/how/wf-rds.png)](assets/how/wf-rds.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -172,7 +172,7 @@ fainter lines are by-products of the two.
 
 ## Single Sideband
 
-[![Single sideband: keep only one side of the tuned frequency](assets/how/ssb.png)](assets/how/ssb.png)
+[![Single sideband (USB, LSB): Half a signal, all of the message: 1. Pick the channel: No carrier, and only one half of an AM signal: above (USB) or below (LSB) the tuned frequency. 2. Keep one side: I and Q know above from below. So a filter can remove the other side with everything in it. 3. Take I: With one side left, I alone is the sound. Q isn't needed any more. 4. Sound: Tuned a little off, the voice sounds like a duck. Tune until it sounds natural.](assets/how/ssb.png)](assets/how/ssb.png)
 
 **In short:** an AM signal holds the voice twice, as a mirror image on each side
 of a strong carrier. Single sideband sends one of the two and nothing else. All
@@ -183,7 +183,7 @@ power of a light bulb.
 middle and nothing at all in the pauses. The stripes are the overtones of the
 voice. This is USB; LSB is its mirror image.
 
-[![Single Sideband in the waterfall: ragged stripes on one side of the tuned frequency, without a carrier](assets/how/wf-ssb.png)](assets/how/wf-ssb.png)
+[![Single sideband (USB): Ragged stripes on one side of the tuned frequency only, without a carrier, and nothing in the pauses.](assets/how/wf-ssb.png)](assets/how/wf-ssb.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -204,7 +204,7 @@ voice. This is USB; LSB is its mirror image.
 
 ## Morse Code (CW)
 
-[![Morse: a narrow filter, then a tone of 750 Hz](assets/how/cw.png)](assets/how/cw.png)
+[![Morse code (CW): A carrier, switched on and off: 1. Pick the signal: Morse is so narrow that many stations fit where one voice would. 2. Filter very tightly: Only 100 to 600 Hz pass. Most of the noise is gone, so that very weak signals can be heard. 3. Make it a tone: A bare carrier is silent. Shifted by 750 Hz it becomes a tone you can hear. 4. Beeps: Your ear reads the letters. (The Windows app has a test mode that reads Morse, too.)](assets/how/cw.png)](assets/how/cw.png)
 
 **In short:** the transmitter is only switched on and off. Because that needs so
 little room, the filter can be very narrow and lets hardly any noise through.
@@ -214,7 +214,7 @@ This is why Morse gets through when a voice is long lost.
 from the bottom up, because the newest line is at the top. Here the station in
 the middle has just sent CQ, "calling anyone": `-.-. --.-`
 
-[![Morse Code (CW) in the waterfall: three stations as thin lines, cut into dots and dashes](assets/how/wf-cw.png)](assets/how/wf-cw.png)
+[![Morse code: Thin vertical lines cut into short and long pieces, the dots and dashes. Three stations fit side by side.](assets/how/wf-cw.png)](assets/how/wf-cw.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -232,7 +232,7 @@ the middle has just sent CQ, "calling anyone": `-.-. --.-`
 
 ## DAB+
 
-[![DAB+: from the whole block over 1536 carriers to one station](assets/how/dab.png)](assets/how/dab.png)
+[![DAB+ digital radio: A dozen stations in one signal: 1. Take the whole block: Several stations share a flat block 1.5 MHz wide, the ensemble. 2. Find the beat: Ten times a second the transmitter is silent for a moment. There a new frame begins. 3. Split the carriers: 1536 slow carriers side by side. The Fourier transform (FFT) separates them all at once. 4. Compare with before: How far has each carrier turned since the last symbol? Four answers, so two bits each. 5. Repair the damage: The bits were sent shuffled, with extra ones. So scattered errors can be found and mended. 6. Pick your station: Only its part is decoded: sound (AAC), text and pictures. Too many errors and it goes silent.](assets/how/dab.png)](assets/how/dab.png)
 
 **In short:** instead of one fast signal, DAB+ sends 1536 slow ones side by
 side. An echo from a hill or a building arrives a moment later, but the symbols
@@ -244,7 +244,7 @@ knife. It is there day and night. The paler stripes come from an echo, which
 weakens some of the carriers. The thin dark line is one of the short silences
 between two frames.
 
-[![DAB+ in the waterfall: a solid block with sharp edges, 1.5 MHz wide](assets/how/wf-dab.png)](assets/how/wf-dab.png)
+[![DAB+: A solid block 1.5 megahertz wide with sharp edges that never changes. An echo makes part of it a little weaker.](assets/how/wf-dab.png)](assets/how/wf-dab.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -272,7 +272,7 @@ between two frames.
 
 ## Wi-Fi
 
-[![Wi-Fi: find the packet, correct the echoes, repair the bits, read the name](assets/how/wifi.png)](assets/how/wifi.png)
+[![Wi-Fi (802.11a/g/n/ac/ax): Short bursts, many carriers: 1. Find the packets: The app takes 20 MHz at once and looks for sudden bursts of power. 2. Find the start: Each packet begins with a pattern known in advance. It gives the exact start and frequency. 3. Undo the room: Walls send echoes that turn and stretch the carriers. The known pattern shows how to correct it. 4. Repair the bits: Doubtful bits are worked out from their neighbours. A checksum then tells if all is right. 5. Read the label: Networks announce themselves about ten times a second. Encrypted contents stay closed.](assets/how/wifi.png)](assets/how/wifi.png)
 
 **In short:** Wi-Fi uses many carriers side by side, too, but sends short
 packets instead of a steady stream. Each packet starts with a known pattern, and
@@ -284,7 +284,7 @@ and stays so. More about this mode: [Wi-Fi](./wifi.md).
 packet. When somebody loads a page, they come thick and fast. The thin vertical
 line in the middle comes from the receiver itself.
 
-[![Wi-Fi in the waterfall: horizontal bars across the whole channel, with gaps between them](assets/how/wf-wifi.png)](assets/how/wf-wifi.png)
+[![Wi-Fi: Horizontal bars across the whole channel, each a packet, with gaps between them. The new format has a flat top, the old one is strongest in the middle.](assets/how/wf-wifi.png)](assets/how/wf-wifi.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -308,7 +308,7 @@ line in the middle comes from the receiver itself.
 
 ### The Old Way
 
-[![802.11b: one bit spread over eleven chips](assets/how/wifi-b.png)](assets/how/wifi-b.png)
+[![Wi-Fi, the old way (802.11b): One bit, spread over eleven: 1. Find the packets: Many 2.4 GHz networks still use this slow way to announce themselves, as it reaches far. 2. Know the pattern: Each bit is sent as eleven quick steps, forwards for one value and upside down for the other. 3. Slide and compare: Where the pattern fits, a peak stands out of the noise. So even very weak signals can be read. 4. Read the label: The peaks give the bits, a checksum confirms them. The app reads 1 and 2 Mbit/s.](assets/how/wifi-b.png)](assets/how/wifi-b.png)
 
 At 2.4 GHz many networks still announce themselves in the format of 1997, so
 that every device can hear them. Each bit is spread over eleven steps. Someone
@@ -328,7 +328,7 @@ who knows the pattern can add them up again, while noise adds up to nothing.
 
 ## Bluetooth Low Energy
 
-[![Bluetooth Low Energy: from frequency changes to the names of devices](assets/how/ble.png)](assets/how/ble.png)
+[![Bluetooth Low Energy: Devices that announce themselves: 1. Listen beside it: The radio is tuned 5 MHz off, so that its own spike stays out of the way. 2. High or low: The frequency goes a little up for a 1 and down for a 0, a million times a second. 3. Find the start: All announcements begin with the same 32 bits. The app looks for them in the stream. 4. Unmix and check: The bits were scrambled in a way everybody knows. A checksum proves that they are right. 5. Who is there: Name, maker and services, as far as the device tells them.](assets/how/ble.png)](assets/how/ble.png)
 
 **In short:** headphones, watches and trackers call "I'm here" several times a
 second on three fixed channels. The app listens to one of them at a time. It is
@@ -339,7 +339,7 @@ this mode: [Bluetooth and Logitech](./bluetooth.md).
 irregular times. Two in the same place needn't come from the same device: they
 all share this channel.
 
-[![Bluetooth Low Energy in the waterfall: short dashes, all on one frequency](assets/how/wf-ble.png)](assets/how/wf-ble.png)
+[![Bluetooth Low Energy: Short dashes, all at the same frequency, at irregular times. The thin line in the middle comes from the receiver.](assets/how/wf-ble.png)](assets/how/wf-ble.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -358,7 +358,7 @@ all share this channel.
 
 ### Connections
 
-[![Bluetooth connections: devices that hop over 37 channels](assets/how/ble-connections.png)](assets/how/ble-connections.png)
+[![Bluetooth connections: Mice, keyboards and watches in use: 1. Watch ten channels: Connected devices jump between 37 channels. The app watches ten of them at once. 2. Catch the meetings: At regular times both sides meet for a moment. About one meeting in four falls into the ten. 3. Work out the address: Each connection has its own start value for the checksum. Two packets that give the same one confirm it. 4. The facts, no contents: How often they meet, how fast and how strong. What is sent stays encrypted and is dropped.](assets/how/ble-connections.png)](assets/how/ble-connections.png)
 
 Once two devices are connected, they hop from channel to channel and use an
 address of their own. The app doesn't follow them. It watches ten channels and
@@ -369,7 +369,7 @@ the app throws it away.
 meetings happen outside the part you see, or between two lines of the
 waterfall.
 
-[![Connections in the waterfall: a few short dashes, each on another channel](assets/how/wf-ble-connections.png)](assets/how/wf-ble-connections.png)
+[![Bluetooth connections: Short dashes scattered over the whole width, each time on another channel.](assets/how/wf-ble-connections.png)](assets/how/wf-ble-connections.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -389,7 +389,7 @@ waterfall.
 
 ## Classic Bluetooth
 
-[![Classic Bluetooth: catching a signal that hops 1600 times a second](assets/how/bt-classic.png)](assets/how/bt-classic.png)
+[![Classic Bluetooth: Headphones and car kits: 1. Catch the hopper: It jumps over 79 channels, 1600 times a second. The app watches about 20 and catches a quarter. 2. Know the start: Every packet starts with a word made from part of the address. A match is hardly ever chance. 3. Guess the clock: The header is mixed with a clock the app doesn't know. It tries all 64. Later packets show the right one. 4. What is going on: Part of the address, the kind of packets, and what they are likely used for. No contents.](assets/how/bt-classic.png)](assets/how/bt-classic.png)
 
 **In short:** music travels over the older kind of Bluetooth, which hops over 79
 channels, 1600 times a second. The app can't know where it goes next, but it can
@@ -400,7 +400,7 @@ over the whole width. Here somebody is listening to music. The
 [Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md)
 has a picture of a real one.
 
-[![Classic Bluetooth in the waterfall: many short dashes scattered over the whole width](assets/how/wf-bt-classic.png)](assets/how/wf-bt-classic.png)
+[![Classic Bluetooth: Many dashes 1 megahertz wide, scattered like confetti over the whole width.](assets/how/wf-bt-classic.png)](assets/how/wf-bt-classic.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -427,7 +427,7 @@ has a picture of a real one.
 
 ## Logitech Unifying
 
-[![Logitech Unifying: packets are recognised by their checksum](assets/how/logitech.png)](assets/how/logitech.png)
+[![Logitech Unifying: Older wireless mice and keyboards: 1. Watch six channels: A mouse stays on one of 24 channels. The app watches six at once and goes round. 2. Find the bursts: First a bare carrier for 48 millionths of a second, then the packet at 2 Mbit/s. 3. Let the checksum decide: There is no fixed start word. Only a packet whose checksum fits is believed. 4. What kind, not what: Mouse or keyboard, how often and how strong. Keys and movements are thrown away.](assets/how/logitech.png)](assets/how/logitech.png)
 
 **In short:** mice and keyboards with the orange star don't use Bluetooth but a
 system of their own. The app shows that they are there and how well they are
@@ -439,7 +439,7 @@ they appear under [Connections](#connections).
 Bluetooth, a mouse stays on its channel as long as nothing disturbs it. When
 you let go of it, the dashes stop.
 
-[![Logitech Unifying in the waterfall: short dashes one below the other on one channel, while the mouse moves](assets/how/wf-logitech.png)](assets/how/wf-logitech.png)
+[![Logitech Unifying: Short dashes 2 megahertz wide, one below the other on a single channel, only while the mouse moves.](assets/how/wf-logitech.png)](assets/how/wf-logitech.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -459,7 +459,7 @@ you let go of it, the dashes stop.
 
 ## Cable TV
 
-[![Cable TV: 256 points, eight bits each](assets/how/catv.png)](assets/how/catv.png)
+[![Cable TV (Windows app): Eight bits in every symbol: 1. Pick a channel: A cable carries dozens of these 8 MHz blocks. Each holds a dozen stations. 2. Clean it up: An adaptive filter learns to undo echoes from the cable, until 256 points appear. 3. Read the points: Each point stands for eight bits. They are close together, so it takes a very clean signal. 4. Repair the packets: Every packet carries 16 extra bytes that can repair up to eight wrong ones. 5. Sort the packets: Labels tell which packet belongs to which station. The app lists them and plays free radio.](assets/how/catv.png)](assets/how/catv.png)
 
 **In short:** a cable is quiet and undisturbed, so very many bits fit into each
 symbol. The arrow has 256 possible ends, and the app has to tell neighbours
@@ -472,7 +472,7 @@ unencrypted. It doesn't show television.
 **In the waterfall:** solid blocks, 8 MHz apart, with narrow dark gaps between
 them. They look much like DAB+, only wider and without an end.
 
-[![Cable TV in the waterfall: solid blocks side by side with narrow gaps](assets/how/wf-catv.png)](assets/how/wf-catv.png)
+[![Cable TV: Solid blocks side by side that never change, with narrow dark gaps between them.](assets/how/wf-catv.png)](assets/how/wf-catv.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -502,7 +502,7 @@ them. They look much like DAB+, only wider and without an end.
 
 ## Test Signals
 
-[![Test signals: from two frequencies to a checked message](assets/how/lab.png)](assets/how/lab.png)
+[![Test signals (Windows app): How simple remote controls work: 1. Two frequencies: A small transmitter jumps between two frequencies: one stands for 0, one for 1 (FSK). 2. Follow the frequency: The turn from sample to sample shows where it is right now, just as in FM. 3. Find the best moment: Many symbols drawn on top of each other look like an eye. The bit is read where it is widest. 4. Find the frame: A known pattern marks the start. Then come the length, the message and a checksum. 5. The message: The same page also reads signals that change their strength (OOK, ASK) and Morse.](assets/how/lab.png)](assets/how/lab.png)
 
 **In short:** many simple devices, such as weather sensors and door bells, work
 like this. The LAB page of the
@@ -515,7 +515,7 @@ yourself. It is a good place to see each step of a digital receiver.
 They come and go together, once for each transmission. With OOK there is only
 one line.
 
-[![Test Signals in the waterfall: two parallel lines that come and go together](assets/how/wf-lab.png)](assets/how/wf-lab.png)
+[![Test signal (2-FSK): Two parallel lines, one for 0 and one for 1, that come and go together with each transmission.](assets/how/wf-lab.png)](assets/how/wf-lab.png)
 
 <details markdown="1">
 <summary>For the curious</summary>

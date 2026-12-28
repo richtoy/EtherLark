@@ -398,6 +398,12 @@ def lab():
             "Two parallel lines, one for 0 and one for 1, that come and go together with each transmission.")
 
 
-if __name__ == "__main__":
+def main():
+    global rng
+    rng = np.random.default_rng(11)
     for draw in (am, nfm, wfm, rds, ssb, cw, dab, wifi, ble, ble_connections, bt_classic, logitech, catv, lab):
         draw()
+
+
+if __name__ == "__main__":
+    main()

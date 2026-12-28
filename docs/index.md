@@ -15,7 +15,7 @@
 
 New to radio? This is what happens between the antenna and your screen:
 
-[![From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen](assets/how/overview.png)](./how-it-works.md)
+[![From the air to your screen: The antenna hears everything at once. The SDR amplifies, tunes and measures a slice of the spectrum. Its output is I/Q data, two numbers for each moment. From it the app makes the spectrum, sound, text, digital radio, network lists and measurements.](assets/how/overview.png)](./how-it-works.md)
 
 [How It Works](./how-it-works.md) explains it step by step, without assuming
 that you know anything about radio.

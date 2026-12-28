@@ -6,6 +6,7 @@
     python3 tools/diagrams/waterfalls.py      (the waterfall pictures, svg/wf-*.svg)
     node tools/diagrams/render.js             (docs/assets/how/*.png, needs Playwright)
     python3 tools/diagrams/shrink.py          (smaller PNG files, needs Pillow)
+    python3 tools/diagrams/check.py --fix     (copies the descriptions into the pages' alt texts)
 
 Every diagram is a column of steps: a small plot on the left, a few words on the right. One
 column stays readable on a phone. The plots are computed from simulated signals that go through
@@ -405,6 +406,34 @@ def modulation():
               text(x + 20, y + 196, how, 18, TEXT), text(x + 20, y + 221, who, 17, SOFT)]
     document("modulation", W, y0 + 3 * (ch + 14) + 4, "Six ways to send a message",
              " ".join(f"{n}: {h}; used by {w}." for _, n, h, w in tiles), b)
+
+
+def noise_states():
+    """The same noise on 4, 16, 64 and 256 states; points that are read wrongly are marked."""
+    snr_db = 22
+    r = np.random.default_rng(22)               # its own numbers, so the other diagrams stay as they are
+    b = head("Same noise, more states", f"Signal {snr_db} dB above the noise. Pink: read as the wrong state")
+    cw, ch, y0, n = 298, 230, 94, 1600
+    said = []
+    for i, (order, name) in enumerate(((4, "QPSK"), (16, "16-QAM"), (64, "64-QAM"), (256, "256-QAM"))):
+        side = int(np.sqrt(order))
+        z = (r.integers(0, side, n) * 2 - side + 1) + 1j * (r.integers(0, side, n) * 2 - side + 1)
+        power = 2 * (order - 1) / 3             # mean of |z|^2 on this grid
+        sigma = np.sqrt(power / 10 ** (snr_db / 10) / 2)
+        got = z + sigma * (r.normal(size=n) + 1j * r.normal(size=n))
+        near = [np.clip(np.round((v + side - 1) / 2), 0, side - 1) * 2 - side + 1 for v in (got.real, got.imag)]
+        wrong = (near[0] != z.real) | (near[1] != z.imag)
+        p = Plot(270, 150)
+        scale = 50 / np.sqrt(power)             # the same mean power in all four
+        p.points(got[~wrong], CYAN, 1.3, scale=scale).points(got[wrong], PINK, 1.7, scale=scale, opacity=1)
+        share = wrong.mean()
+        result = "no errors" if not share else f"{share:.1%} wrong" if share < 0.1 else f"{share:.0%} wrong"
+        x, y = 14 + (i % 2) * (cw + 16), y0 + (i // 2) * (ch + 14)
+        b += [rect(x, y, cw, ch, CARD, 14, LINE), p.svg(x + 14, y + 14), text(x + 18, y + 192, f"{order} states ({name})", 20, TEXT, 700),
+              text(x + 18, y + 217, result, 18, PINK if share else GREEN)]
+        said.append(f"{order} states ({name}): {result}.")
+    document("noise", W, y0 + 2 * (ch + 14) + 4, "Same noise, more states",
+             f"With the signal {snr_db} dB above the noise, before error correction. " + " ".join(said), b)
 
 
 def tuning():
@@ -891,8 +920,12 @@ def lab():
     ])
 
 
-if __name__ == "__main__":
-    for f in (overview, iq, modulation, tuning, spectrum_view, am, nfm, wfm, rds, ssb, cw, dab, wifi_ofdm, wifi_b, ble,
+def main():
+    for f in (overview, iq, modulation, noise_states, tuning, spectrum_view, am, nfm, wfm, rds, ssb, cw, dab, wifi_ofdm, wifi_b, ble,
               ble_connections, bt_classic, logitech, catv, lab):
         f()
     print(f"{len(list(OUT.glob('*.svg')))} diagrams, {sum(p.stat().st_size for p in OUT.glob('*.svg')) // 1024} KB in {OUT}")
+
+
+if __name__ == "__main__":
+    main()
