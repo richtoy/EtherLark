@@ -208,6 +208,7 @@ impl Radio {
                 threshold_db: o.threshold_db,
                 ble_channel: 37,
                 ble_dwell_ms: 0,
+                from_file: false,
             },
         );
         let (mut clipped, mut looked) = (0usize, 0usize);

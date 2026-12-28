@@ -125,6 +125,8 @@ class WirelessModelTest {
         assertTrue(s.toParams(wifi = true).contains("\"threshold_db\":8.0"))
         assertTrue(s.copy(band5 = true).toParams(wifi = true).contains("\"threshold_db\":5.0"))
         assertTrue(s.toParams(wifi = false).contains("\"mode\":\"bt\""))
+        assertTrue(s.toParams(wifi = true).contains("\"from_file\":false"))
+        assertTrue(s.toParams(wifi = true, fromFile = true).contains("\"from_file\":true"))
     }
 
     @Test

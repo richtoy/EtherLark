@@ -230,6 +230,17 @@ instead, to test the decoder with.
 
 </details>
 
+### Microscope (inside a Wi-Fi packet)
+![Microscope, step 7 of 8: the dots of one symbol and the bits they stand for](docs/rfa-microscope.jpg)
+
+Shows in eight steps how the app gets from a radio signal to the name of a network. It works without
+a radio: the packet is a simulated one with a made-up name, decoded by the decoder of the WIFI mode.
+
+1. Open it from the ⚙ menu, or with the button in the WIFI mode.
+2. **Back** and **Next**, or the left and right arrow keys, go through the steps. A click on a part
+   of the packet at the top jumps to it.
+3. **For the curious** opens the numbers behind a step.
+
 ### BT mode (HackRF)
 ![BT mode on advertising channel 37](docs/rfa-ble.jpg)
 
@@ -418,7 +429,7 @@ Headless (prints to the console): `--catv-sweep [startMHz stopMHz] [--probe]`,
 `etherlark.exe --catv-lock 458 12 --amp --lna 32 --vga 10`.
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv] [--freq 97.3M] [--dab-channel 12C] [--start]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
 

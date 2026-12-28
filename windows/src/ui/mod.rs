@@ -4,6 +4,7 @@ pub mod colormap;
 pub mod freq;
 pub mod info;
 pub mod lab;
+pub mod microscope;
 pub mod side;
 pub mod spectrum;
 pub mod stations;

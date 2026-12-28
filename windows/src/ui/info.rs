@@ -802,6 +802,7 @@ impl RfaApp {
         if self.show_fm_window {
             self.fm_window(ctx);
         }
+        self.microscope_window(ctx);
         if self.show_about {
             let mut open = true;
             egui::Window::new("About Etherlark").open(&mut open).collapsible(false).show(ctx, |ui| {
@@ -851,7 +852,7 @@ impl RfaApp {
                                 "Shift the dB range (Ctrl + wheel scales it)",
                             );
                             kv(ui, "Wheel on a frequency digit", "Change that digit");
-                            kv(ui, "← / →", "Step the channel (DAB: previous/next channel)");
+                            kv(ui, "← / →", "Step the channel (DAB: previous/next channel; Microscope open: its steps)");
                             kv(ui, "Page Up / Down", "10 steps");
                             kv(ui, "F5 or Space", "Start / stop");
                             kv(ui, "M", "Mute");

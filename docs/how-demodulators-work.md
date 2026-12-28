@@ -278,7 +278,9 @@ between two frames.
 packets instead of a steady stream. Each packet starts with a known pattern, and
 from it the app learns within millionths of a second how the room has distorted
 the signal. The names of networks are sent openly, their traffic is encrypted
-and stays so. More about this mode: [Wi-Fi](./wifi.md).
+and stays so. More about this mode: [Wi-Fi](./wifi.md). The Windows app takes a
+packet apart step by step in its
+[Microscope](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-wi-fi-packet).
 
 **In the waterfall:** horizontal bars across the whole channel, each of them a
 packet. When somebody loads a page, they come thick and fast. The thin vertical
