@@ -9,7 +9,7 @@
 //! Sections can span several packets: each PID gets an assembler that follows
 //! payload_unit_start_indicator and the pointer field, and checks the CRC-32 of each section.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Well-known PIDs.
 pub const PID_PAT: u16 = 0x0000;
@@ -38,7 +38,7 @@ pub fn crc32(data: &[u8]) -> u32 {
 }
 
 /// DVB text (EN 300 468 Annex A): an optional character-table byte, then the text. Handles the
-/// common cases: default table (shown as Latin-1, close enough for names), ISO 8859-x via
+/// common cases: default table (ISO 6937), ISO 8859-x via
 /// 0x01–0x0B / 0x10, UTF-8 via 0x15; emphasis and control codes are dropped, 0x8A is a line
 /// break.
 pub fn dvb_text(b: &[u8]) -> String {
@@ -55,12 +55,62 @@ pub fn dvb_text(b: &[u8]) -> String {
     if utf8 {
         return String::from_utf8_lossy(body).into_owned();
     }
+    if b[0] >= 0x20 {
+        return iso6937(body);
+    }
     let mut s = String::new();
     for &c in body {
         match c {
             0x8A => s.push(' '),
             0x00..=0x1F | 0x7F..=0x9F => {}
             _ => s.push(c as char), // Latin-1 code point
+        }
+    }
+    s.trim().to_string()
+}
+
+/// Text in the default DVB character table: ISO 6937 with the euro sign at 0xA4 (EN 300 468
+/// figure A.1). An accent (0xC1-0xCF) is a byte of its own, in front of its letter.
+fn iso6937(b: &[u8]) -> String {
+    // 0xA0-0xFF; spaces for the unused codes and the accents
+    const HIGH: &str = concat!(
+        " ¡¢£€¥ §¤‘“«←↑→↓",
+        "°±²³×µ¶·÷’”»¼½¾¿",
+        "                ",
+        "―¹®©™♪¬¦    ⅛⅜⅝⅞",
+        "ΩÆĐªĦ ĲĿŁØŒºÞŦŊŉ",
+        "ĸæđðħıĳŀłøœßþŧŋ ",
+    );
+    // the letters each accent goes with, and the results in the same order
+    const ACCENTS: [(u8, &str, &str); 13] = [
+        (0xC1, "AEIOUaeiou", "ÀÈÌÒÙàèìòù"),
+        (0xC2, "ACEILNORSUYZaceilnorsuyz", "ÁĆÉÍĹŃÓŔŚÚÝŹáćéíĺńóŕśúýź"),
+        (0xC3, "ACEGHIJOSUWYaceghijosuwy", "ÂĈÊĜĤÎĴÔŜÛŴŶâĉêĝĥîĵôŝûŵŷ"),
+        (0xC4, "AINOUainou", "ÃĨÑÕŨãĩñõũ"),
+        (0xC5, "AEIOUaeiou", "ĀĒĪŌŪāēīōū"),
+        (0xC6, "AGUagu", "ĂĞŬăğŭ"),
+        (0xC7, "CEGIZcegz", "ĊĖĠİŻċėġż"),
+        (0xC8, "AEIOUYaeiouy", "ÄËÏÖÜŸäëïöüÿ"),
+        (0xCA, "AUau", "ÅŮåů"),
+        (0xCB, "CGKLNRSTcgklnrst", "ÇĢĶĻŅŖŞŢçģķļņŗşţ"),
+        (0xCD, "OUou", "ŐŰőű"),
+        (0xCE, "AEIUaeiu", "ĄĘĮŲąęįų"),
+        (0xCF, "CDELNRSTZcdelnrstz", "ČĎĚĽŇŘŠŤŽčďěľňřšťž"),
+    ];
+    let mut s = String::new();
+    let mut accent = None;
+    for &c in b {
+        let accented = accent.take().and_then(|a| {
+            let (_, from, to) = ACCENTS.iter().find(|(code, ..)| *code == a)?;
+            to.chars().nth(from.find(c as char)?)
+        });
+        match c {
+            _ if accented.is_some() => s.extend(accented),
+            0x8A => s.push(' '),
+            0x00..=0x1F | 0x7F..=0x9F | 0xFF => {}
+            0xC0..=0xCF => accent = Some(c),
+            0xA0.. => s.extend(HIGH.chars().nth(c as usize - 0xA0)),
+            _ => s.push(c as char),
         }
     }
     s.trim().to_string()
@@ -123,6 +173,11 @@ impl EsInfo {
 }
 
 impl Service {
+    /// Digital radio: service_type 0x02, or 0x0A for the advanced codecs.
+    pub fn is_radio(&self) -> bool {
+        matches!(self.kind, 0x02 | 0x0A)
+    }
+
     pub fn kind_name(&self) -> &'static str {
         match self.kind {
             0x01 | 0x11 => "TV",
@@ -147,6 +202,9 @@ pub struct CableMux {
     pub qam: u32,
     /// symbols/s
     pub symbol_rate: u64,
+    /// listed by the network this channel belongs to (NIT actual). The lists of other networks
+    /// (NIT other: other operators, test regions) can give frequencies that are wrong here.
+    pub own: bool,
 }
 
 /// Everything read from the stream so far (kept across captures of the same channel).
@@ -166,6 +224,8 @@ pub struct TsInfo {
     /// services of the network's other multiplexes, from SDT other: (ts_id, service_id)
     pub other_services: BTreeMap<(u16, u16), Service>,
     pub muxes: Vec<CableMux>,
+    /// multiplexes that the own network lists without a frequency (Ziggo: the regional ones)
+    pub no_freq: BTreeSet<u16>,
     /// sections with a good / bad CRC
     pub sections_ok: u64,
     pub sections_bad: u64,
@@ -414,6 +474,8 @@ impl TsParser {
                     let tsid = u16::from_be_bytes([body[p], body[p + 1]]);
                     let dlen = (((body[p + 4] & 0x0F) as usize) << 8) | body[p + 5] as usize;
                     let d = &body[p + 6..(p + 6 + dlen).min(end)];
+                    let own = table == 0x40;
+                    let mut has_freq = false;
                     for (tag, data) in descriptors(d) {
                         // cable_delivery_system_descriptor
                         if tag == 0x44 && data.len() >= 11 {
@@ -434,11 +496,18 @@ impl TsParser {
                                 frequency: f * 100,
                                 qam,
                                 symbol_rate: sr * 100,
+                                own,
                             };
-                            if !self.info.muxes.contains(&mux) {
-                                self.info.muxes.push(mux);
+                            has_freq |= mux.frequency > 0;
+                            // the same entry can be in the lists of several networks
+                            match self.info.muxes.iter_mut().find(|m| CableMux { own, ..(**m).clone() } == mux) {
+                                Some(m) => m.own |= own,
+                                None => self.info.muxes.push(mux),
                             }
                         }
+                    }
+                    if own && !has_freq {
+                        self.info.no_freq.insert(tsid);
                     }
                     p += 6 + dlen;
                 }
@@ -526,8 +595,51 @@ mod tests {
     }
 
     #[test]
+    fn accents_of_the_default_table() {
+        assert_eq!(dvb_text(b"Radio Exterior de Espa\xC4na"), "Radio Exterior de España");
+        assert_eq!(dvb_text(b"Caf\xC2e \xC8Uber \xF9 \xA45 \xDF \xE0"), "Café Über ø €5 ⅞ Ω");
+        // an accent on a letter it doesn't go with is dropped, the letter stays
+        assert_eq!(dvb_text(b"a\xC4x"), "ax");
+        // other tables are not touched: Latin-9 and UTF-8
+        assert_eq!(dvb_text(b"\x0BEspa\xF1a"), "España");
+        assert_eq!(dvb_text(b"\x15Espa\xC3\xB1a"), "España");
+    }
+
+    #[test]
     fn mjd() {
         // EN 300 468 example: 93/10/13 12:45:00 = MJD 0xC079
         assert_eq!(mjd_utc(&[0xC0, 0x79, 0x12, 0x45, 0x00]), "1993-10-13 12:45:00");
+    }
+
+    #[test]
+    fn nit_keeps_the_networks_apart() {
+        // one multiplex: ts_id, original network 1, and a cable delivery descriptor if `mhz` > 0
+        let mux = |ts: u16, mhz: u32| {
+            let mut m = [&ts.to_be_bytes()[..], &[0, 1]].concat();
+            if mhz == 0 {
+                m.extend([0xF0, 0]);
+            } else {
+                let b = |v: u32| ((v / 10 % 10) << 4 | v % 10) as u8;
+                m.extend([0xF0, 13, 0x44, 11, b(mhz / 100), b(mhz), 0, 0, 0xFF, 0xF2, 5, 0x00, 0x69, 0x00, 0x0F]);
+            }
+            m
+        };
+        let mut p = TsParser::new();
+        for (table, ext, list) in [
+            (0x41, 9876u16, vec![mux(2112, 714), mux(2061, 298)]),
+            (0x40, 1536, vec![mux(2112, 290), mux(2061, 298), mux(3184, 0)]),
+        ] {
+            let list = list.concat();
+            let mut s = vec![table, 0xF0, (13 + list.len()) as u8];
+            s.extend(ext.to_be_bytes());
+            s.extend([0xC1, 0, 0, 0xF0, 0, 0xF0, list.len() as u8]);
+            s.extend(list);
+            let c = crc32(&s);
+            s.extend(c.to_be_bytes());
+            p.section(PID_NIT, &s);
+        }
+        let got: Vec<_> = p.info.muxes.iter().map(|m| (m.ts_id, m.frequency / 1_000_000, m.own)).collect();
+        assert_eq!(got, [(2112, 290, true), (2061, 298, true), (2112, 714, false)]);
+        assert_eq!(p.info.no_freq.iter().copied().collect::<Vec<_>>(), [3184]);
     }
 }
