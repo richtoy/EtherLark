@@ -5,6 +5,12 @@ search:
 
 # FT8
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 FT8 is the most widely used digital mode in amateur radio. Radio amateurs use it
 to make contacts over long distances with modest equipment: a few watts and a
 simple wire antenna can reach other continents, because FT8 signals can still be

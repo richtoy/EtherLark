@@ -13,16 +13,16 @@ Etherlark is a fork of [RF Analyzer by Dennis Mantz](https://github.com/demantz/
 connected with it: please don't report its problems to Dennis. It adds decoders that run inside the app, and a **Windows version**. None of this is in RF Analyzer
 from Google Play or F-Droid: to use it, [build it from source](#building-from-source).
 
-| Added | What it shows | Receiver | Android | Windows |
-|---|---|---|:-:|:-:|
-| [FM stereo, RDS and station scan](docs/fm-stations.md) | Stereo sound, station names and radio text, a list of all stations in range | RTL-SDR, HackRF and others | ✓ | ✓ |
-| [DAB+ digital radio](docs/dab.md) | Stations with text and pictures, reception quality, transmitters | RTL-SDR, HackRF and others | ✓ | ✓ |
-| [Wi-Fi](docs/wifi.md) | Networks, devices and how busy each channel is, 2.4 and 5 GHz | HackRF | ✓ | ✓ |
-| [Bluetooth](docs/bluetooth.md) | Devices nearby, Low Energy connections in use, classic connections | HackRF | ✓ | ✓ |
-| [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | Unifying (orange star) and Logi Bolt (green logo) | HackRF | ✓ | ✓ |
-| [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | ✓ |
-| [Spectrum analyser](windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | ✓ |
-| [Test signals](windows/README.md#lab-mode-test-signals) and [measurements](windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | ✓ |
+| Added | Android | Windows |
+|---|:-:|:-:|
+| [FM stereo, station names (RDS) and station scan](docs/fm-stations.md) | ✓ | ✓ |
+| [DAB+ digital radio](docs/dab.md) | ✓ | ✓ |
+| [Wi-Fi](docs/wifi.md): networks, devices, busy channels | ✓ | ✓ |
+| [Bluetooth](docs/bluetooth.md), with [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | ✓ | ✓ |
+| [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
+
+FM and DAB+ work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
+[Decoders of this fork](docs/decoders.md) lists what each one shows and which receiver it needs.
 
 **New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the
 screen in pictures, and [how the demodulators work](docs/how-demodulators-work.md) shows each mode

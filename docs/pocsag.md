@@ -5,6 +5,12 @@ search:
 
 # POCSAG
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 POCSAG is the protocol of **pagers**: small receivers that beep and show a short
 message. Mobile phones replaced them for most people, but paging is still used
 where a message has to reach many receivers reliably and at once: fire brigades

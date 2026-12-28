@@ -5,6 +5,12 @@ search:
 
 # ADS-B
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 **ADS-B** (Automatic Dependent Surveillance–Broadcast) is how aircraft tell
 everyone around them where they are: about twice a second, an airliner
 broadcasts its position, altitude, speed and callsign on **1090 MHz**. Air

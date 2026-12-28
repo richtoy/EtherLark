@@ -5,6 +5,12 @@ search:
 
 # LoRa
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 LoRa is a radio modulation for long range at very low power. Small battery
 devices use it to send a few bytes over several kilometres, and several popular
 networks are built on it: the **MeshCore** and **Meshtastic** mesh messengers,
