@@ -2,6 +2,7 @@ package com.mantz_it.rfanalyzer.dsp
 
 import android.util.Log
 import com.mantz_it.rfanalyzer_ipc.SamplePacket
+import kotlin.math.exp
 
 /**
  * <h1>RF Analyzer - AM Demodulator</h1>
@@ -25,6 +26,11 @@ class AmDemodulator(private val sampleRate: Int, packetSize: Int) {
         private const val CHANNEL_FILTER_MAX_TAPS = 2000
         private const val AUDIO_FILTER_ATTENUATION = 60f
         private const val AUDIO_FILTER_MAX_TAPS = 2000
+
+        // Gain control time constants. The attack ignores a click but catches a louder signal
+        // before it is heard as distortion; the release brings the volume back after a burst.
+        private const val AGC_ATTACK_SECONDS = 0.002
+        private const val AGC_RELEASE_SECONDS = 0.15
     }
 
     var channelWidth: Int = -1
@@ -38,7 +44,12 @@ class AmDemodulator(private val sampleRate: Int, packetSize: Int) {
     private var audioFilter: FirFilter? = null
     private val channelFiltered = SamplePacket(packetSize)
     private val demodulated = SamplePacket(packetSize)
-    private var lastMax = 0f // used for gain control
+
+    // Gain control: follows the peaks of the received power, sample by sample, so that it does
+    // not depend on the packet length (which differs per source). 0 = no signal seen yet.
+    private var envelope = 0f
+    private val attack = (1 - exp(-1 / (AGC_ATTACK_SECONDS * sampleRate))).toFloat()
+    private val release = (1 - exp(-1 / (AGC_RELEASE_SECONDS * sampleRate))).toFloat()
 
     private fun rebuildFilter() {
         channelFilter = FirFilter.createLowPass(
@@ -89,7 +100,6 @@ class AmDemodulator(private val sampleRate: Int, packetSize: Int) {
         val imIn = channelFiltered.im()
         val reOut = demodulated.re()
         var avg = 0f
-        lastMax *= 0.95f // simplest AGC
 
         val size = channelFiltered.size()
         if (size == 0) return
@@ -98,13 +108,18 @@ class AmDemodulator(private val sampleRate: Int, packetSize: Int) {
         for (i in 0..<size) {
             reOut[i] = (reIn[i] * reIn[i] + imIn[i] * imIn[i])
             avg += reOut[i]
-            if (reOut[i] > lastMax) lastMax = reOut[i]
         }
         avg /= size
 
         // normalize values:
-        val gain = 0.75f / lastMax
-        for (i in 0..<size) reOut[i] = (reOut[i] - avg) * gain
+        var env = if (envelope > 0f) envelope else avg
+        for (i in 0..<size) {
+            val power = reOut[i]
+            env += (if (power > env) attack else release) * (power - env)
+            // the limit cuts off what is too short for the attack
+            reOut[i] = if (env > 0f) ((power - avg) * 0.75f / env).coerceIn(-1f, 1f) else 0f
+        }
+        envelope = env
 
         demodulated.setSize(size)
         demodulated.sampleRate = sampleRate

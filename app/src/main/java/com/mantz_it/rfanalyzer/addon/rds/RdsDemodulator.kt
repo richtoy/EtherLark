@@ -42,13 +42,15 @@ class RdsDemodulator(
     private var mixPhase = 0.0
     private val mixStep = SUBCARRIER_HZ / inputRate
 
-    // stage 1: cutoff 4 kHz, must be quiet from 20 kHz (aliases into 0..4 kHz at 24 kHz)
+    // stage 1: cutoff 6 kHz (63 taps), must be quiet from 21 kHz (aliases into the 0..3 kHz
+    // that stage 2 keeps, at 24 kHz)
     private val fir1 = DecimatingComplexFir(DspUtil.lowPassTaps(63, inputRate.toDouble(), 6_000.0), STAGE1_DECIMATION)
     // stage 2: the RDS band is ±2.4 kHz, the L-R band ends 4 kHz below 57 kHz
     private val fir2 = DecimatingComplexFir(DspUtil.lowPassTaps(97, rate1, 2_900.0), STAGE2_DECIMATION)
 
     // Costas loop (cycles)
-    private var costasPhase = 0.0
+    internal var costasPhase = 0.0                      // read by the loop test
+        private set
     private var costasFreq = 0.0
     private val costasKp: Double
     private val costasKi: Double
@@ -87,6 +89,8 @@ class RdsDemodulator(
         private set
 
     init {
+        // Natural frequency 8 Hz, damping 0.707. The error is in radians and the phase in cycles,
+        // hence both divisions by 2π. LoopResponseTest pins the result.
         val wn = 2 * PI * 8.0 / rate2
         costasKp = 2 * 0.707 * wn / (2 * PI)
         costasKi = wn * wn / (2 * PI)
