@@ -92,6 +92,10 @@ pub enum Cmd {
     Analyzer(crate::sa::SaParams),
     /// CATV mode: sweep / probe / lock / stop.
     Catv(crate::catv::Action),
+    /// ADS-B mode: where the antenna is (degrees), if known.
+    AdsbHome(Option<(f64, f64)>),
+    /// ADS-B / PAGER: forget everything received.
+    DecoderReset,
 }
 
 /// One FFT line for the spectrum/waterfall. The UI drains these from `Status::frames`.
@@ -176,6 +180,10 @@ pub struct Status {
     /// CATV mode: sweep, carriers, probe and lock results (written by the controller and
     /// the catv analysis thread)
     pub catv: Option<crate::catv::CatvStatus>,
+    /// ADS-B mode: the aircraft, twice a second
+    pub adsb: Option<crate::adsb::AdsbStatus>,
+    /// PAGER mode: the messages
+    pub pager: Option<crate::pager::PagerStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
     pub rds: Option<RdsStation>,
     pub rds_stats: RdsStats,
@@ -260,6 +268,10 @@ struct Worker {
     catv: Option<crate::catv::Controller>,
     /// overflow count at the previous block, to tell the CATV capture about dropped blocks
     catv_overflows: u64,
+    /// ADS-B and PAGER decoders (created on the first block in those modes)
+    adsb: Option<crate::adsb::Receiver>,
+    adsb_home: Option<(f64, f64)>,
+    pager: Option<crate::pager::Receiver>,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
     rds: Option<RdsDecoder>,
     dab: DabReceiver,
@@ -332,6 +344,9 @@ impl Worker {
             sa_params: None,
             catv: None,
             catv_overflows: 0,
+            adsb: None,
+            adsb_home: None,
+            pager: None,
             rds: None,
             dab: DabReceiver::new(),
             spectrum: SpectrumProcessor::new(8192, 3),
@@ -473,7 +488,12 @@ impl Worker {
                         self.dab.release();
                         self.status.lock().dab = None;
                     }
+                    // what these two received is gone when their mode is left
+                    self.adsb = None;
+                    self.pager = None;
                     let mut st = self.status.lock();
+                    st.adsb = None;
+                    st.pager = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -581,6 +601,19 @@ impl Worker {
                     .get_or_insert_with(|| crate::catv::Controller::new(status, audio))
                     .action(a);
                 (self.repaint)();
+            }
+            Cmd::AdsbHome(h) => {
+                self.adsb_home = h;
+                if let Some(a) = &mut self.adsb {
+                    a.set_home(h);
+                }
+            }
+            Cmd::DecoderReset => {
+                self.adsb = None;
+                self.pager = None;
+                let mut st = self.status.lock();
+                st.adsb = None;
+                st.pager = None;
             }
             Cmd::Analyzer(p) => {
                 if let Some(a) = self.sa.as_mut() {
@@ -769,6 +802,47 @@ impl Worker {
                         crate::wireless::Worker::spawn(tables, wp.clone())
                     });
                     w.block(std::mem::take(&mut blk.samples), center as u64, blk.rate);
+                }
+            }
+            Mode::Adsb => {
+                // the messages are found by their power alone, so 1090 MHz only has to be somewhere
+                // in the band, not in its middle
+                if (crate::adsb::FREQ as f64 - center).abs() + 0.8e6 > rate / 2.0 {
+                    self.status.lock().adsb = Some(Default::default());
+                } else {
+                    let home = self.adsb_home;
+                    let rx = match &mut self.adsb {
+                        Some(a) if a.rate() == blk.rate => a,
+                        a => {
+                            let a = a.insert(crate::adsb::Receiver::new(blk.rate));
+                            a.set_home(home);
+                            a
+                        }
+                    };
+                    if let Some(s) = rx.process(&blk.samples) {
+                        self.status.lock().adsb = Some(s);
+                        (self.repaint)();
+                    }
+                }
+            }
+            Mode::Pager => {
+                let out_rate = crate::pager::fsk::RATE;
+                let key = (blk.rate, Mode::Pager);
+                if self.channelizer.is_none() || self.chan_key != key {
+                    self.channelizer = Some(Channelizer::new(rate, out_rate, 10_000.0));
+                    self.chan_key = key;
+                }
+                let offset = p.channel_freq as f64 - center;
+                let ch = self.channelizer.as_mut().unwrap();
+                ch.set_offset(offset);
+                self.bb.clear();
+                ch.process(&blk.samples, &mut self.bb);
+                if offset.abs() < rate / 2.0 {
+                    let rx = self.pager.get_or_insert_with(crate::pager::Receiver::new);
+                    if let Some(s) = rx.process(&self.bb) {
+                        self.status.lock().pager = Some(s);
+                        (self.repaint)();
+                    }
                 }
             }
             Mode::Dab => {

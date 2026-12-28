@@ -74,6 +74,8 @@ impl RfaApp {
                     Mode::Wifi => self.wifi_panel(ui),
                     Mode::Bt => self.ble_panel(ui),
                     Mode::Catv => self.catv_panel(ui),
+                    Mode::Adsb => self.adsb_panel(ui),
+                    Mode::Pager => self.pager_panel(ui),
                     _ => {}
                 }
             });

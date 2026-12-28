@@ -1,0 +1,221 @@
+//! ADS-B and pager reception without a window, for tests and comparisons. Receive only.
+//!
+//! ```text
+//! etherlark --decode adsb|pager [--rtl | --hackrf | --file F] [--seconds N] [--freq 169.65M]
+//!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
+//!           [--record file]
+//! ```
+//!
+//! Defaults: RTL-SDR, 30 s, 1090 MHz or 169.65 MHz, gain 49.6 dB (ADS-B) or 28 dB (pager), HackRF
+//! amp off, LNA 32, VGA 30. A file is read as fast as it can be decoded; frequency, rate and
+//! format come from its name. `--record` also saves the raw IQ.
+//!
+//! `--list` prints one line per ADS-B message (hexadecimal), as other decoders do. Pager texts
+//! are only counted unless `--show-text` is given: they can hold personal data.
+//!
+//! The release exe is a GUI program, so redirect its output to see it.
+
+use crate::app::fmt_hz;
+use crate::dsp::resampler::Channelizer;
+use crate::settings::{SourceConfig, SourceKind};
+use crate::ui::freq::parse_frequency;
+use crate::{adsb, pager, source};
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
+
+/// Runs if the arguments ask for it. Returns true if so (the app then exits).
+pub fn run(args: &[String]) -> bool {
+    if !args.iter().any(|a| a == "--decode") {
+        return false;
+    }
+    if let Err(e) = decode(args) {
+        println!("ERROR: {e}");
+    }
+    let _ = std::io::stdout().flush();
+    true
+}
+
+/// Where the blocks go.
+enum Decoder {
+    Adsb(adsb::Receiver, adsb::AdsbStatus),
+    Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
+}
+
+fn decode(args: &[String]) -> Result<(), String> {
+    let flag = |n: &str| args.iter().any(|a| a == n);
+    let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
+    let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
+    let is_adsb = match value("--decode") {
+        Some("adsb") => true,
+        Some("pager") => false,
+        _ => return Err("--decode needs adsb or pager".into()),
+    };
+    let freq = match value("--freq") {
+        Some(f) => parse_frequency(f).ok_or("--freq: not a frequency")?,
+        None if is_adsb => adsb::FREQ,
+        None => pager::CHANNELS[0].1,
+    };
+    let kind = if value("--file").is_some() {
+        SourceKind::File
+    } else if flag("--hackrf") {
+        SourceKind::HackRf
+    } else {
+        SourceKind::RtlSdr
+    };
+    let mut cfg = SourceConfig {
+        kind,
+        // pagers: keep the receiver's own carrier out of the channel
+        frequency: if is_adsb { freq } else { freq - 300_000 },
+        sample_rate: match (kind, is_adsb) {
+            (SourceKind::HackRf, true) => 4_000_000,
+            (SourceKind::HackRf, false) => 2_000_000,
+            _ => 2_400_000,
+        },
+        ppm: num("--ppm", 0.0)? as i32,
+        rtl_gain: (num("--gain", if is_adsb { 49.6 } else { 28.0 })? * 10.0).round() as i32,
+        hackrf_amp: flag("--amp"),
+        hackrf_lna: num("--lna", 32.0)? as u32,
+        hackrf_vga: num("--vga", 30.0)? as u32,
+        ..Default::default()
+    };
+    if let Some(path) = value("--file") {
+        let (f, r, fmt) = source::file::parse_file_name(path);
+        cfg.file_path = path.into();
+        cfg.frequency = f.ok_or("the file name must hold the frequency, like …_1090000000Hz_…")?;
+        cfg.sample_rate = r.ok_or("the file name must hold the sample rate, like …_2400000sps…")?;
+        cfg.file_format = fmt.ok_or("unknown file format")?;
+    }
+    let rate = cfg.sample_rate;
+    let mut dec = if is_adsb {
+        Decoder::Adsb(adsb::Receiver::new(rate), Default::default())
+    } else {
+        let mut channel = Channelizer::new(rate as f64, pager::fsk::RATE, 10_000.0);
+        channel.set_offset(freq as f64 - cfg.frequency as f64);
+        Decoder::Pager { channel, rx: pager::Receiver::new(), last: Default::default() }
+    };
+    let list = flag("--list");
+    if let Decoder::Adsb(rx, _) = &mut dec {
+        rx.keep_messages = list;
+    }
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else { "Pager" }, fmt_hz(freq as f64), rate as f64 / 1e6);
+
+    let (mut busy, mut samples_in) = (0.0, 0u64);
+    let (mut clipped, mut power) = (0u64, 0.0f64);
+    let mut feed = |x: &[crate::dsp::C32]| {
+        let t = Instant::now();
+        match &mut dec {
+            Decoder::Adsb(rx, last) => {
+                if let Some(s) = rx.process(x) {
+                    *last = s;
+                }
+                for m in rx.list.drain(..) {
+                    println!("*{};", m.iter().map(|b| format!("{b:02x}")).collect::<String>());
+                }
+            }
+            Decoder::Pager { channel, rx, last } => {
+                let mut bb = Vec::new();
+                channel.process(x, &mut bb);
+                if let Some(s) = rx.process(&bb) {
+                    *last = s;
+                }
+            }
+        }
+        busy += t.elapsed().as_secs_f64();
+        samples_in += x.len() as u64;
+        clipped += x.iter().filter(|c| c.re.abs().max(c.im.abs()) > 0.985).count() as u64;
+        power += x.iter().map(|c| c.norm_sqr() as f64).sum::<f64>();
+    };
+
+    if kind == SourceKind::File {
+        // not through `source`: that plays in real time
+        let mut f = std::fs::File::open(&cfg.file_path).map_err(|e| format!("{}: {e}", cfg.file_path))?;
+        let block = rate as usize / 20 * cfg.file_format.bytes_per_sample();
+        loop {
+            let mut raw = Vec::new();
+            Read::by_ref(&mut f).take(block as u64).read_to_end(&mut raw).map_err(|e| e.to_string())?;
+            if raw.is_empty() {
+                break;
+            }
+            let mut x = Vec::new();
+            source::convert(cfg.file_format, &raw, &mut x);
+            feed(&x);
+        }
+    } else {
+        let mut out = match value("--record") {
+            Some(p) => Some(std::io::BufWriter::new(std::fs::File::create(p).map_err(|e| format!("{p}: {e}"))?)),
+            None => None,
+        };
+        let mut src = source::open(&cfg)?;
+        let (tx, rx) = crossbeam_channel::bounded(64);
+        src.start(tx)?;
+        println!("{}", src.description());
+        let end = Instant::now() + Duration::from_secs_f64(num("--seconds", 30.0)?);
+        while Instant::now() < end {
+            let b = rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "no samples from the receiver")?;
+            if let Some(f) = &mut out {
+                f.write_all(&b.raw).map_err(|e| e.to_string())?;
+            }
+            feed(&b.samples);
+        }
+        src.stop();
+    }
+
+    let secs = samples_in as f64 / rate as f64;
+    println!(
+        "{secs:.1} s of signal, mean level {:.1} dBFS, {:.3} % clipped, decoding took {:.1} % of real time",
+        10.0 * (power / samples_in.max(1) as f64).max(1e-12).log10(),
+        clipped as f64 * 100.0 / samples_in.max(1) as f64,
+        busy / secs.max(1e-3) * 100.0
+    );
+    match &mut dec {
+        Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
+        Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
+    }
+    Ok(())
+}
+
+fn adsb_report(s: &adsb::AdsbStatus) {
+    println!("{} messages ({} repaired) from {} aircraft, noise {:.1} dBFS", s.messages, s.repaired, s.aircraft.len(), s.noise_db);
+    for (k, n) in &s.kinds {
+        println!("  {n:6} {k}");
+    }
+    println!("address  callsign  altitude  speed  track  squawk  position            level  messages");
+    for a in &s.aircraft {
+        println!(
+            "{:06X}   {:8}  {:>8}  {:>5}  {:>5}  {:>6}  {:18}  {:5.1}  {}",
+            a.icao,
+            a.callsign,
+            if a.on_ground { "ground".into() } else { a.alt_ft.map_or("-".into(), |v| v.to_string()) },
+            a.speed_kt.map_or("-".into(), |v| format!("{v:.0}")),
+            a.heading.map_or("-".into(), |v| format!("{v:.0}")),
+            a.squawk.map_or("-".into(), |v| format!("{v:04}")),
+            a.position.map_or("-".into(), |p| format!("{:.4} {:.4}", p.0, p.1)),
+            a.level_db,
+            a.messages
+        );
+    }
+}
+
+fn pager_report(s: &pager::PagerStatus, show: bool) {
+    let n = &s.flex;
+    println!(
+        "FLEX: {} frames ({} baud, {} levels), {} words, {} repaired, {} lost, {} of {} text checksums right, date {:?}, time {:?}",
+        n.frames, n.baud, n.levels, n.words, n.repaired, n.lost, n.texts_ok, n.texts, n.date, n.time
+    );
+    println!("POCSAG: {} batches, {} words, {} repaired, {} lost", s.pocsag_batches, s.pocsag_words, s.pocsag_repaired, s.pocsag_lost);
+    println!("{} messages, newest first", s.received);
+    for m in &s.messages {
+        let text = if show { m.text.clone() } else { format!("({} characters)", m.text.chars().count()) };
+        println!(
+            "{:8.2} s  {:?} {} {}  to {} pager(s){}  {:?}{}  {text}",
+            m.at,
+            m.system,
+            m.baud,
+            m.channel,
+            m.to.len(),
+            if m.group { " as a group" } else { "" },
+            m.kind,
+            if m.lost > 0 { " incomplete" } else { "" }
+        );
+    }
+}

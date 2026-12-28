@@ -9,6 +9,8 @@
 //! * `dsp` – filters, resampling, demodulators, FFT. `rds` – RDS decoder.
 //! * `dab` – Rust side of the native DAB+ decoder. `fmscan` – FM band scan and presets.
 //! * `catv` – CATV mode: cable sweep, DVB-C/DOCSIS QAM receiver, FEC and TS tables.
+//! * `adsb` – ADS-B mode: aircraft on 1090 MHz. `pager` – PAGER mode: FLEX (P2000) and POCSAG.
+//!   `decode_cli` – both without a window (--decode).
 //! * `wireless` – WIFI and BT modes (crate `nativewireless/rust`). `wifi_survey` – headless Wi-Fi survey (--wifi-survey).
 //!   `bt_survey` – the same for Bluetooth (--bt-survey).
 //! * `source` – RTL-SDR, HackRF, rtl_tcp and IQ file inputs. `audio` – sound output.
@@ -18,17 +20,20 @@
     windows_subsystem = "windows"
 )]
 
+mod adsb;
 mod app;
 mod audio;
 mod bt_survey;
 mod catv;
 mod dab;
+mod decode_cli;
 mod dsp;
 mod engine;
 mod fmscan;
 mod folders;
 mod link;
 mod measure;
+mod pager;
 mod rds;
 mod sa;
 mod settings;
@@ -81,9 +86,9 @@ fn gpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 }
 
 fn main() -> eframe::Result<()> {
-    // headless commands (--catv-sweep, --catv-lock …, --wifi-survey, --bt-survey): run and exit, no window
+    // headless commands (--catv-sweep, --catv-lock …, --wifi-survey, --bt-survey, --decode): run and exit, no window
     let args: Vec<String> = std::env::args().collect();
-    if catv::cli::run(&args) || wifi_survey::run(&args) || bt_survey::run(&args) {
+    if catv::cli::run(&args) || wifi_survey::run(&args) || bt_survey::run(&args) || decode_cli::run(&args) {
         return Ok(());
     }
     let options = eframe::NativeOptions {

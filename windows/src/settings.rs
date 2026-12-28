@@ -29,10 +29,14 @@ pub enum Mode {
     Bt,
     /// Cable TV: sweep, DVB-C / DOCSIS carriers, QAM lock and transport stream (HackRF, 20 MS/s)
     Catv,
+    /// Aircraft on 1090 MHz: Mode S and ADS-B (RTL-SDR or HackRF)
+    Adsb,
+    /// Pager messages: FLEX (P2000) and POCSAG
+    Pager,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 13] = [
+    pub const ALL: [Mode; 15] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -46,6 +50,8 @@ impl Mode {
         Mode::Wifi,
         Mode::Bt,
         Mode::Catv,
+        Mode::Adsb,
+        Mode::Pager,
     ];
     /// What the Wi-Fi / Bluetooth decoder receives in this mode, if anything.
     pub fn wireless(self) -> Option<crate::wireless::Mode> {
@@ -70,6 +76,8 @@ impl Mode {
             Mode::Wifi => "WIFI",
             Mode::Bt => "BT",
             Mode::Catv => "CATV",
+            Mode::Adsb => "ADS-B",
+            Mode::Pager => "PAGER",
         }
     }
     pub fn description(self) -> &'static str {
@@ -95,6 +103,8 @@ impl Mode {
             Mode::Catv => {
                 "Cable TV: sweep, DVB-C and DOCSIS carriers, QAM constellation, MER, services (HackRF)"
             }
+            Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
+            Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
         }
     }
     /// Demodulator input rate.
@@ -107,6 +117,8 @@ impl Mode {
             Mode::Dab => 2_048_000,
             Mode::Lab => 192_000,
             Mode::Wifi | Mode::Bt | Mode::Catv => 20_000_000,
+            Mode::Adsb => 2_400_000,
+            Mode::Pager => crate::pager::fsk::RATE as u32,
         }
     }
     pub fn width_range(self) -> (u32, u32) {
@@ -123,6 +135,8 @@ impl Mode {
             Mode::Wifi => (10_000_000, 10_000_000),
             Mode::Bt => (1_000_000, 1_000_000),
             Mode::Catv => (4_000_000, 4_000_000),
+            Mode::Adsb => (1_000_000, 1_000_000),
+            Mode::Pager => (7_000, 7_000),
         }
     }
     pub fn default_width(self) -> u32 {
@@ -138,6 +152,8 @@ impl Mode {
             Mode::Wifi => 10_000_000,
             Mode::Bt => 1_000_000,
             Mode::Catv => 4_000_000,
+            Mode::Adsb => 1_000_000,
+            Mode::Pager => 7_000,
         }
     }
     pub fn tune_steps(self) -> &'static [u32] {
@@ -154,6 +170,8 @@ impl Mode {
             Mode::Wifi => &[5_000_000],
             Mode::Bt => &[24_000_000],
             Mode::Catv => &[250_000, 1_000_000, 8_000_000],
+            Mode::Adsb => &[1_000_000],
+            Mode::Pager => &[1_000, 12_500, 25_000],
         }
     }
     pub fn default_step(self) -> u32 {
@@ -170,6 +188,8 @@ impl Mode {
             Mode::Wifi => 5_000_000,
             Mode::Bt => 24_000_000,
             Mode::Catv => 8_000_000,
+            Mode::Adsb => 1_000_000,
+            Mode::Pager => 12_500,
         }
     }
     /// The channel's extent relative to the channel frequency, for the spectrum overlay
@@ -178,9 +198,8 @@ impl Mode {
         let w = width as f64;
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
-            Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv => {
-                (-w, w)
-            }
+            Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
+            | Mode::Adsb | Mode::Pager => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -449,6 +468,91 @@ pub struct Settings {
     pub sa: SaConfig,
     /// CATV mode
     pub catv: CatvConfig,
+    /// ADS-B mode
+    pub adsb: AdsbConfig,
+    /// PAGER mode
+    pub pager: PagerConfig,
+}
+
+/// Settings of the source that a mode replaces while it is on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Gains {
+    pub rtl_agc: bool,
+    pub rtl_manual: bool,
+    pub rtl_gain: i32,
+    pub amp: bool,
+    pub lna: u32,
+    pub vga: u32,
+}
+
+impl Gains {
+    pub fn of(s: &SourceConfig) -> Self {
+        Self {
+            rtl_agc: s.rtl_agc,
+            rtl_manual: s.rtl_manual_gain,
+            rtl_gain: s.rtl_gain,
+            amp: s.hackrf_amp,
+            lna: s.hackrf_lna,
+            vga: s.hackrf_vga,
+        }
+    }
+    pub fn apply(&self, s: &mut SourceConfig) {
+        s.rtl_agc = self.rtl_agc;
+        s.rtl_manual_gain = self.rtl_manual;
+        s.rtl_gain = self.rtl_gain;
+        s.hackrf_amp = self.amp;
+        s.hackrf_lna = self.lna;
+        s.hackrf_vga = self.vga;
+    }
+}
+
+/// Order of the aircraft table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AircraftOrder {
+    Callsign,
+    Distance,
+    Altitude,
+    Signal,
+}
+
+/// Settings for the ADS-B mode. Its gains are its own: the signals are weak and come through a
+/// different antenna.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AdsbConfig {
+    /// position of the antenna, degrees; stays in this file
+    pub home: Option<(f64, f64)>,
+    pub gains: Gains,
+    pub order: AircraftOrder,
+    /// the source before entering the mode (rate, frequency, gains), put back on leaving
+    pub restore: Option<(u32, u64, Gains)>,
+}
+
+impl Default for AdsbConfig {
+    fn default() -> Self {
+        Self {
+            home: None,
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 496, amp: true, lna: 40, vga: 30 },
+            order: AircraftOrder::Callsign,
+            restore: None,
+        }
+    }
+}
+
+/// Settings for the PAGER mode.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PagerConfig {
+    /// channel, Hz
+    pub freq: u64,
+    /// show blocks instead of the texts, for screenshots or when others are looking
+    pub cover: bool,
+}
+
+impl Default for PagerConfig {
+    fn default() -> Self {
+        Self { freq: crate::pager::CHANNELS[0].1, cover: false }
+    }
 }
 
 /// Settings for the CATV mode. The HackRF gains are kept apart from the other modes' gains:
@@ -776,6 +880,8 @@ impl Default for Settings {
             lab: LabConfig::default(),
             wireless: WirelessConfig::default(),
             catv: CatvConfig::default(),
+            adsb: AdsbConfig::default(),
+            pager: PagerConfig::default(),
             sa: SaConfig::default(),
         }
     }
