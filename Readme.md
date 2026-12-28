@@ -141,10 +141,11 @@ rustup target add aarch64-linux-android
 In an existing clone, `git submodule update --init` fetches `ipc/`. Besides the
 Android SDK and NDK, the build needs [MkDocs](https://www.mkdocs.org/) with the
 Material theme (`pip install mkdocs-material`): it turns `docs/` into the
-built-in user manual. The Wi-Fi and Bluetooth decoders are written in Rust, so
-this fork also needs [Rust](https://rustup.rs) with the Android target shown
-above. Both apps share these decoders
-([`nativewireless/rust`](nativewireless/rust/src/lib.rs)).
+built-in user manual. The build stops if MkDocs is missing; `-PwithoutManual`
+builds the app without the manual, for example to run the unit tests. The Wi-Fi
+and Bluetooth decoders are written in Rust, so this fork also needs
+[Rust](https://rustup.rs) with the Android target shown above. Both apps share
+these decoders ([`nativewireless/rust`](nativewireless/rust/src/lib.rs)).
 
 The Windows app has its own [building instructions](windows/README.md#building).
 
