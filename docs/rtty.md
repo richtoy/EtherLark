@@ -5,6 +5,12 @@ search:
 
 # RTTY
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 RTTY (radioteletype) is one of the oldest digital modes still on the air: the
 teleprinter signal of the 20th century, sent over radio. Radio amateurs use it
 for contacts and in popular contests, and some utility stations still broadcast

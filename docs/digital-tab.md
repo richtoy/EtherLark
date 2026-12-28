@@ -5,6 +5,12 @@ search:
 
 # The Digital Tab
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 Everything the [Digital Extension](./digital-extension.md) decodes shows up in
 the **Digital** tab of the control drawer. It shows one mode at a time, in three
 views:

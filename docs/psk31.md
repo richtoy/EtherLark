@@ -5,6 +5,12 @@ search:
 
 # PSK31
 
+!!! warning "This page is not about Etherlark"
+
+    It describes the Digital Extension of the original RF Analyzer, which does
+    not work with this fork. What Etherlark
+    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+
 PSK31 is a keyboard-to-keyboard chat mode of radio amateurs: two stations type
 to each other in real time, letter by letter, with a signal only about 60 Hz
 wide. It was designed in the late 1990s to get through with very little power,
