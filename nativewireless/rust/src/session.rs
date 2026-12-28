@@ -37,6 +37,7 @@ pub fn params_from_json(text: &str) -> WirelessParams {
         threshold_db: (v["threshold_db"].as_f64().unwrap_or(8.0) as f32).clamp(3.0, 30.0),
         ble_channel: num("bt_channel", 37).min(255) as u8,
         ble_dwell_ms: num("bt_dwell_ms", 2000).clamp(200, 20_000) as u32,
+        from_file: v["from_file"].as_bool().unwrap_or(false),
     }
 }
 

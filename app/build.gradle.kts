@@ -115,11 +115,21 @@ tasks.register<Exec>("generateDocs") {
     group = "documentation"
     workingDir = file("$projectDir/../")
     commandLine("mkdocs", "build", "--clean", "--no-directory-urls", "--site-dir", "build_site")
-    // Personal fork: build without MkDocs installed (the in-app help pages are then left out).
-    onlyIf {
-        System.getenv("PATH").orEmpty().split(File.pathSeparator).any { dir ->
-            listOf("mkdocs", "mkdocs.exe").any { File(dir, it).canExecute() }
-        }
+    // Without MkDocs the app would have an empty page for a manual, so the build stops here.
+    // -PwithoutManual builds such an app on purpose, for example to run the unit tests.
+    val withoutManual = providers.gradleProperty("withoutManual").isPresent
+    onlyIf { !withoutManual }
+    doFirst {
+        val mkdocs = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+            .flatMap { dir -> listOf("mkdocs", "mkdocs.exe").map { File(dir, it) } }
+            .firstOrNull { it.isFile && it.canExecute() }
+            ?: throw GradleException(
+                "MkDocs was not found on the PATH, so the app's manual can't be built. " +
+                    "Install it (pip install mkdocs-material) or put its folder on the PATH. " +
+                    "To build without the manual, add -PwithoutManual."
+            )
+        // the full path, because a Gradle daemon that is already running looks in its own old PATH
+        executable = mkdocs.path
     }
 }
 tasks.register<Copy>("copyDocsToAssets") {

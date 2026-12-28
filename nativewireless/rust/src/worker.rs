@@ -109,6 +109,8 @@ pub struct WirelessParams {
     /// [`LOGITECH_RANGES`], or [`LOGITECH_CYCLE`]
     pub ble_channel: u8,
     pub ble_dwell_ms: u32,
+    /// the samples come from a recording: nothing is retuned, so every block counts
+    pub from_file: bool,
 }
 
 impl WirelessParams {
@@ -712,7 +714,7 @@ impl Decoder {
         if center != self.center || rate != self.rate {
             self.center = center;
             self.rate = rate;
-            self.skip = SETTLE_BLOCKS;
+            self.skip = if self.params.from_file { 0 } else { SETTLE_BLOCKS };
             self.wifi_rx = None;
             self.ble_rx = None;
             self.classic_rx = None;
@@ -1312,6 +1314,26 @@ mod tests {
     use super::*;
     use crate::wifi::tests::{beacon_psdu, dsss_packet};
 
+    /// A recording that starts right before a packet: read from a file, but not from a radio that
+    /// has just been tuned.
+    #[test]
+    fn start_of_a_recording_counts() {
+        use crate::ofdm::tests::{channel, ofdm_packet};
+        let psdu = beacon_psdu("First", [2, 1, 1, 1, 1, 1], 44);
+        let mut x = channel(&ofdm_packet(&psdu, 6), 10_000.0, 22.0, 1);
+        x.resize(131_072, C32::new(0.0, 0.0));
+        for from_file in [true, false] {
+            let status: Shared = Default::default();
+            let mut p = params(Mode::Wifi);
+            p.from_file = from_file;
+            let mut d = Decoder::new(status.clone(), p, Arc::new(Mutex::new(0)));
+            d.block(&x, crate::wifi::channel_freq(44), RATE);
+            d.publish();
+            let found = status.lock().wifi.as_ref().unwrap().networks.len();
+            assert_eq!(found, from_file as usize);
+        }
+    }
+
     /// The quiet blocks a decoder ignores after a retune.
     fn settle(d: &mut Decoder, center: u64) {
         for _ in 0..SETTLE_BLOCKS {
@@ -1329,6 +1351,7 @@ mod tests {
             threshold_db: 8.0,
             ble_channel: 37,
             ble_dwell_ms: 2000,
+            from_file: false,
         }
     }
 

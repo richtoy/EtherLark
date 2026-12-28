@@ -91,6 +91,9 @@ object LocalWireless {
 
     fun DemodulationMode.isWireless() = this == DemodulationMode.WIFI || this == DemodulationMode.BT
 
+    /** The decoder's settings: from a file it uses every sample, from a radio it waits until a new frequency has settled. */
+    private fun params(settings: WirelessSettings) = settings.toParams(wifiMode, fromFile = radio?.isFile() == true)
+
     fun init(context: Context) {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -118,7 +121,7 @@ object LocalWireless {
                 _settings.value.gains?.let { r.gains = it }
             }
             mode = newMode
-            nativeLock.read { native?.setParams(_settings.value.toParams(wifiMode)) }
+            nativeLock.read { native?.setParams(params(_settings.value)) }
             tuneTo(_settings.value.sourceFrequency(wifiMode))
         } else if (mode != null) {
             mode = null
@@ -139,7 +142,7 @@ object LocalWireless {
         if (receiving || !NativeWireless.isAvailable) return
         _wifi.value = WifiTables()
         _bt.value = BtTables()
-        nativeLock.write { native = NativeWireless(_settings.value.toParams(wifiMode)) }
+        nativeLock.write { native = NativeWireless(params(_settings.value)) }
         receiving = true
         Log.i(TAG, "start: $newMode")
         loop = scope.launch {
@@ -218,7 +221,7 @@ object LocalWireless {
         if (newSettings == _settings.value) return
         save(newSettings)
         if (mode == null) return
-        val running = nativeLock.read { native?.setParams(newSettings.toParams(wifiMode)) != null }
+        val running = nativeLock.read { native?.setParams(params(newSettings)) != null }
         if (!running) tuneTo(newSettings.sourceFrequency(wifiMode)) // else the loop does
     }
 
