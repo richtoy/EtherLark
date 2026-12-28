@@ -262,6 +262,14 @@ authors and should not be interpreted as representing official policies, either 
 or implied, of Moe Wheatley.
 
 ==========================================================================================
+dump1090-mutability (list of aircraft address blocks per country)
+==========================================================================================
+
+Copyright (C) 2014, 2015 Oliver Jowett and others
+https://github.com/mutability/dump1090
+GNU General Public License, version 2 or later (GPL version 3 below also applies)
+
+==========================================================================================
 MinGW-w64 runtime and winpthreads
 ==========================================================================================
 

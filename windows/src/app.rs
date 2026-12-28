@@ -139,6 +139,12 @@ pub struct RfaApp {
     pub sa_time: Option<crate::sa::TimeTrace>,
     /// CATV mode: the engine's sweep / probe / lock results (copied when they change)
     pub catv: Option<crate::catv::CatvStatus>,
+    /// ADS-B and PAGER modes: what the engine received (copied when it changes)
+    pub adsb: Option<crate::adsb::AdsbStatus>,
+    pub adsb_selected: Option<u32>,
+    pub pager: Option<crate::pager::PagerStatus>,
+    pub pager_search: String,
+    last_adsb_home: Option<(f64, f64)>,
     last_sa: Option<crate::sa::SaParams>,
     last_wireless: Option<crate::wireless::WirelessParams>,
     pub start_time: std::time::Instant,
@@ -279,6 +285,11 @@ impl RfaApp {
             sa_info: None,
             sa_time: None,
             catv: None,
+            adsb: None,
+            adsb_selected: None,
+            pager: None,
+            pager_search: String::new(),
+            last_adsb_home: None,
             last_sa: None,
             last_wireless: None,
             start_time: std::time::Instant::now(),
@@ -315,7 +326,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -335,9 +346,9 @@ impl RfaApp {
                 "--mode" => {
                     if let Some(m) = next {
                         if let Some(mode) = Mode::ALL.iter().copied().find(|x| {
-                            x.name()
-                                .trim_end_matches('+')
-                                .eq_ignore_ascii_case(m.trim_end_matches('+'))
+                            // "dab" for DAB+, "adsb" for ADS-B
+                            let plain = |s: &str| s.replace(['+', '-'], "");
+                            plain(x.name()).eq_ignore_ascii_case(&plain(&m))
                         }) {
                             self.s.mode = mode;
                         }
@@ -492,6 +503,8 @@ impl RfaApp {
             Mode::Bt => crate::wireless::bt_freq(self.ble_channel_now()),
             Mode::Sa => self.s.sa.center,
             Mode::Catv => self.s.catv.lock_freq,
+            Mode::Adsb => crate::adsb::FREQ,
+            Mode::Pager => self.s.pager.freq,
             _ => self.s.channel_freq,
         }
     }
@@ -645,6 +658,10 @@ impl RfaApp {
                 self.last_wireless = Some(wp);
             }
         }
+        if force || self.last_adsb_home != self.s.adsb.home {
+            self.engine.send(Cmd::AdsbHome(self.s.adsb.home));
+            self.last_adsb_home = self.s.adsb.home;
+        }
         self.link.configure(self.s.lab.link, &self.s.lab.link_host);
         self.link_status = self.link.status();
         self.audio.set_volume(self.s.volume);
@@ -677,6 +694,8 @@ impl RfaApp {
             self.last_wireless = Some(wp);
         } else if self.s.mode == Mode::Catv {
             self.prepare_catv();
+        } else if self.s.mode == Mode::Adsb {
+            self.prepare_adsb();
         } else {
             self.ensure_channel_in_band();
         }
@@ -806,6 +825,14 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.catv = st.catv.clone(),
         }
+        match (&st.adsb, &self.adsb) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.adsb = st.adsb.clone(),
+        }
+        match (&st.pager, &self.pager) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.pager = st.pager.clone(),
+        }
         let cal = self.sa_cal();
         match (&st.sa_time, &self.sa_time) {
             (Some(n), Some(o)) if n.serial == o.serial => {}
@@ -923,6 +950,12 @@ impl RfaApp {
                 self.s.catv.lock_freq = self.catv_snap(f);
                 return;
             }
+            Mode::Adsb => return, // always 1090 MHz
+            Mode::Pager => {
+                self.s.pager.freq = f;
+                self.ensure_channel_in_band();
+                return;
+            }
             _ => {}
         }
         self.s.channel_freq = f;
@@ -979,6 +1012,35 @@ impl RfaApp {
         }
     }
 
+    /// ADS-B needs 1090 MHz, at least 2 Msps and its own gains. Like CATV, it remembers what was set.
+    fn prepare_adsb(&mut self) {
+        let src = &mut self.s.source;
+        if src.kind == SourceKind::File {
+            return;
+        }
+        let a = &mut self.s.adsb;
+        if a.restore.is_none() {
+            a.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
+            a.gains.apply(src);
+        }
+        // 4 Msps gives the HackRF sharper pulses; the RTL-SDR loses samples above 2.4
+        src.sample_rate = if src.kind == SourceKind::HackRf { 4_000_000 } else { 2_400_000 };
+        src.frequency = crate::adsb::FREQ;
+    }
+
+    fn leave_adsb(&mut self) {
+        let src = &mut self.s.source;
+        if let Some((rate, freq, gains)) = self.s.adsb.restore.take() {
+            self.s.adsb.gains = crate::settings::Gains::of(src);
+            gains.apply(src);
+            if src.kind != SourceKind::File {
+                // the source may have been changed meanwhile, and not every rate suits every one
+                src.sample_rate = if src.kind.sample_rates().contains(&rate) { rate } else { src.kind.default_rate() };
+                src.frequency = freq;
+            }
+        }
+    }
+
     /// A frequency clicked in CATV mode → the centre of the carrier it falls in, if any.
     pub fn catv_snap(&self, f: u64) -> u64 {
         if let Some(c) = &self.catv {
@@ -992,12 +1054,12 @@ impl RfaApp {
 
     pub fn ensure_channel_in_band(&mut self) {
         if self.s.source.kind == SourceKind::File
-            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv)
+            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb)
         {
             return;
         }
         let rate = self.s.source.sample_rate as f64;
-        let ch = self.s.channel_freq as f64;
+        let ch = self.channel_freq() as f64;
         let center = self.s.source.frequency as f64;
         let (lo, hi) = self.s.mode.passband(self.s.width(self.s.mode));
         let margin = rate * 0.45;
@@ -1060,7 +1122,8 @@ impl RfaApp {
         }
         // snap to the step grid, then move n steps (integer division truncates down)
         let step = self.s.step(self.s.mode) as i64;
-        let f = (self.s.channel_freq as i64 / step + n as i64) * step;
+        let now = if self.s.mode == Mode::Pager { self.s.pager.freq } else { self.s.channel_freq };
+        let f = (now as i64 / step + n as i64) * step;
         self.set_channel(f.max(0) as u64);
     }
 
@@ -1112,11 +1175,15 @@ impl RfaApp {
         let was_dab = self.s.mode == Mode::Dab;
         let was_wireless = matches!(self.s.mode, Mode::Wifi | Mode::Bt);
         let was_catv = self.s.mode == Mode::Catv;
+        let was_adsb = self.s.mode == Mode::Adsb;
         self.s.mode = m;
         if was_catv {
             self.leave_catv();
         }
-        if m == Mode::Catv {
+        if was_adsb {
+            self.leave_adsb();
+        }
+        if matches!(m, Mode::Catv | Mode::Adsb) {
             if was_wireless {
                 if let Some((r, f)) = self.before_wireless.take() {
                     self.s.source.sample_rate = r;
@@ -1130,7 +1197,11 @@ impl RfaApp {
                 self.scan = None;
                 self.scan_state.running = false;
             }
-            self.prepare_catv();
+            if m == Mode::Catv {
+                self.prepare_catv();
+            } else {
+                self.prepare_adsb();
+            }
             self.view.reset_zoom();
             return;
         }
@@ -1507,7 +1578,7 @@ impl RfaApp {
             ui.separator();
             // channel frequency
             let freq = self.channel_freq();
-            let editable = self.s.mode != Mode::Dab;
+            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb);
             if let Some(nf) = frequency_display(ui, "chan", freq, 32.0, editable) {
                 if self.s.mode == Mode::Off {
                     self.s.channel_freq = nf;
@@ -1544,24 +1615,17 @@ impl RfaApp {
             ui.separator();
             // modes: compact buttons; the status line below is clipped to the button row's width
             // so a long description never widens the bar
+            // (in a narrow window: two rows of buttons instead, or the level meter and the menu on
+            // the right would fall off)
+            let narrow = ui.available_width() < 880.0;
             ui.vertical(|ui| {
-                let row = ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 3.0;
-                    ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
-                    // WIFI and BT need 20 Msps at 2.4 GHz: the HackRF (or a recording made with one)
-                    let wideband = matches!(self.s.source.kind, SourceKind::HackRf | SourceKind::File);
-                    // (CATV too: 8 MHz channels need 20 Msps)
-                    for m in Mode::ALL {
-                        let sel = self.s.mode == m;
-                        let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
-                        let ok = wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv) || sel;
-                        let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab.", m.description()));
-                        if r.clicked() {
-                            self.set_mode(m);
-                        }
-                    }
-                });
-                ui.set_max_width(row.response.rect.width());
+                let half = if narrow { 8 } else { Mode::ALL.len() };
+                let row = self.mode_buttons(ui, &Mode::ALL[..half]);
+                if narrow {
+                    self.mode_buttons(ui, &Mode::ALL[half..]);
+                    return;
+                }
+                ui.set_max_width(row);
                 // status line under the modes
                 let txt = match self.s.mode {
                     Mode::Wfm => {
@@ -1634,6 +1698,27 @@ impl RfaApp {
                 });
             });
         });
+    }
+
+    /// One row of mode buttons; returns its width.
+    fn mode_buttons(&mut self, ui: &mut egui::Ui, modes: &[Mode]) -> f32 {
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
+            // WIFI and BT need 20 Msps at 2.4 GHz: the HackRF (or a recording made with one)
+            let wideband = matches!(self.s.source.kind, SourceKind::HackRf | SourceKind::File);
+            // (CATV too: 8 MHz channels need 20 Msps)
+            for &m in modes {
+                let sel = self.s.mode == m;
+                let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
+                let ok = wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv) || sel;
+                let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab.", m.description()));
+                if r.clicked() {
+                    self.set_mode(m);
+                }
+            }
+        });
+        row.response.rect.width()
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -1718,7 +1803,7 @@ impl RfaApp {
                 Action::StepChannel(n) => self.step_channel(n),
                 Action::TuneSource(df) => {
                     if self.s.source.kind != SourceKind::File
-                        && !matches!(self.s.mode, Mode::Dab | Mode::Sa)
+                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb)
                     {
                         let nf = (self.s.source.frequency as f64 + df).max(0.0);
                         self.s.source.frequency = nf as u64;
@@ -1897,6 +1982,7 @@ impl eframe::App for RfaApp {
             && matches!(
                 self.s.mode,
                 Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv
+                    | Mode::Adsb | Mode::Pager
             );
         self.lab_follow();
         if info_wanted {
@@ -1910,6 +1996,16 @@ impl eframe::App for RfaApp {
                 egui::Panel::right("info-catv")
                     .default_size(660.0)
                     .min_size(460.0)
+                    .show(ui, |ui| self.info_panel(ui));
+            } else if self.s.mode == Mode::Adsb {
+                egui::Panel::right("info-adsb")
+                    .default_size(700.0)
+                    .min_size(420.0)
+                    .show(ui, |ui| self.info_panel(ui));
+            } else if self.s.mode == Mode::Pager {
+                egui::Panel::right("info-pager")
+                    .default_size(560.0)
+                    .min_size(340.0)
                     .show(ui, |ui| self.info_panel(ui));
             } else if self.s.mode == Mode::Sa {
                 egui::Panel::right("info-sa")

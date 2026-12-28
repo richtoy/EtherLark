@@ -12,6 +12,8 @@ Android app and several modes of its own.
 | [WIFI](#wifi-mode-hackrf) | Wi-Fi networks, devices and channel use, 2.4 and 5 GHz | HackRF |
 | [BT](#bt-mode-hackrf) | Bluetooth devices and connections, Logitech mice and keyboards | HackRF |
 | [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
+| [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
+| [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
@@ -428,10 +430,92 @@ Headless (prints to the console): `--catv-sweep [startMHz stopMHz] [--probe]`,
 `--amp --lna N --vga N` (default amp off, LNA 8, VGA 12). Example:
 `etherlark.exe --catv-lock 458 12 --amp --lna 32 --vga 10`.
 
+### ADS-B mode (aircraft)
+
+Aircraft send their position, height, speed and call sign on 1090 MHz, once or twice a second and
+unencrypted, so that air traffic control and other aircraft can see them.
+
+1. Choose **ADS-B**. The app tunes to 1090 MHz and sets the sample rate (RTL-SDR 2.4 Msps, HackRF
+   4 Msps) and gains. When you leave the mode, your earlier settings come back.
+2. Aircraft appear on the map and in the table after their second message. Click one for everything
+   it sends.
+3. Optional: enter your own position for the distances and range rings. It stays in the settings
+   file on your PC.
+
+![ADS-B mode with made-up aircraft: the map with range rings, and the table](docs/rfa-adsb.jpg)
+
+*(The aircraft in this picture are made up.)*
+
+Reception is by line of sight, so an antenna for 1090 MHz near a window or outside helps most. In one
+on-air test with a HackRF, amp on, LNA 40 and VGA 40 (the starting values) were best: 14 aircraft in a
+minute, against 4 with the amp off and VGA 30.
+
+<details>
+<summary><b>How the receiver works, and what was measured</b></summary>
+
+A message is 56 or 112 bits of 1 µs each, sent as pulses in the first or second half of the bit
+(PPM). The receiver looks for the four pulses of the preamble, also between two samples, and then
+finds the most likely row of bits with a path search that takes into account that a sample can hold
+parts of two half bits. The checksum (CRC-24) decides whether the message counts. One wrong bit is
+repaired, but only for an aircraft that was heard before. Aircraft send their position in two halves
+(CPR); it is known when both have arrived.
+
+Decoded, of 100 simulated messages at 2.4 Msps:
+
+| Signal over the noise | Etherlark | dump1090-mutability 1.15 `--fix --phase-enhance` |
+|---|---|---|
+| 10 dB | 24 | 22 |
+| 12 dB | 76 | 79 |
+| 14 dB | 95 | 93 |
+| 16 dB | 100 | 100 |
+
+The country in the table follows from the aircraft's address. That list comes from
+dump1090-mutability (see the [licences](THIRD-PARTY-LICENSES.txt)); the rest is our own code.
+
+</details>
+
+### PAGER mode (FLEX and POCSAG)
+
+Shows the messages of pager networks: FLEX at all speeds (1600, 3200 and 6400 bit/s) and POCSAG at
+512, 1200 and 2400 bit/s. The protocol and speed are recognised automatically.
+
+1. Choose **PAGER** and pick a network: **P2000** (169.650 MHz, the Dutch emergency services, FLEX)
+   or **DAPNET** (439.9875 MHz, radio amateurs, POCSAG). For another one, tune to its frequency.
+2. The panel shows whether the network is received, how many errors were repaired, and the messages
+   with time, address and text. **Search** filters them.
+3. **Cover texts** hides what the messages say, for example when others can see the screen.
+
+![PAGER mode with made-up messages, texts covered](docs/rfa-pager.jpg)
+
+*(The messages in this picture are made up.)*
+
+**Other people's messages.** Pager messages are not encrypted, and they can be about people in
+trouble. The app keeps the last 500 in memory only: it writes them to no file, and they are gone
+when you leave the mode. An IQ recording does contain them. In the Netherlands, receiving is
+generally allowed with an ordinary receiver
+([article 139c](https://maxius.nl/wetboek-van-strafrecht/artikel139c/lid2) of the criminal code),
+but passing on or publishing what the messages say can be an offence
+([article 441](https://maxius.nl/wetboek-van-strafrecht/artikel441)). Other countries have other
+rules. This is not legal advice.
+
+<details>
+<summary><b>How the receiver was checked</b></summary>
+
+The decoder is our own code. Test signals made by its tests (four FLEX modes, three POCSAG speeds;
+texts, numbers and group calls) were also decoded with
+[multimon-ng](https://github.com/EliasOenal/multimon-ng) 1.3.0, with the same result.
+
+</details>
+
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
+
+`--decode adsb|pager` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
+The exe is a window program, so redirect its output to a file to see it. Pager
+texts are only counted, unless you add `--show-text`.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 

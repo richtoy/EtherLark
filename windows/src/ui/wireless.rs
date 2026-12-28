@@ -42,7 +42,7 @@ const BLE_COL: [Color32; 3] = [
     Color32::from_rgb(230, 150, 60),
 ];
 
-fn ago(now: f64, t: f64) -> String {
+pub fn ago(now: f64, t: f64) -> String {
     let d = (now - t).max(0.0);
     if d < 1.0 {
         "now".into()
@@ -53,14 +53,14 @@ fn ago(now: f64, t: f64) -> String {
     }
 }
 
-fn hdr(ui: &mut egui::Ui, cols: &[&str]) {
+pub fn hdr(ui: &mut egui::Ui, cols: &[&str]) {
     for c in cols {
         ui.label(RichText::new(*c).weak().small());
     }
     ui.end_row();
 }
 
-fn mono(s: impl Into<String>) -> RichText {
+pub fn mono(s: impl Into<String>) -> RichText {
     RichText::new(s.into()).monospace()
 }
 

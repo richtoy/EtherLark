@@ -52,6 +52,9 @@ COMPONENTS = [
      "Copyright (C) the libusb contributors, https://libusb.info\n"
      "GNU Lesser General Public License, version 2.1 or later (full text below)", "W"),
     ("gqrx / CuteSDR (GQRX waterfall colours)", ("docs/about.md", "Copyright 2010 Moe", "or implied, of Moe"), "W"),
+    ("dump1090-mutability (list of aircraft address blocks per country)",
+     "Copyright (C) 2014, 2015 Oliver Jowett and others\n"
+     "https://github.com/mutability/dump1090\n" + GPL2, "W"),
     ("MinGW-w64 runtime and winpthreads",
      "The MinGW-w64 runtime is in the public domain or under permissive licences.\n"
      "winpthreads: Copyright (c) 2011-2016 mingw-w64 project, MIT License (text as for the crates below);\n"
