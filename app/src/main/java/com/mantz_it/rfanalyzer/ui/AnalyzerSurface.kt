@@ -2236,7 +2236,7 @@ class AnalyzerSurface(context: Context,
                     c.drawBitmap(bitmap, srcRect, dstRect, paint)
                     textPaint.getTextBounds(text, 0, text.length, bounds)
                     c.drawText(text, width/2f - bounds.width()/2, height/8f + 512 + bounds.height() + 20, textPaint)
-                    text = "RF ANALYZER"
+                    text = "ETHERLARK"
                     textPaint.getTextBounds(text, 0, text.length, bounds)
                     c.drawText(text, width/2f - bounds.width()/2, height/8f - bounds.height() - 20, textPaint)
                 } else Log.d(LOGTAG, "drawWatermark: Canvas is null.")
