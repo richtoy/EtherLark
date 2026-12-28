@@ -532,7 +532,7 @@ impl Default for AdsbConfig {
     fn default() -> Self {
         Self {
             home: None,
-            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 496, amp: true, lna: 40, vga: 30 },
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 496, amp: true, lna: 40, vga: 40 },
             order: AircraftOrder::Callsign,
             restore: None,
         }

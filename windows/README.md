@@ -446,8 +446,9 @@ unencrypted, so that air traffic control and other aircraft can see them.
 
 *(The aircraft in this picture are made up.)*
 
-Reception is by line of sight: an antenna for 1090 MHz near a window or outside makes far more
-difference than gain. The antennas for FM or DAB+ hear only aircraft that are close.
+Reception is by line of sight, so an antenna for 1090 MHz near a window or outside helps most. In one
+on-air test with a HackRF, amp on, LNA 40 and VGA 40 (the starting values) were best: 14 aircraft in a
+minute, against 4 with the amp off and VGA 30.
 
 <details>
 <summary><b>How the receiver works, and what was measured</b></summary>
