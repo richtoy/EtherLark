@@ -1605,24 +1605,17 @@ impl RfaApp {
             ui.separator();
             // modes: compact buttons; the status line below is clipped to the button row's width
             // so a long description never widens the bar
+            // (in a narrow window: two rows of buttons instead, or the level meter and the menu on
+            // the right would fall off)
+            let narrow = ui.available_width() < 880.0;
             ui.vertical(|ui| {
-                let row = ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 3.0;
-                    ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
-                    // WIFI and BT need 20 Msps at 2.4 GHz: the HackRF (or a recording made with one)
-                    let wideband = matches!(self.s.source.kind, SourceKind::HackRf | SourceKind::File);
-                    // (CATV too: 8 MHz channels need 20 Msps)
-                    for m in Mode::ALL {
-                        let sel = self.s.mode == m;
-                        let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
-                        let ok = wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv) || sel;
-                        let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab.", m.description()));
-                        if r.clicked() {
-                            self.set_mode(m);
-                        }
-                    }
-                });
-                ui.set_max_width(row.response.rect.width());
+                let half = if narrow { 8 } else { Mode::ALL.len() };
+                let row = self.mode_buttons(ui, &Mode::ALL[..half]);
+                if narrow {
+                    self.mode_buttons(ui, &Mode::ALL[half..]);
+                    return;
+                }
+                ui.set_max_width(row);
                 // status line under the modes
                 let txt = match self.s.mode {
                     Mode::Wfm => {
@@ -1688,6 +1681,27 @@ impl RfaApp {
                 });
             });
         });
+    }
+
+    /// One row of mode buttons; returns its width.
+    fn mode_buttons(&mut self, ui: &mut egui::Ui, modes: &[Mode]) -> f32 {
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding = egui::vec2(5.0, 2.0);
+            // WIFI and BT need 20 Msps at 2.4 GHz: the HackRF (or a recording made with one)
+            let wideband = matches!(self.s.source.kind, SourceKind::HackRf | SourceKind::File);
+            // (CATV too: 8 MHz channels need 20 Msps)
+            for &m in modes {
+                let sel = self.s.mode == m;
+                let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
+                let ok = wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv) || sel;
+                let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab.", m.description()));
+                if r.clicked() {
+                    self.set_mode(m);
+                }
+            }
+        });
+        row.response.rect.width()
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
