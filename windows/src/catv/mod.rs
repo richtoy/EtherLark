@@ -143,7 +143,40 @@ pub struct CatvStatus {
     pub radio: Option<radio::RadioStatus>,
 }
 
+/// What is known about where a multiplex is, see [`CatvStatus::channels`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MuxPlace {
+    /// centre frequency, Hz
+    At(u64),
+    /// the network lists it without a frequency
+    NoFrequency,
+}
+
 impl CatvStatus {
+    /// Where the network's multiplexes are, by ts_id, from every channel decoded so far: each
+    /// carries the same network list (NIT), and it takes a while to arrive on any one of them.
+    /// Only the own network's list counts. A multiplex without a frequency there is still found
+    /// if its channel has been decoded, because that channel then told its own ts_id.
+    pub fn channels(&self) -> HashMap<u16, MuxPlace> {
+        let mut map = HashMap::new();
+        let seen = || self.probes.values().chain(&self.lock);
+        for r in seen() {
+            for id in &r.ts.no_freq {
+                map.insert(*id, MuxPlace::NoFrequency);
+            }
+        }
+        for r in seen() {
+            if let Some(id) = r.ts.ts_id {
+                map.insert(id, MuxPlace::At(r.freq));
+            }
+        }
+        // last, because these are the exact channel centres
+        for m in seen().flat_map(|r| &r.ts.muxes).filter(|m| m.own && m.frequency > 0) {
+            map.insert(m.ts_id, MuxPlace::At(m.frequency));
+        }
+        map
+    }
+
     /// The last finished sweep as a spectrum for the main display: (dB, centre Hz, span Hz).
     pub fn sweep_frame(&self) -> Option<(Vec<f32>, f64, f64)> {
         if self.sweep_db.is_empty() {
@@ -760,5 +793,30 @@ impl Controller {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channels_from_all_decoded_ones() {
+        let mux = |ts_id, frequency, own| ts::CableMux { ts_id, frequency, own, ..Default::default() };
+        let report = |freq, ts_id, muxes: Vec<_>, no_freq: &[u16]| ChannelReport {
+            freq,
+            ts: ts::TsInfo { ts_id, muxes, no_freq: no_freq.iter().copied().collect(), ..Default::default() },
+            ..Default::default()
+        };
+        let mut c = CatvStatus::default();
+        c.lock = Some(report(370, Some(2062), vec![mux(2112, 714, false), mux(3203, 266, false)], &[3184, 3203]));
+        assert_eq!(c.channels().get(&2112), None);
+        c.probes.insert(330, report(330, None, vec![mux(2112, 290, true)], &[]));
+        c.probes.insert(266, report(266, Some(3184), vec![], &[3184]));
+        let m = c.channels();
+        assert_eq!(m[&2062], MuxPlace::At(370));
+        assert_eq!(m[&2112], MuxPlace::At(290));
+        assert_eq!(m[&3184], MuxPlace::At(266));
+        assert_eq!(m[&3203], MuxPlace::NoFrequency);
     }
 }

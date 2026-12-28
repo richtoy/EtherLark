@@ -355,7 +355,8 @@ cable outlet; check the levels first (a cable carries strong signals) and start 
 2. **Sweep** finds the carriers, **Probe** checks what they are.
 3. Click a carrier and **Lock** it to see its quality and the stations in it.
 4. **▶ Listen** plays a radio station, about 6 s after the click. Free radio stations on other
-   channels have the button too, in the list **Other multiplexes' services**.
+   channels have the button too, in the list **Other multiplexes' services**. Their frequencies can take a minute to
+   arrive; regional stations are listed without one.
 
 ![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](docs/rfa-catv-sweep.jpg)
 

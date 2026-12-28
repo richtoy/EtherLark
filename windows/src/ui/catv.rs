@@ -9,7 +9,7 @@
 //! [`Action`]s and edit the settings.
 
 use crate::app::RfaApp;
-use crate::catv::{Action, CarrierKind, CatvStatus, ChannelReport};
+use crate::catv::{Action, CarrierKind, CatvStatus, ChannelReport, MuxPlace};
 use crate::engine::Cmd;
 use crate::settings::SourceKind;
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, pos2, vec2};
@@ -214,7 +214,7 @@ impl RfaApp {
             ui.separator();
             lock_view(ui, r);
             ui.separator();
-            match ts_view(ui, r, c.radio.as_ref()) {
+            match ts_view(ui, r, &c) {
                 Some(TsClick::Lock(f)) => {
                     self.s.catv.lock_freq = f;
                     self.engine.send(Cmd::Catv(Action::Lock(f)));
@@ -517,8 +517,9 @@ fn radio_view(ui: &mut egui::Ui, r: &crate::catv::radio::RadioStatus) -> bool {
 
 /// Transport stream contents. Returns what was clicked: a multiplex to lock onto or a radio
 /// service to play.
-fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::radio::RadioStatus>) -> Option<TsClick> {
+fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, c: &CatvStatus) -> Option<TsClick> {
     let t = &r.ts;
+    let radio = c.radio.as_ref();
     let mut go = None;
     if t.packets == 0 {
         ui.label(RichText::new("No transport stream yet.").weak());
@@ -596,6 +597,7 @@ fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::rad
         egui::CollapsingHeader::new(format!("Other multiplexes' services from SDT-other ({})", t.other_services.len()))
             .id_salt("catv-svc-other")
             .show(ui, |ui| {
+                let channels = c.channels();
                 egui::Grid::new("catv-svc-other-grid").striped(true).spacing(vec2(10.0, 2.0)).show(ui, |ui| {
                     for h in ["ts_id", "id", "name", "provider", "type", "", ""] {
                         ui.label(RichText::new(h).weak().small());
@@ -611,11 +613,11 @@ fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::rad
                         // Listen for free radio: the NIT gives the channel. The sound format is
                         // only known once the player has read the PMT there.
                         if s.is_radio() && !s.scrambled {
-                            match t.mux_freq(*ts) {
-                                Some(f) if radio.is_some_and(|p| p.sid == s.id && p.freq == f) => {
+                            match channels.get(ts).copied() {
+                                Some(MuxPlace::At(f)) if radio.is_some_and(|p| p.sid == s.id && p.freq == f) => {
                                     ui.label(RichText::new("playing").color(GOOD));
                                 }
-                                Some(f) => {
+                                Some(MuxPlace::At(f)) => {
                                     if ui
                                         .small_button("▶ Listen")
                                         .on_hover_text(format!(
@@ -630,8 +632,12 @@ fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::rad
                                     }
                                 }
                                 None => {
-                                    ui.label(RichText::new("channel not known").small().weak())
-                                        .on_hover_text("The network channel list (NIT) received so far has no frequency for this ts_id.");
+                                    ui.label(RichText::new("waiting for frequency").small().weak())
+                                        .on_hover_text("The network channel list (NIT) comes in parts, and the one with this ts_id hasn't arrived yet. Keep the channel locked: it can take a minute.");
+                                }
+                                Some(MuxPlace::NoFrequency) => {
+                                    ui.label(RichText::new("no frequency (regional)").small().weak())
+                                        .on_hover_text("The network lists this multiplex without a frequency, which is usual for regional stations: you only get those of your own region. Once you have locked the channel that carries them, they can be played from here too.");
                                 }
                             }
                         } else {
@@ -649,7 +655,7 @@ fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::rad
             .id_salt("catv-nit")
             .show(ui, |ui| {
                 egui::Grid::new("catv-nit-grid").striped(true).spacing(vec2(10.0, 2.0)).show(ui, |ui| {
-                    for h in ["ts_id", "MHz", "QAM", "MS/s", ""] {
+                    for h in ["ts_id", "MHz", "QAM", "MS/s", "", ""] {
                         ui.label(RichText::new(h).weak().small());
                     }
                     ui.end_row();
@@ -661,6 +667,8 @@ fn ts_view(ui: &mut egui::Ui, r: &ChannelReport, radio: Option<&crate::catv::rad
                         if ui.small_button("Lock").clicked() {
                             go = Some(TsClick::Lock(m.frequency));
                         }
+                        ui.label(RichText::new(if m.own { "" } else { "other network" }).small().weak())
+                            .on_hover_text("From the list of another network (another operator or a test region): the frequency may not be right here.");
                         ui.end_row();
                     }
                 });
