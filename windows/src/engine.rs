@@ -245,6 +245,8 @@ struct Worker {
     /// Receiving end of the source's IQ channel. Disconnected = the source died.
     iq_rx: Option<Receiver<IqBlock>>,
     cfg: SourceConfig,
+    /// the frequency the UI last asked for (`cfg.frequency` also follows scans and sweeps)
+    asked_frequency: u64,
     demod_params: DemodParams,
     demod: Demod,
     /// Built lazily for the current (input rate, mode); rebuilt when `chan_key` changes.
@@ -322,6 +324,7 @@ impl Worker {
             source: None,
             iq_rx: None,
             cfg: SourceConfig::default(),
+            asked_frequency: 0,
             demod_params: DemodParams {
                 mode: Mode::Off,
                 width: 0,
@@ -428,6 +431,7 @@ impl Worker {
             Cmd::Start(cfg) => {
                 self.stop_source();
                 self.cfg = cfg.clone();
+                self.asked_frequency = cfg.frequency;
                 match source::open(&cfg) {
                     Ok(mut src) => {
                         // up to 64 blocks of buffering between driver and engine
@@ -465,9 +469,16 @@ impl Worker {
                 if self.demod_params.mode == Mode::Sa && self.sa.is_some() {
                     cfg.frequency = self.cfg.frequency;
                 }
-                // CATV mode: the controller owns the tuning too
-                if self.demod_params.mode == Mode::Catv && self.catv.is_some() {
-                    cfg.frequency = self.cfg.frequency;
+                // CATV mode: the controller owns the tuning while it works, and when idle the radio
+                // stays where the last task left it, unless the UI asks for another frequency (it
+                // does on entering the mode, sometimes after the controller was made)
+                let asked = std::mem::replace(&mut self.asked_frequency, cfg.frequency);
+                if self.demod_params.mode == Mode::Catv {
+                    if let Some(c) = &self.catv {
+                        if !c.is_idle() || cfg.frequency == asked {
+                            cfg.frequency = self.cfg.frequency;
+                        }
+                    }
                 }
                 if let Some(src) = self.source.as_mut() {
                     if let Err(e) = src.apply(&cfg) {
@@ -723,15 +734,29 @@ impl Worker {
                 10.0 * p.max(1e-20).log10()
             };
             let mut st = self.status.lock();
+            // CATV with nothing to do: keep the last sweep on the display. The radio only hears
+            // 20 MHz of it, wherever it was left. No waterfall row: nothing new was measured.
+            // (The input level below still comes from the live samples.)
+            let idle = self.catv.as_ref().is_some_and(|c| c.is_idle()) && st.fixed_tuning.is_none();
+            let sweep = if idle { st.catv.as_ref().and_then(|c| c.sweep_frame()) } else { None };
+            let frame = match sweep {
+                Some((db, center, rate)) => SpectrumFrame {
+                    db,
+                    center: center + self.cfg.freq_offset as f64,
+                    rate,
+                    complete: false,
+                },
+                None => SpectrumFrame {
+                    db,
+                    center,
+                    rate,
+                    complete: true,
+                },
+            };
             if st.frames.len() >= 16 {
                 st.frames.pop_front();
             }
-            st.frames.push_back(SpectrumFrame {
-                db,
-                center,
-                rate,
-                complete: true,
-            });
+            st.frames.push_back(frame);
             st.channel_db = self.channel_db;
             st.squelch_open = self.squelch_open;
             st.sample_rate = blk.rate;
@@ -1178,5 +1203,112 @@ impl Worker {
             / (b - a + 1) as f64;
         // total channel power: sum over the bins
         (10.0 * (mean_p * (b - a + 1) as f64).max(1e-20).log10()) as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catv::{Action, RATE};
+
+    /// A radio that only remembers where it was tuned.
+    struct FakeRadio(Arc<Mutex<u64>>);
+    impl Source for FakeRadio {
+        fn start(&mut self, _: Sender<IqBlock>) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&mut self) {}
+        fn apply(&mut self, cfg: &SourceConfig) -> Result<(), String> {
+            *self.0.lock() = source::hw_freq(cfg);
+            Ok(())
+        }
+        fn raw_format(&self) -> FileFormat {
+            FileFormat::Cs8
+        }
+        fn description(&self) -> String {
+            "fake".into()
+        }
+    }
+
+    struct Rig {
+        w: Worker,
+        tuned: Arc<Mutex<u64>>,
+    }
+    impl Rig {
+        /// A HackRF in CATV mode, tuned to `freq`.
+        fn new(freq: u64) -> Rig {
+            let tuned = Arc::new(Mutex::new(freq));
+            let (_, rx) = bounded(1);
+            let mut w = Worker::new(rx, Default::default(), AudioShared::new(), Box::new(|| {}));
+            w.source = Some(Box::new(FakeRadio(tuned.clone())));
+            w.cfg = Self::cfg(freq);
+            w.asked_frequency = freq;
+            w.demod_params.mode = Mode::Catv;
+            Rig { w, tuned }
+        }
+        fn cfg(frequency: u64) -> SourceConfig {
+            SourceConfig { frequency, sample_rate: RATE, ..Default::default() }
+        }
+        /// Feeds blocks from wherever the radio is tuned; returns the last frame's
+        /// (low edge, high edge) in MHz.
+        fn run(&mut self, blocks: usize) -> Option<(f64, f64)> {
+            let mut last = None;
+            for _ in 0..blocks {
+                let samples = (0..131_072).map(|i| C32::new(0.01, (i % 7) as f32 * 0.001)).collect();
+                let frequency = *self.tuned.lock();
+                self.w.process(IqBlock { samples, raw: Vec::new(), frequency, rate: RATE });
+                if let Some(f) = self.w.status.lock().frames.drain(..).last() {
+                    last = Some(((f.center - f.rate / 2.0) / 1e6, (f.center + f.rate / 2.0) / 1e6));
+                }
+            }
+            last
+        }
+        fn sweep(&mut self, a: u64, b: u64) {
+            self.w.handle(Cmd::Catv(Action::Sweep { start: a * 1_000_000, stop: b * 1_000_000, continuous: false }));
+            for _ in 0..5000 {
+                self.run(1);
+                if self.w.catv.as_ref().unwrap().is_idle() {
+                    return;
+                }
+            }
+            panic!("the sweep never ended");
+        }
+    }
+
+    /// The main display keeps the sweep instead of the 20 MHz the radio was left at, also after
+    /// a visit to another mode; a lock shows the live channel.
+    #[test]
+    fn catv_display_holds_the_sweep() {
+        let mut r = Rig::new(100_000_000);
+        r.sweep(100, 300);
+        assert_eq!(r.run(20), Some((100.0, 300.0)));
+        r.w.handle(Cmd::Catv(Action::Lock(200_000_000)));
+        assert_eq!(r.run(20), Some((190.0, 210.0)));
+        r.w.handle(Cmd::Catv(Action::Stop));
+        assert_eq!(r.run(20), Some((100.0, 300.0)));
+        // another mode and back
+        r.w.demod_params.mode = Mode::Off;
+        *r.tuned.lock() = 2_437_000_000;
+        assert_eq!(r.run(20), Some((2427.0, 2447.0)));
+        r.w.demod_params.mode = Mode::Catv;
+        assert_eq!(r.run(20), Some((100.0, 300.0)));
+        r.sweep(1, 201);
+        assert_eq!(r.run(20), Some((1.0, 201.0)));
+        r.w.handle(Cmd::Catv(Action::Clear));
+        assert_eq!(r.run(20), Some((-4.0, 16.0)));
+    }
+
+    /// Coming from WIFI, the frequency can arrive after the first CATV block: it still counts.
+    /// A gain change afterwards doesn't move the radio.
+    #[test]
+    fn catv_takes_the_frequency_on_entry() {
+        let mut r = Rig::new(2_437_000_000);
+        r.run(1);
+        r.w.handle(Cmd::Source(Rig::cfg(370_000_000)));
+        assert_eq!(r.run(20), Some((360.0, 380.0)));
+        r.sweep(100, 200);
+        let parked = *r.tuned.lock();
+        r.w.handle(Cmd::Source(SourceConfig { hackrf_vga: 10, ..Rig::cfg(370_000_000) }));
+        assert_eq!(*r.tuned.lock(), parked);
     }
 }

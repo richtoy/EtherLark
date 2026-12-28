@@ -200,6 +200,9 @@ impl RfaApp {
                 self.s.catv.lock_freq = self.catv_snap(f);
             }
             legend(ui);
+            if self.running && !c.busy && c.radio.is_none() && self.s.source.kind == SourceKind::HackRf {
+                ui.label(RichText::new("The main display holds this sweep (one waterfall line per sweep: tick repeat to fill it). Lock a channel to see it live.").weak());
+            }
             ui.separator();
         }
 
