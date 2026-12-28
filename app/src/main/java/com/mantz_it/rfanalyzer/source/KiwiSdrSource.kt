@@ -5,6 +5,7 @@ import android.util.Log
 import com.mantz_it.rfanalyzer.BuildConfig
 import com.mantz_it.rfanalyzer.analyzer.OverloadMonitor
 import com.mantz_it.rfanalyzer.database.GlobalPerformanceData
+import com.mantz_it.rfanalyzer.network.USER_AGENT
 import com.mantz_it.rfanalyzer.util.RateLimitedLogs
 import com.mantz_it.rfanalyzer_ipc.SamplePacket
 import okhttp3.OkHttpClient
@@ -184,7 +185,7 @@ class KiwiSdrSource(
         val wsTimestamp = System.currentTimeMillis() / 1000L
         val scheme = if (useTls) "wss" else "ws"
         val request = try {
-            Request.Builder().url("$scheme://$host:$port/$wsTimestamp/SND").build()
+            Request.Builder().url("$scheme://$host:$port/$wsTimestamp/SND").header("User-Agent", USER_AGENT).build()
         } catch (e: IllegalArgumentException) {
             // A host or port OkHttp refuses: a failed open, not an exception on the main thread.
             Log.e(TAG, "open: invalid address $host:$port", e)

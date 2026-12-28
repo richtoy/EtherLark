@@ -43,6 +43,8 @@ import kotlin.concurrent.withLock
 object LogcatLogger {
     private const val TAG = "LogcatLogger"
     const val logfileName = "rfanalyzer.log"
+    /** The name it gets when the user shares or saves it. */
+    const val exportFileName = "etherlark.log"
     /** The file before the last rotation. */
     const val previousLogfileName = "rfanalyzer.previous.log"
     internal const val ROTATE_AT_BYTES = 4L * 1024 * 1024

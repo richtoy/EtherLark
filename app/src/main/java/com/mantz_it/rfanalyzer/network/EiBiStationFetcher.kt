@@ -43,6 +43,7 @@ object EiBiStationFetcher {
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         connection.requestMethod = "GET"
+        connection.setRequestProperty("User-Agent", USER_AGENT)
         connection.connect()
         val lines = connection.inputStream.readTextLimited(MAX_RESPONSE_BYTES).lines()
         val now = System.currentTimeMillis()

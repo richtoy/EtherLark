@@ -72,6 +72,7 @@ object SotaStationFetcher {
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         connection.requestMethod = "GET"
+        connection.setRequestProperty("User-Agent", USER_AGENT)
         val data = connection.inputStream.readTextLimited(MAX_RESPONSE_BYTES)
         val jsonArray = JSONArray(data)
         val now = System.currentTimeMillis()

@@ -1,7 +1,6 @@
 package com.mantz_it.rfanalyzer.network
 
 import android.util.Log
-import com.mantz_it.rfanalyzer.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -29,7 +28,6 @@ object KiwiSdrPublicListFetcher {
     private const val PROXY_DEFAULT_PORT = 80 // kiwisdr.com's reverse-proxied hosts publish no explicit port
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 15_000
-    private val USER_AGENT = "Etherlark ${BuildConfig.VERSION_NAME}"
 
     private val AUTH_TOKEN_REGEX = Regex("""x-kiwi-auth['"]\s*,\s*['"]([0-9a-fA-F]+)['"]""")
     private val ENTRY_START_REGEX = Regex("""<div[^>]+class=['"]cl-entry""")
