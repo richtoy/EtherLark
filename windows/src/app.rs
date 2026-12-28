@@ -529,6 +529,7 @@ impl RfaApp {
             threshold_db: w.threshold_db,
             ble_channel: w.ble_channel,
             ble_dwell_ms: w.ble_dwell_ms.clamp(200, 20_000),
+            from_file: self.s.source.kind == SourceKind::File,
         }
     }
 
@@ -665,7 +666,11 @@ impl RfaApp {
             self.prepare_dab_tuning();
         } else if matches!(self.s.mode, Mode::Wifi | Mode::Bt) {
             self.prepare_wireless_tuning();
-            self.last_wireless = None;
+            // before the source starts: the decoder must know from the first block on whether it
+            // reads a file
+            let wp = self.wireless_params();
+            self.engine.send(Cmd::Wireless(wp.clone()));
+            self.last_wireless = Some(wp);
         } else if self.s.mode == Mode::Catv {
             self.prepare_catv();
         } else {
