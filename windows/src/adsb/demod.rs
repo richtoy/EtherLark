@@ -22,6 +22,8 @@ use crate::dsp::C32;
 const CHIP: f64 = 0.5e-6;
 /// Chips before the first bit.
 const PREAMBLE: usize = 16;
+/// Messages less clear than this are not worth checking (see [`Candidate::clarity`]).
+const LEAST_CLARITY: f32 = 0.25;
 /// Lowest sample rate that can work.
 pub const MIN_RATE: u32 = 2_000_000;
 
@@ -53,8 +55,8 @@ pub struct Demod {
     /// moving average over this many samples first (high sample rates: less noise)
     smooth: usize,
     smooth_tail: Vec<C32>,
-    /// preambles found, for the statistics
-    pub preambles: u64,
+    /// begin and end of the four pulses after a start on a whole sample: samples and fraction
+    edges: [(usize, f64, f64); 8],
 }
 
 impl Demod {
@@ -68,7 +70,10 @@ impl Demod {
             noise: 0.0,
             smooth: ((rate * 0.35e-6).round() as usize).max(1),
             smooth_tail: Vec::new(),
-            preambles: 0,
+            edges: std::array::from_fn(|k| {
+                let t = ([0.0, 2.0, 7.0, 9.0][k / 2] + (k % 2) as f64) * rate * CHIP;
+                (t as usize, t.fract(), if k % 2 == 0 { -1.0 } else { 1.0 })
+            }),
         }
     }
 
@@ -93,7 +98,14 @@ impl Demod {
         let end = self.power.len().saturating_sub(need);
         let mut i = 1;
         let mut tried = -1.0;
+        let least = 4.0 * self.chip * self.noise as f64 * 1.8;
         while i < end {
+            // Quick look first, because this runs for every sample: is there power in the pulses?
+            let pulses: f64 = self.edges.iter().map(|&(n, f, sign)| sign * (self.sum[i + n] + f * self.power[i + n] as f64)).sum();
+            if pulses < least {
+                i += 1;
+                continue;
+            }
             let Some(t) = self.preamble(i as f64) else {
                 i += 1;
                 continue;
@@ -103,12 +115,11 @@ impl Demod {
                 continue;
             }
             tried = t;
-            self.preambles += 1;
             let mut found = None;
             for shift in [0.0, 0.25, -0.25, 0.5, -0.5] {
-                let c = self.read(t + shift);
-                // noise that happens to look like a preamble gives unclear bits
-                if c.clarity > 0.25 && accept(&c) {
+                // nearly every preamble found is noise, which soon shows in unclear bits: give up
+                let Some(c) = self.read(t + shift) else { continue };
+                if accept(&c) {
                     found = Some(c.len);
                     break;
                 }
@@ -167,15 +178,10 @@ impl Demod {
     fn preamble(&self, i: f64) -> Option<f64> {
         let h = self.chip;
         let pulses = |t: f64| self.energy(t) + self.energy(t + 2.0 * h) + self.energy(t + 7.0 * h) + self.energy(t + 9.0 * h);
-        // quick look first: this runs for every sample
-        let p = pulses(i);
-        if p < 4.0 * h * self.noise as f64 * 1.8 {
-            return None;
-        }
         // everything in the preamble that isn't a pulse: chips 1, 3-6, 8, 10-15
         let quiet = |t: f64, p: f64| self.until(t + PREAMBLE as f64 * h) - self.until(t) - p;
         // place it: the most power in the pulses, the least between them
-        let mut best = (f64::MIN, i, p);
+        let mut best = (f64::MIN, i, 0.0);
         for k in -2..=4 {
             let t = i + k as f64 * 0.25;
             let p = pulses(t);
@@ -198,7 +204,9 @@ impl Demod {
     /// start of the next. So this looks for the bits whose *expected* samples are nearest to the
     /// received ones. A sample can straddle two bits, so what is best for a bit depends on the one
     /// before it: a path search (Viterbi) with that previous bit as its state.
-    fn read(&self, t: f64) -> Candidate {
+    ///
+    /// None when the bits are too unclear or the message is of a kind that doesn't exist.
+    fn read(&self, t: f64) -> Option<Candidate> {
         let h = self.chip;
         // on-time of sample `i` for a pulse in chip `c`, 0..1
         let share = |i: usize, c: usize| {
@@ -230,22 +238,24 @@ impl Demod {
             // the samples that begin before the end of this bit and after that of the last one
             let from = (t + c as f64 * h).floor() as usize;
             let to = (t + (c + 2) as f64 * h).floor() as usize;
+            // misfit for every pair of previous and present bit
+            let mut e = [[0.0f32; 2]; 2];
+            for i in from..to {
+                let x = amp(i);
+                // a pulse is in the first chip for a 1, in the second for a 0
+                let w = [share(i, c + 1), share(i, c)];
+                // and a 0 before this bit ends with a pulse next to it
+                let before = [share(i, c - 1), 0.0];
+                for prev in 0..2 {
+                    for bit in 0..2 {
+                        e[prev][bit] += (x - a * (w[bit] + before[prev])).powi(2);
+                    }
+                }
+            }
             let mut next = [(f32::MAX, 0u128); 2];
             for bit in 0..2 {
-                // 1 = pulse in the first chip
-                let chip = c + 1 - bit;
                 for prev in 0..2 {
-                    // a 0 before this bit ends with a pulse next to it
-                    let e: f32 = (from..to)
-                        .map(|i| {
-                            let mut w = share(i, chip);
-                            if prev == 0 {
-                                w += share(i, c - 1);
-                            }
-                            (amp(i) - a * w).powi(2)
-                        })
-                        .sum();
-                    let total = cost[prev] + e;
+                    let total = cost[prev] + e[prev][bit];
                     if total < next[bit].0 {
                         next[bit] = (total, (path[prev] << 1) | bit as u128);
                     }
@@ -254,10 +264,17 @@ impl Demod {
             cost = [next[0].0, next[1].0];
             path = [next[0].1, next[1].1];
             k += 1;
-            if k == 8 {
-                let best = path[(cost[1] < cost[0]) as usize];
-                if best >> 7 == 0 {
-                    len = 7; // formats 0-15 are short
+            if k % 8 == 0 {
+                let best = (cost[1] < cost[0]) as usize;
+                if cost[best] > (k * 2) as f32 * h as f32 * a * a * 0.25 * (1.0 - LEAST_CLARITY) {
+                    return None;
+                }
+                if k == 8 {
+                    match path[best] >> 3 {
+                        0 | 4 | 5 | 11 => len = 7,
+                        16 | 17 | 18 | 20 | 21 => {}
+                        _ => return None,
+                    }
                 }
             }
         }
@@ -268,13 +285,13 @@ impl Demod {
         // what doesn't fit, compared to what all samples together would hold at half their height
         let samples = (len * 16) as f32 * h as f32;
         let misfit = cost[best] / (samples * a * a * 0.25).max(1e-20);
-        Candidate {
+        Some(Candidate {
             bytes,
             len,
             time: (self.before as f64 + t) / self.rate,
             level_db: 20.0 * a.max(1e-6).log10(),
             clarity: (1.0 - misfit).max(0.0),
-        }
+        })
     }
 }
 
