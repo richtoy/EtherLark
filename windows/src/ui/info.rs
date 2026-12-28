@@ -804,11 +804,14 @@ impl RfaApp {
         if self.show_fm_window {
             self.fm_window(ctx);
         }
+        self.microscope_window(ctx);
         if self.show_about {
             let mut open = true;
             egui::Window::new("About Etherlark").open(&mut open).collapsible(false).show(ctx, |ui| {
                 ui.label(RichText::new("Etherlark for Windows").size(20.0).strong());
-                ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                // Cargo wants three numbers; 1.0.0 is shown as 1.0, like in the Android app
+                let version = env!("CARGO_PKG_VERSION");
+                ui.label(format!("Version {}", version.strip_suffix(".0").unwrap_or(version)));
                 ui.label("The desktop version of Etherlark, a fork of RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth and cable TV.");
                 ui.label("The original RF Analyzer for Android is by Dennis Mantz, who is not responsible for this version. Copyright (C) 2014-2026 Dennis Mantz.");
                 ui.hyperlink_to("Original: github.com/demantz/RFAnalyzer", "https://github.com/demantz/RFAnalyzer");
@@ -853,7 +856,7 @@ impl RfaApp {
                                 "Shift the dB range (Ctrl + wheel scales it)",
                             );
                             kv(ui, "Wheel on a frequency digit", "Change that digit");
-                            kv(ui, "← / →", "Step the channel (DAB: previous/next channel)");
+                            kv(ui, "← / →", "Step the channel (DAB: previous/next channel; Microscope open: its steps)");
                             kv(ui, "Page Up / Down", "10 steps");
                             kv(ui, "F5 or Space", "Start / stop");
                             kv(ui, "M", "Mute");

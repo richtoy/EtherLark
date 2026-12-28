@@ -146,6 +146,7 @@ fn survey(o: &Opts) -> Result<(), String> {
             threshold_db: 8.0,
             ble_channel: 0,
             ble_dwell_ms: 0,
+            from_file: false,
         },
     );
     let (classic, logitech) = (

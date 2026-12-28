@@ -194,8 +194,13 @@ fun AboutTabComposable(
             ) { Text("Tutorials") }
         }
 
-        Text("Etherlark - Version $appVersion ($appBuildType)",
+        // e.g. "Etherlark 1.0 (848a929, debug)"
+        val build = listOf(BuildConfig.GIT_COMMIT, appBuildType).filter { it.isNotEmpty() }.joinToString()
+        Text("Etherlark $appVersion ($build)",
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp))
+        Text("Based on RF Analyzer ${BuildConfig.UPSTREAM_VERSION}",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.align(Alignment.CenterHorizontally))
         Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = { aboutTabActions.onLegalPageClicked("legal/privacy.html") }) { Text("Privacy") }
         }
@@ -230,7 +235,7 @@ fun AboutTabPreview() {
                 license = License.TRIAL,
                 digitalTrialSecondsLeft = 6720,
                 billing = BillingState(purchases = PurchaseSnapshot(), playStatus = PlayStatus.READY),
-                appVersion = "2.0test1",
+                appVersion = "1.0",
                 appBuildType = "debug",
                 aboutTabActions = AboutTabActions(
                     onAboutClicked = { },

@@ -124,7 +124,7 @@ data class WirelessSettings(
         else copy(band5 = false, wifiChannel24 = channel, wifiScan = false)
 
     /** For the native decoder (session.rs: params_from_json). */
-    fun toParams(wifi: Boolean): String = buildJsonObject {
+    fun toParams(wifi: Boolean, fromFile: Boolean = false): String = buildJsonObject {
         put("mode", if (wifi) "wifi" else "bt")
         put("wifi_channel", wifiChannel)
         put("wifi_band5", band5)
@@ -133,6 +133,7 @@ data class WirelessSettings(
         put("threshold_db", threshold)
         put("bt_channel", btChannel)
         put("bt_dwell_ms", btDwellMs)
+        put("from_file", fromFile)
     }.toString()
 
     /** Where the radio is tuned before the decoder says so (while scanning, the first channel). */

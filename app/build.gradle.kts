@@ -8,6 +8,16 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
 }
 
+// The commit this build is made from, such as "848a929", with "-dirty" after it if tracked files were
+// changed since. Shown in the About tab; empty when built without Git, for example from a source archive.
+val gitCommit: String = runCatching {
+    providers.exec {
+        workingDir = rootDir
+        commandLine("git", "describe", "--always", "--dirty", "--exclude", "*", "--abbrev=7")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+
 android {
     namespace = "com.mantz_it.rfanalyzer"
     compileSdk {
@@ -20,8 +30,13 @@ android {
         applicationId = "io.github.richtoy.etherlark"
         minSdk = 28
         targetSdk = 37
-        versionCode = 20304   // major·10000 + minor·100 + number of the upload (2.3beta1 = 20301, 2.3 = 20302, 2.3.1 = 20303, 2.3.2 = 20304)
-        versionName = "2.3.2"
+        // Etherlark counts its own versions. Android only installs an update whose versionCode is not
+        // lower, so it goes up by one with each release (it started above RF Analyzer 2.3.2's 20304).
+        versionCode = 20305
+        versionName = "1.0"
+        // The RF Analyzer release that was last merged; adjust it with each merge from upstream.
+        buildConfigField("String", "UPSTREAM_VERSION", "\"2.3.2\"")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -40,7 +55,6 @@ android {
         }
         create("foss") {
             dimension = "distribution"
-            versionNameSuffix = "-foss"
             buildConfigField("boolean", "IS_FOSS", "true")
             buildConfigField("boolean", "DIGITAL_LAUNCHED", "false") // never shown in this build anyway
             resValue("string", "flavor_name", "FOSS")
@@ -101,11 +115,21 @@ tasks.register<Exec>("generateDocs") {
     group = "documentation"
     workingDir = file("$projectDir/../")
     commandLine("mkdocs", "build", "--clean", "--no-directory-urls", "--site-dir", "build_site")
-    // Personal fork: build without MkDocs installed (the in-app help pages are then left out).
-    onlyIf {
-        System.getenv("PATH").orEmpty().split(File.pathSeparator).any { dir ->
-            listOf("mkdocs", "mkdocs.exe").any { File(dir, it).canExecute() }
-        }
+    // Without MkDocs the app would have an empty page for a manual, so the build stops here.
+    // -PwithoutManual builds such an app on purpose, for example to run the unit tests.
+    val withoutManual = providers.gradleProperty("withoutManual").isPresent
+    onlyIf { !withoutManual }
+    doFirst {
+        val mkdocs = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+            .flatMap { dir -> listOf("mkdocs", "mkdocs.exe").map { File(dir, it) } }
+            .firstOrNull { it.isFile && it.canExecute() }
+            ?: throw GradleException(
+                "MkDocs was not found on the PATH, so the app's manual can't be built. " +
+                    "Install it (pip install mkdocs-material) or put its folder on the PATH. " +
+                    "To build without the manual, add -PwithoutManual."
+            )
+        // the full path, because a Gradle daemon that is already running looks in its own old PATH
+        executable = mkdocs.path
     }
 }
 tasks.register<Copy>("copyDocsToAssets") {
