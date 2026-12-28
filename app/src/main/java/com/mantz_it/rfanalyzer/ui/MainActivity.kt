@@ -514,8 +514,8 @@ class MainActivity: ComponentActivity() {
                                         // What 2.3 brings outside the digital modes for everyone; the digital pages
                                         // only while digital features are shown (DigitalFeatures).
                                         pages = listOfNotNull(
-                                            TutorialScreenCard("What's New in RF Analyzer 2.3",
-                                                description = "The biggest update yet: built-in drivers for every supported SDR, KiwiSDR web receivers, a new quick tune gesture, " +
+                                            TutorialScreenCard("What's New from RF Analyzer 2.3",
+                                                description = "Etherlark includes the latest update of RF Analyzer: built-in drivers for every supported SDR, KiwiSDR web receivers, a new quick tune gesture, " +
                                                     "a squelch for every mode and much more" + (if (DigitalFeatures.shown) " - and the digital modes of RFA Digital." else ".") +
                                                     "\n\nTap through the next pages for the highlights, or skip ahead if you'd rather explore on your own."),
                                             TutorialScreenCard("Built-in SDR Drivers", image = R.drawable.whatsnew_sources, description =
@@ -1023,7 +1023,7 @@ class MainActivity: ComponentActivity() {
         try {
             return withContext(Dispatchers.IO) {
                 if (!LogcatLogger.hasLog(filesDir)) return@withContext null
-                SharedFiles.named(this@MainActivity, LogcatLogger.logfileName).also { file ->
+                SharedFiles.named(this@MainActivity, LogcatLogger.exportFileName).also { file ->
                     file.outputStream().use {
                         LogcatLogger.exportTo(filesDir, it, appStateRepository.nonDefaultSettings(), "settings that differ from their defaults")
                     }

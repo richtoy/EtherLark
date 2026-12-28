@@ -113,7 +113,7 @@ fun SettingsTabComposable(
     settingsTabActions: SettingsTabActions
 ) {
     val destinationFileChooser = rememberCreateFilePicker(
-        suggestedFileName = LogcatLogger.logfileName,
+        suggestedFileName = LogcatLogger.exportFileName,
         mimeType = "text/plain",
         onAbort = { },
         onFileCreated = { destUri -> settingsTabActions.onSaveLogToFileClicked(destUri) })

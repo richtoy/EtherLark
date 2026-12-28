@@ -61,7 +61,7 @@ class KiwiSdrSourceLiveVerificationTest {
 
     @Test
     fun connectsToRealKiwiSdrAndReceivesPlausibleIqSamples() {
-        val source = KiwiSdrSource(host, port, identUser = "RFAnalyzer-Prototype")
+        val source = KiwiSdrSource(host, port, identUser = "Etherlark-Test")
         source.frequency = frequencyHz
         val callback = RecordingCallback()
 

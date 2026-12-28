@@ -155,13 +155,9 @@ For debugging purposes, the app can write all log messages to a text file. Once
 logging is enabled, the text file can be viewed, saved to a folder, shared or
 deleted.
 
-In case you encounter software errors in the app please consider giving me
-feedback via email (rfanalyzerapp -at- gmail.com) or via a [GitHub
-Issue](https://github.com/demantz/rfanalyzer/issues) and include the log file.
-
-In case the app crashes, please allow the Android System to collect data for
-a crash report. This is the most efficient way for me to be able to fix such
-issues.
+If you find an error in Etherlark, please report it as a [GitHub
+Issue](https://github.com/richtoy/Etherlark/issues) of this fork, not to the author
+of the original RF Analyzer, and include the log file.
 
 --- 
 

@@ -124,6 +124,7 @@ object DigitalStationList {
         val connection = URL(url).openConnection() as HttpsURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
+        connection.setRequestProperty("User-Agent", USER_AGENT)
         try {
             if (connection.responseCode != HttpsURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode} from ${URL(url).host}")
             val bytes = connection.inputStream.use { it.readBytesLimited(MAX_LIST_BYTES) }
