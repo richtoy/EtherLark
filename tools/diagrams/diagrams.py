@@ -3,6 +3,7 @@
 
     pip install numpy
     python3 tools/diagrams/diagrams.py        (writes tools/diagrams/svg/*.svg)
+    python3 tools/diagrams/waterfalls.py      (the waterfall pictures, svg/wf-*.svg)
     node tools/diagrams/render.js             (docs/assets/how/*.png, needs Playwright)
     python3 tools/diagrams/shrink.py          (smaller PNG files, needs Pillow)
 
@@ -795,14 +796,14 @@ def bt_classic():
     for i in range(64):
         good = i == 37
         s3.add(rect(14 + (i % 16) * 13, 10 + (i // 16) * 21, 10.5, 17, GREEN if good else GREY, 2, opacity=1 if good else 0.35))
-    s3.label(PW / 2, 114, "64 guesses, one fits", SOFT, 14)
+    s3.label(PW / 2, 114, "64 guesses, one stays", SOFT, 14)
     s4 = Plot()
     for i, (a, b) in enumerate((("Address part", "9A:3C:51"), ("Packets", "2-DH5"), ("Use", "music"))):
         s4.add(rect(10, 9 + i * 37, 216, 32, GREEN, 6, opacity=0.18)).label(22, 31 + i * 37, a, SOFT, 15, "start").label(214, 31 + i * 37, b, TEXT, 16, "end", 700)
     flow("bt-classic", "Classic Bluetooth", "Headphones and car kits", [
         (s1, "Catch the hopper", ["It jumps over 79 channels, 1600", "times a second. The app watches", "about 20 and catches a quarter."]),
         (s2, "Know the start", ["Every packet starts with a word", "made from part of the address. A", "match is hardly ever chance."]),
-        (s3, "Guess the clock", ["The header is mixed with a clock", "the app doesn't know. It tries all", "64 states until one fits."]),
+        (s3, "Guess the clock", ["The header is mixed with a clock", "the app doesn't know. It tries all", "64. Later packets show the right one."]),
         (s4, "What is going on", ["Part of the address, the kind of", "packets, and what they are likely", "used for. No contents."]),
     ])
 

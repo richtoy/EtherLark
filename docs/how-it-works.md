@@ -5,7 +5,9 @@ page shows how a small USB radio and some software make them visible and audible
 You need no knowledge of radio to follow it.
 
 Each section starts simple. On a phone, tap a picture to see it larger. If you
-want the numbers and formulas, open **For the curious** at its end.
+want the numbers and formulas, open **For the curious** at its end. The scripts
+that draw the pictures are in
+[tools/diagrams](https://github.com/richtoy/Etherlark/tree/master/tools/diagrams).
 
 ---
 
@@ -37,8 +39,10 @@ million samples a second show 20 MHz of the spectrum. That is why Wi-Fi, which
 is 20 MHz wide, needs a HackRF, while an RTL-SDR is enough for FM and DAB+.
 
 With 8 bits, the loudest signal that can be measured is about 48 dB above the
-smallest step. Averaging over many samples, as the FFT does, shows signals far
-below that.
+smallest step (`20·log10(256)`). What limits a receiver is the noise that
+rounding to these steps makes: a sine wave at full level is about 50 dB above it
+(`6.02·8 + 1.76`). That is for the whole width at once. The FFT spreads the noise
+over thousands of lines, and so shows signals far below that.
 
 </details>
 
@@ -108,6 +112,26 @@ noise is enough to confuse them. Typical values for the signal over the noise:
 These are rough values without error correction. With it, several dB less are
 enough.
 
+**And below the noise?** Two well-known modes work with a signal that is a
+hundred times *weaker* than the noise, about -20 dB:
+[FT8](./ft8.md), with which radio amateurs cross oceans, and
+[LoRa](./lora.md), which carries sensor readings over kilometres. (Etherlark
+doesn't decode them.) They pay with time:
+
+| Mode | Works down to about | Noise measured in | Bits a second |
+|---|---|---|---|
+| FT8 | -20 dB | 2,500 Hz | 6 |
+| LoRa, slowest usual setting (SF12) | -20 dB | 125 kHz | 293 |
+
+- **The noise bandwidth matters.** FT8 is only 50 Hz wide, but its values are
+  given for 2,500 Hz, the width of a voice channel. In its own 50 Hz, the same
+  signal is at about -3 dB. LoRa really is 125 kHz wide and spreads each symbol
+  over all of it.
+- **Fewer bits, more energy for each.** Compared per bit, both need about 6 dB
+  (`-20 + 10·log10(bandwidth / bits a second)`), not much less than the BPSK in
+  the table above. Part of that small gain is error correction. The rest of the
+  "miracle" is patience: FT8 takes 13 seconds for one short message.
+
 </details>
 
 ---
@@ -149,9 +173,11 @@ the same with the I/Q data: it splits the mixture into its frequencies. The
 **spectrum** shows how strong each one is right now, the **waterfall** how that
 changed over the last seconds.
 
-With a little practice you recognise signals by their shape. The
-[Demodulation page](./demodulation.md#demodulation-mode-characteristics) shows
-examples.
+With a little practice you recognise signals by their shape.
+[How the Demodulators Work](./how-demodulators-work.md) shows how each mode
+looks, and the
+[Demodulation page](./demodulation.md#demodulation-mode-characteristics) has
+pictures of real signals.
 
 <details markdown="1">
 <summary>For the curious: how fine can it get?</summary>

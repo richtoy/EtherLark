@@ -3,7 +3,9 @@
 Everything that Etherlark adds to RF Analyzer was written with an AI assistant,
 [Claude](https://claude.com/claude-code). Richard, who owns the fork, chose what
 to build, connected radios and antennas, tested on the air and decided what went
-in. Claude wrote the code and the documentation. The work started on 25 November
+in. Claude wrote the code and the documentation, and the
+[scripts](https://github.com/richtoy/Etherlark/tree/master/tools/diagrams) that
+draw its diagrams. The work started on 25 November
 2026, from Dennis Mantz's finished open source app.
 
 | Up to 27 December 2026 | Estimate | Likely range |

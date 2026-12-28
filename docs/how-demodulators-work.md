@@ -5,6 +5,15 @@ Each diagram shows, from top to bottom, how one mode gets its message out of the
 simulated signals; names and addresses in them are made up. Under **For the
 curious** you find the numbers, and links to the source code.
 
+**In the waterfall** shows how to recognise the mode on the screen. These
+pictures are simulated, too, at the true width and speed of each signal and in
+the app's own colours. The newest line is at the top. Real signals have
+neighbours and more noise.
+
+Found a mistake in a picture? The scripts that draw them all, and the pictures
+as SVG files with searchable text, are in
+[tools/diagrams](https://github.com/richtoy/Etherlark/tree/master/tools/diagrams).
+
 If words like *arrow* or *filter* are new to you, read
 [How It Works](./how-it-works.md) first.
 
@@ -32,6 +41,12 @@ If words like *arrow* or *filter* are new to you, read
 to measure how long the arrow is. AM is the oldest way to send sound and still
 used by aircraft, because two pilots who speak at once can both be heard.
 
+**In the waterfall:** a steady vertical line, the carrier. The voice appears
+on both sides of it, as a mirror image. When nobody speaks, only the line is
+left.
+
+[![AM in the waterfall: a steady vertical line, the carrier, with the voice on both sides of it as a mirror image](assets/how/wf-am.png)](assets/how/wf-am.png)
+
 <details markdown="1">
 <summary>For the curious</summary>
 
@@ -54,6 +69,12 @@ used by aircraft, because two pilots who speak at once can both be heard.
 **In short:** the voice pushes the frequency up and down a little. The app
 compares each arrow with the one before: a big turn means a high frequency.
 Changes in strength are ignored, and with them most of the crackling.
+
+**In the waterfall:** a band about 10 kHz wide while somebody speaks. In a
+pause it shrinks to a thin line, and it vanishes when the transmitter is
+switched off.
+
+[![Narrow FM in the waterfall: a narrow band that shrinks to a line in the pauses](assets/how/wf-nfm.png)](assets/how/wf-nfm.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -78,6 +99,11 @@ Changes in strength are ignored, and with them most of the crackling.
 radio just works. The difference between left and right is hidden higher up,
 where nobody can hear it. Stereo radios fetch it from there, helped by a pilot
 tone. More about this mode: [FM Stereo, RDS and Station Scan](./fm-stations.md).
+
+**In the waterfall:** a broad band with ragged edges that get wider and
+narrower with the music. No other analog mode here is this wide.
+
+[![Wide FM in Stereo in the waterfall: a broad band with ragged edges](assets/how/wf-wfm.png)](assets/how/wf-wfm.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -115,12 +141,21 @@ holds the station's name, the title of the song and the time. At about 1,200
 bits a second it is thousands of times slower than Wi-Fi, but a name and a title
 don't need more.
 
+**In the waterfall:** usually nothing, because the music covers it. But when a
+strong station is silent for a moment, zoom in: the pilot tone shows up as thin
+lines 19 kHz from the middle, and RDS as slightly wider ones at 57 kHz. The
+fainter lines are by-products of the two.
+
+[![RDS in the waterfall: in a pause between two songs, thin lines at 19 and 57 kHz on both sides of the carrier](assets/how/wf-rds.png)](assets/how/wf-rds.png)
+
 <details markdown="1">
 <summary>For the curious</summary>
 
 - 57 kHz is exactly three times the pilot, and 1187.5 bit/s is 57 kHz / 48.
-- The signal is BPSK. A Costas loop recovers the carrier, a matched filter and
-  an early-late gate find the middle of each bit.
+- The app mixes with a fixed 57 kHz of its own. The signal is BPSK, so a Costas
+  loop can correct what is left of the phase and frequency error. Many other
+  receivers make the 57 kHz from the pilot, times three. Both ways work.
+- A matched filter and an early-late gate find the middle of each bit.
 - Bits are sent differentially: a change is a 1, no change is a 0. So it doesn't
   matter if the loop locks upside down.
 - A block has 16 data bits and 10 check bits with an offset word (A, B, C, C',
@@ -143,6 +178,12 @@ don't need more.
 of a strong carrier. Single sideband sends one of the two and nothing else. All
 the power goes into the voice, so radio amateurs reach other continents with the
 power of a light bulb.
+
+**In the waterfall:** ragged stripes about 2.5 kHz wide, with no line in the
+middle and nothing at all in the pauses. The stripes are the overtones of the
+voice. This is USB; LSB is its mirror image.
+
+[![Single Sideband in the waterfall: ragged stripes on one side of the tuned frequency, without a carrier](assets/how/wf-ssb.png)](assets/how/wf-ssb.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -169,6 +210,12 @@ power of a light bulb.
 little room, the filter can be very narrow and lets hardly any noise through.
 This is why Morse gets through when a voice is long lost.
 
+**In the waterfall:** thin lines, cut into short and long pieces. Read them
+from the bottom up, because the newest line is at the top. Here the station in
+the middle has just sent CQ, "calling anyone": `-.-. --.-`
+
+[![Morse Code (CW) in the waterfall: three stations as thin lines, cut into dots and dashes](assets/how/wf-cw.png)](assets/how/wf-cw.png)
+
 <details markdown="1">
 <summary>For the curious</summary>
 
@@ -191,6 +238,13 @@ This is why Morse gets through when a voice is long lost.
 side. An echo from a hill or a building arrives a moment later, but the symbols
 are so long that this does little harm. Several transmitters can even share one
 frequency. More about this mode: [DAB+ Digital Radio](./dab.md).
+
+**In the waterfall:** a solid block, 1.5 MHz wide, with edges as if cut with a
+knife. It is there day and night. The paler stripes come from an echo, which
+weakens some of the carriers. The thin dark line is one of the short silences
+between two frames.
+
+[![DAB+ in the waterfall: a solid block with sharp edges, 1.5 MHz wide](assets/how/wf-dab.png)](assets/how/wf-dab.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -225,6 +279,12 @@ packets instead of a steady stream. Each packet starts with a known pattern, and
 from it the app learns within millionths of a second how the room has distorted
 the signal. The names of networks are sent openly, their traffic is encrypted
 and stays so. More about this mode: [Wi-Fi](./wifi.md).
+
+**In the waterfall:** horizontal bars across the whole channel, each of them a
+packet. When somebody loads a page, they come thick and fast. The thin vertical
+line in the middle comes from the receiver itself.
+
+[![Wi-Fi in the waterfall: horizontal bars across the whole channel, with gaps between them](assets/how/wf-wifi.png)](assets/how/wf-wifi.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -275,6 +335,12 @@ second on three fixed channels. The app listens to one of them at a time. It is
 FM again, only that the frequency has just two values, for 0 and 1. More about
 this mode: [Bluetooth and Logitech](./bluetooth.md).
 
+**In the waterfall:** short dashes, always on the same frequency and at
+irregular times. Two in the same place needn't come from the same device: they
+all share this channel.
+
+[![Bluetooth Low Energy in the waterfall: short dashes, all on one frequency](assets/how/wf-ble.png)](assets/how/wf-ble.png)
+
 <details markdown="1">
 <summary>For the curious</summary>
 
@@ -298,6 +364,12 @@ Once two devices are connected, they hop from channel to channel and use an
 address of their own. The app doesn't follow them. It watches ten channels and
 collects what lands there. What the devices say to each other is encrypted, and
 the app throws it away.
+
+**In the waterfall:** a few short dashes, each on another channel. Most
+meetings happen outside the part you see, or between two lines of the
+waterfall.
+
+[![Connections in the waterfall: a few short dashes, each on another channel](assets/how/wf-ble-connections.png)](assets/how/wf-ble-connections.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -323,6 +395,13 @@ the app throws it away.
 channels, 1600 times a second. The app can't know where it goes next, but it can
 listen to a quarter of the channels at once and catch what comes by.
 
+**In the waterfall:** confetti. Many short dashes, 1 MHz wide, are scattered
+over the whole width. Here somebody is listening to music. The
+[Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md)
+has a picture of a real one.
+
+[![Classic Bluetooth in the waterfall: many short dashes scattered over the whole width](assets/how/wf-bt-classic.png)](assets/how/wf-bt-classic.png)
+
 <details markdown="1">
 <summary>For the curious</summary>
 
@@ -330,8 +409,15 @@ listen to a quarter of the channels at once and catch what comes by.
   a second each, about 20 of them usable.
 - The 64-bit sync word is made from the lower 24 bits of the address (LAP).
 - The header is sent three times (majority vote) and whitened with 6 bits of the
-  clock. Trying all 64 gives the next 8 bits of the address (UAP) and the type
-  of the packet. Types such as 2-DH5 in quick succession point to music.
+  clock, which the app doesn't know. Its checksum starts from the next 8 bits of
+  the address (UAP). Run backwards, it gives exactly one UAP for each of the 64
+  clock values. So there are 64 candidates, not 64 × 256.
+- One packet can't tell which of them is right. With each further packet, the
+  app moves all 64 clocks on by the time that has passed and counts which still
+  give the same UAP, and a packet type that fits the length of the packet. The
+  length is needed, because one wrong clock value always passes the checksum,
+  too.
+- Types such as 2-DH5 in quick succession point to music.
 - Source:
   [btclassic.rs](https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/btclassic.rs)
 
@@ -348,6 +434,12 @@ system of their own. The app shows that they are there and how well they are
 received. What is typed or moved is thrown away inside the decoder and never
 shown. Newer devices with the green Logi Bolt logo use Bluetooth Low Energy, so
 they appear under [Connections](#connections).
+
+**In the waterfall:** short dashes, 2 MHz wide, one below the other. Unlike
+Bluetooth, a mouse stays on its channel as long as nothing disturbs it. When
+you let go of it, the dashes stop.
+
+[![Logitech Unifying in the waterfall: short dashes one below the other on one channel, while the mouse moves](assets/how/wf-logitech.png)](assets/how/wf-logitech.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -376,6 +468,11 @@ is in the
 [Windows app](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv)
 only. It shows signal quality and lists stations, and plays radio that is sent
 unencrypted. It doesn't show television.
+
+**In the waterfall:** solid blocks, 8 MHz apart, with narrow dark gaps between
+them. They look much like DAB+, only wider and without an end.
+
+[![Cable TV in the waterfall: solid blocks side by side with narrow gaps](assets/how/wf-catv.png)](assets/how/wf-catv.png)
 
 <details markdown="1">
 <summary>For the curious</summary>
@@ -413,6 +510,12 @@ like this. The LAB page of the
 reads the signals of a small
 [test transmitter](https://github.com/richtoy/esp32-adf4351-lab) you can build
 yourself. It is a good place to see each step of a digital receiver.
+
+**In the waterfall:** with FSK, two parallel lines, one for 0 and one for 1.
+They come and go together, once for each transmission. With OOK there is only
+one line.
+
+[![Test Signals in the waterfall: two parallel lines that come and go together](assets/how/wf-lab.png)](assets/how/wf-lab.png)
 
 <details markdown="1">
 <summary>For the curious</summary>

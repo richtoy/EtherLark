@@ -2,6 +2,7 @@
 // PNG, because some viewers (a chat app on a phone, for example) do not draw SVG files.
 //
 //     python3 tools/diagrams/diagrams.py     writes tools/diagrams/svg/*.svg
+//     python3 tools/diagrams/waterfalls.py   writes tools/diagrams/svg/wf-*.svg
 //     node tools/diagrams/render.js          writes docs/assets/how/*.png (needs Playwright)
 //     python3 tools/diagrams/shrink.py       fewer colours, so the files stay small (needs Pillow)
 const { chromium } = require('playwright');

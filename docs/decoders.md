@@ -12,9 +12,11 @@ extension, no account and no internet connection, and they only receive.
 | [Bluetooth connections](./bluetooth.md#connections) | Low Energy devices in use, also Logi Bolt mice and keyboards (green logo) | HackRF | yes | yes |
 | [Classic Bluetooth](./bluetooth.md#classic) | Headphones, car kits and other classic connections | HackRF | yes | yes |
 | [Logitech Unifying](./bluetooth.md#logitech) | Older Logitech mice and keyboards (orange star) | HackRF | yes | yes |
+| [Cable TV](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | yes |
+| [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
+| [Test signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals) and [measurements](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | yes |
 
-The Windows app also has modes for test signals, measurements, spectrum
-analysis and cable TV. They are described in the
+The modes for Windows only are described in the
 [Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md).
 
 How each of them gets its message out of the received signal is shown in
