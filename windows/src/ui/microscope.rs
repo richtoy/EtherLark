@@ -361,10 +361,14 @@ fn arrival(ui: &mut egui::Ui, p: &Packet) -> Page {
         let (lo, hi) = (noise - 6.0, signal + 8.0);
         let y = |v: f32| r.bottom() - (v - lo) / (hi - lo) * r.height();
         let on = noise + 8.0;
-        for (v, name, col) in [(noise, "noise", TEXT), (on, "8 dB above the noise", SECOND)] {
+        // "noise" stands well below its line, where the signal doesn't cross it
+        for (v, name, col, below) in [
+            (noise, "noise", TEXT, 34.0),
+            (on, "8 dB above the noise", SECOND, -2.0),
+        ] {
             pt.hline(r.x_range(), y(v), Stroke::new(1.0, col));
             pt.text(
-                pos2(r.right() - 4.0, y(v) - 2.0),
+                pos2(r.right() - 4.0, y(v) + below),
                 Align2::RIGHT_BOTTOM,
                 name,
                 FontId::proportional(12.0),
