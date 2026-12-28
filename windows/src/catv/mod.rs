@@ -143,6 +143,17 @@ pub struct CatvStatus {
     pub radio: Option<radio::RadioStatus>,
 }
 
+impl CatvStatus {
+    /// The last finished sweep as a spectrum for the main display: (dB, centre Hz, span Hz).
+    pub fn sweep_frame(&self) -> Option<(Vec<f32>, f64, f64)> {
+        if self.sweep_db.is_empty() {
+            return None;
+        }
+        let span = self.sweep_db.len() as f64 * self.sweep_bin;
+        Some((self.sweep_db.clone(), self.sweep_start + span / 2.0, span))
+    }
+}
+
 // ------------------------------------------------------------------ analysis thread
 
 enum JobKind {
@@ -439,6 +450,11 @@ impl Controller {
             gap: false,
             last_partial: Instant::now(),
         }
+    }
+
+    /// Not sweeping, probing, locked or playing.
+    pub fn is_idle(&self) -> bool {
+        matches!(self.task, Task::Idle)
     }
 
     fn publish(&self, f: impl FnOnce(&mut CatvStatus)) {

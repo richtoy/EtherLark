@@ -365,7 +365,10 @@ In more detail:
 - **Sweep** 100–1000 MHz (20 Msps, 10 MHz per tuning, 100 kHz bins, about 1 s per sweep, can
   repeat and average). Carriers are classified by shape: 8 MHz single-carrier QAM (DVB-C or
   EuroDOCSIS 3.0), wide flat blocks (DOCSIS 3.1 OFDM), narrow carriers. Click the overview or a
-  table row to select one.
+  table row to select one. The main spectrum shows the whole sweep and keeps it afterwards (the
+  HackRF itself hears only 20 MHz at a time); the waterfall gets one line per sweep. **Lock** and
+  **Listen** switch the display to the live 20 MHz around the channel, **Stop** goes back to the
+  sweep, **Clear** forgets it.
 - **Probe N QAM**: a quick blind demodulation of every QAM channel: symbol rate (6.900 MS/s =
   DVB-C, 6.952 MS/s = EuroDOCSIS downstream), QAM order, MER, and whether an MPEG-TS comes out.
 - **Lock**: decodes one channel continuously and shows the constellation, MER, QAM order, symbol
