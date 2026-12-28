@@ -114,6 +114,8 @@ pub struct RfaApp {
     pub show_rds_window: bool,
     pub show_dab_window: bool,
     pub dab_tab: usize,
+    /// takes a Wi-Fi packet apart, see `ui::microscope`
+    pub microscope: crate::ui::microscope::Microscope,
     pub show_about: bool,
     pub show_licenses: bool,
     pub show_help: bool,
@@ -257,6 +259,7 @@ impl RfaApp {
             show_rds_window: false,
             show_dab_window: false,
             dab_tab: 0,
+            microscope: Default::default(),
             show_about: false,
             show_licenses: false,
             show_help: false,
@@ -313,7 +316,7 @@ impl RfaApp {
     }
 
     /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|off] [--freq HZ|97.3M]
-    /// [--dab-channel 12C] [--start]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
+    /// [--dab-channel 12C] [--start] [--microscope]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let mut start = false;
@@ -354,6 +357,7 @@ impl RfaApp {
                     }
                 }
                 "--start" => start = true,
+                "--microscope" => self.microscope.open = true,
                 "--scan" => {
                     self.auto_scans = next.as_deref().and_then(|x| x.parse().ok()).unwrap_or(1);
                     self.auto_next_at = 3.0;
@@ -1470,11 +1474,12 @@ impl RfaApp {
         if f5 || space {
             self.toggle_run();
         }
-        if left {
-            self.step_channel(-1);
-        }
-        if right {
-            self.step_channel(1);
+        for (pressed, by) in [(left, -1), (right, 1)] {
+            if pressed && self.microscope.open {
+                self.microscope.go(by);
+            } else if pressed {
+                self.step_channel(by);
+            }
         }
         if pgup {
             self.step_channel(10);
@@ -1612,6 +1617,13 @@ impl RfaApp {
                     ui.separator();
                     if ui.button("FM stations (scan and presets)").clicked() {
                         self.show_fm_window = true;
+                    }
+                    if ui
+                        .button("Microscope (inside a Wi-Fi packet)")
+                        .on_hover_text("Shows step by step how the app decodes a Wi-Fi packet. Works without a radio.")
+                        .clicked()
+                    {
+                        self.microscope.open = true;
                     }
                     if ui.button("Keyboard and mouse help").clicked() {
                         self.show_help = true;

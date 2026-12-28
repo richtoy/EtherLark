@@ -1282,29 +1282,7 @@ pub mod tests {
         }
     }
 
-    pub fn beacon_psdu(ssid: &str, bssid: [u8; 6], channel: u8) -> Vec<u8> {
-        let mut f = vec![0x80, 0x00, 0x00, 0x00];
-        f.extend_from_slice(&[0xFF; 6]);
-        f.extend_from_slice(&bssid);
-        f.extend_from_slice(&bssid);
-        f.extend_from_slice(&[0x10, 0x00]); // sequence
-        f.extend_from_slice(&[0; 8]); // timestamp
-        f.extend_from_slice(&100u16.to_le_bytes());
-        f.extend_from_slice(&0x0411u16.to_le_bytes()); // ESS + privacy
-        f.push(0);
-        f.push(ssid.len() as u8);
-        f.extend_from_slice(ssid.as_bytes());
-        f.extend_from_slice(&[1, 4, 0x82, 0x84, 0x8B, 0x96]);
-        f.extend_from_slice(&[3, 1, channel]);
-        // RSN: WPA2-PSK
-        f.extend_from_slice(&[
-            48, 20, 1, 0, 0x00, 0x0F, 0xAC, 4, 1, 0, 0x00, 0x0F, 0xAC, 4, 1, 0, 0x00, 0x0F, 0xAC,
-            2, 0, 0,
-        ]);
-        let crc = crc32(&f);
-        f.extend_from_slice(&crc.to_le_bytes());
-        f
-    }
+    pub use crate::example::beacon_psdu;
 
     fn header_bits(signal: u8, service: u8, length: u16) -> Vec<u8> {
         let mut b: Vec<u8> = (0..8).map(|k| (signal >> k) & 1).collect();

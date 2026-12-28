@@ -180,6 +180,13 @@ impl RfaApp {
         if reset {
             self.engine.send(crate::engine::Cmd::WirelessReset);
         }
+        if ui
+            .button("🔬 Microscope")
+            .on_hover_text("Shows step by step how a Wi-Fi packet is decoded, with a built-in example")
+            .clicked()
+        {
+            self.microscope.open = true;
+        }
         ui.add_space(4.0);
 
         // ---- occupancy

@@ -84,19 +84,19 @@ pub enum OfdmResult {
 // ------------------------------------------------------------------ constants
 
 /// LTF, subcarriers -26..26.
-const LTF: [i8; 53] = [
+pub(crate) const LTF: [i8; 53] = [
     1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 0, 1, -1,
     -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1,
 ];
-const PILOT_K: [i32; 4] = [-21, -7, 7, 21];
-const PILOT_V: [f32; 4] = [1.0, 1.0, 1.0, -1.0];
+pub(crate) const PILOT_K: [i32; 4] = [-21, -7, 7, 21];
+pub(crate) const PILOT_V: [f32; 4] = [1.0, 1.0, 1.0, -1.0];
 
-fn bin(k: i32) -> usize {
+pub(crate) fn bin(k: i32) -> usize {
     ((k + 64) % 64) as usize
 }
 
 /// Data subcarrier d (0..48) → subcarrier index k.
-fn data_k(d: usize) -> i32 {
+pub(crate) fn data_k(d: usize) -> i32 {
     match d {
         0..=4 => d as i32 - 26,
         5..=17 => d as i32 - 25,
@@ -108,7 +108,7 @@ fn data_k(d: usize) -> i32 {
 }
 
 /// Pilot polarity p_n: the scrambler sequence from the all-ones state, 1 → -1, 0 → +1.
-fn pilot_polarity() -> [f32; 127] {
+pub(crate) fn pilot_polarity() -> [f32; 127] {
     let mut p = [0f32; 127];
     let mut s: u8 = 0x7F;
     for v in p.iter_mut() {
@@ -121,17 +121,17 @@ fn pilot_polarity() -> [f32; 127] {
 
 /// (rate Mbit/s, bits per subcarrier, coded bits per symbol, data bits per symbol, puncturing)
 #[derive(Clone, Copy, Debug)]
-struct Rate {
-    mbps: u8,
-    bpsc: usize,
-    cbps: usize,
-    dbps: usize,
+pub(crate) struct Rate {
+    pub mbps: u8,
+    pub bpsc: usize,
+    pub cbps: usize,
+    pub dbps: usize,
     /// 0 = 1/2, 2 = 2/3, 3 = 3/4
-    punct: u8,
+    pub punct: u8,
 }
 
 /// From the 4 RATE bits (R1 first, as received).
-fn rate_from_bits(r: [u8; 4]) -> Option<Rate> {
+pub(crate) fn rate_from_bits(r: [u8; 4]) -> Option<Rate> {
     let code = (r[0] << 3) | (r[1] << 2) | (r[2] << 1) | r[3];
     let (mbps, bpsc, punct) = match code {
         0b1101 => (6, 1, 0),
@@ -160,7 +160,7 @@ fn rate_from_bits(r: [u8; 4]) -> Option<Rate> {
 }
 
 /// Interleaver: coded bit k of a symbol is sent at position j = perm[k].
-fn interleaver(cbps: usize, bpsc: usize) -> Vec<usize> {
+pub(crate) fn interleaver(cbps: usize, bpsc: usize) -> Vec<usize> {
     let s = (bpsc / 2).max(1);
     (0..cbps)
         .map(|k| {
@@ -173,7 +173,6 @@ fn interleaver(cbps: usize, bpsc: usize) -> Vec<usize> {
 // ------------------------------------------------------------------ coding
 
 /// Convolutional encoder K = 7, generators 133/171 (newest bit at bit 0).
-#[cfg(test)]
 pub fn conv_encode(bits: &[u8]) -> Vec<u8> {
     let mut st = 0u32;
     let mut out = Vec::with_capacity(bits.len() * 2);
@@ -290,7 +289,7 @@ fn depuncture(llr: &[f32], punct: u8) -> Vec<f32> {
 }
 
 /// Soft bits for one subcarrier (positive = 1), Gray mapping of 802.11.
-fn demap(y: C32, bpsc: usize, w: f32, out: &mut Vec<f32>) {
+pub fn demap(y: C32, bpsc: usize, w: f32, out: &mut Vec<f32>) {
     match bpsc {
         1 => out.push(y.re * w),
         2 => {
@@ -319,7 +318,7 @@ fn demap(y: C32, bpsc: usize, w: f32, out: &mut Vec<f32>) {
 // ------------------------------------------------------------------ receiver
 
 thread_local! {
-    static FFT64: Arc<dyn Fft<f32>> = FftPlanner::new().plan_fft_forward(64);
+    pub(crate) static FFT64: Arc<dyn Fft<f32>> = FftPlanner::new().plan_fft_forward(64);
 }
 
 fn fft64(x: &[C32]) -> [C32; 64] {
@@ -354,6 +353,57 @@ const EARLY: usize = 3;
 /// narrow-band signals (Bluetooth, carriers) a few hundredths.
 const LTF_MIN: f32 = 0.2;
 
+/// What the decoder saw at each step, for the Windows app's Microscope: see [`ofdm_explain`].
+#[derive(Clone, Debug, Default)]
+pub struct OfdmTrace {
+    /// where the known pattern's first symbol starts, in samples of the burst (the packet starts
+    /// 192 samples before it, the header 128 after it)
+    pub ltf_at: usize,
+    /// frequency error measured on the short training field alone, Hz
+    pub coarse_hz: f32,
+    /// likeness to the known pattern (0 up, no unit) for samples `match_from`, +1, +2...
+    pub match_from: usize,
+    pub match_at: Vec<f32>,
+    /// what the channel did to each of the 52 carriers: (carrier -26..26, gain and turn)
+    pub channel: Vec<(i32, C32)>,
+    pub header: SymbolTrace,
+    /// the header's 24 bits
+    pub header_bits: Vec<u8>,
+    /// bits per carrier of the data symbols: 1, 2, 4 or 6
+    pub bits_per_carrier: usize,
+    pub symbols: Vec<SymbolTrace>,
+    /// coded bits received, and how many of them the error correction turned round
+    pub coded_bits: usize,
+    pub repaired_bits: usize,
+}
+
+/// The 48 data carriers of one symbol.
+#[derive(Clone, Debug, Default)]
+pub struct SymbolTrace {
+    /// as received (frequency error already removed)
+    pub raw: Vec<C32>,
+    /// divided by the channel and turned by the pilots
+    pub points: Vec<C32>,
+}
+
+impl SymbolTrace {
+    fn new(y: &[C32], at: usize, equalised: &[(C32, f32)]) -> Self {
+        let f = fft64(&y[at + 16 - EARLY..]);
+        Self {
+            raw: (0..48)
+                .map(|d| f[bin(data_k(d))] * undo_early(data_k(d)))
+                .collect(),
+            points: equalised.iter().map(|&(v, _)| v).collect(),
+        }
+    }
+}
+
+/// The FFT windows start [`EARLY`] samples early, which turns carrier `k` a little. That is the
+/// decoder's own doing, not the room's, so a trace leaves it out.
+fn undo_early(k: i32) -> C32 {
+    C32::from_polar(1.0, std::f32::consts::TAU * (k * EARLY as i32) as f32 / 64.0)
+}
+
 struct Sync {
     /// start of the first LTF symbol
     t1: usize,
@@ -383,9 +433,9 @@ pub fn ofdm_demod_opts(x: &[C32], payload: bool) -> OfdmResult {
     let run = |m: bool| {
         if m {
             let xc: Vec<C32> = x.iter().map(|v| v.conj()).collect();
-            demod_inner(&xc, payload)
+            demod_inner(&xc, payload, None)
         } else {
-            demod_inner(x, payload)
+            demod_inner(x, payload, None)
         }
     };
     let r = run(mirror);
@@ -405,8 +455,22 @@ pub fn ofdm_demod_opts(x: &[C32], payload: bool) -> OfdmResult {
     r
 }
 
-fn demod_inner(x: &[C32], payload: bool) -> OfdmResult {
-    let Some((mut y, sync)) = synchronise(x) else {
+/// Decodes a burst like [`ofdm_demod_opts`], by the same code, and tells what it saw on the way.
+/// None if there is no readable header.
+pub fn ofdm_explain(x: &[C32]) -> Option<(OfdmFrame, OfdmTrace)> {
+    let mirrored: Vec<C32> = x.iter().map(|v| v.conj()).collect();
+    [x, &mirrored].into_iter().find_map(|x| {
+        let mut trace = OfdmTrace::default();
+        match demod_inner(x, true, Some(&mut trace)) {
+            OfdmResult::Frame(f) => Some((f, trace)),
+            _ => None,
+        }
+    })
+}
+
+/// `trace` is only written to: the result is the same with and without it.
+fn demod_inner(x: &[C32], payload: bool, mut trace: Option<&mut OfdmTrace>) -> OfdmResult {
+    let Some((mut y, sync)) = synchronise(x, trace.as_deref_mut()) else {
         return OfdmResult::NoSync;
     };
     let pp = pilot_polarity();
@@ -423,6 +487,10 @@ fn demod_inner(x: &[C32], payload: bool) -> OfdmResult {
     let perm = interleaver(48, 1);
     let deint: Vec<f32> = (0..48).map(|k| llr[perm[k]]).collect();
     let bits = viterbi(&deint, 24);
+    if let Some(t) = trace.as_deref_mut() {
+        t.header = SymbolTrace::new(&y, sig_at, &sig_sym);
+        t.header_bits = bits.clone();
+    }
     let parity = bits[..17].iter().fold(0u8, |a, &b| a ^ b);
     // (the last tail bit has only one pair of coded bits: with deep fades it is often wrong)
     if parity != bits[17] || bits[18..23].iter().any(|&b| b != 0) || bits[4] != 0 {
@@ -507,6 +575,9 @@ fn demod_inner(x: &[C32], payload: bool) -> OfdmResult {
         let Some(s) = equalised(&y, sig_at + 80 * (1 + i), &sync.h, pp[(1 + i) % 127]) else {
             return OfdmResult::Frame(frame);
         };
+        if let Some(t) = trace.as_deref_mut() {
+            t.symbols.push(SymbolTrace::new(&y, sig_at + 80 * (1 + i), &s));
+        }
         sym_llr.clear();
         for (v, w) in &s {
             demap(*v, rate.bpsc, *w, &mut sym_llr);
@@ -517,6 +588,16 @@ fn demod_inner(x: &[C32], payload: bool) -> OfdmResult {
     }
     let full = depuncture(&coded, rate.punct);
     let data = viterbi(&full, nsym * rate.dbps);
+    if let Some(t) = trace {
+        t.bits_per_carrier = rate.bpsc;
+        t.coded_bits = coded.len();
+        // what must have been sent, compared with what was received (0 = never sent)
+        t.repaired_bits = full
+            .iter()
+            .zip(conv_encode(&data))
+            .filter(|&(&got, sent)| got != 0.0 && (got > 0.0) != (sent == 1))
+            .count();
+    }
     // descramble: the first 7 SERVICE bits are scrambled zeros, i.e. the sequence itself
     let mut s = vec![0u8; data.len()];
     s[..7].copy_from_slice(&data[..7]);
@@ -558,7 +639,7 @@ fn derotate(x: &[C32], from: usize, to: usize, f: f32) -> Vec<C32> {
 
 /// Frequency correction and LTF timing. Returns the corrected samples (as far as the L-SIG
 /// and the two symbols after it) and the sync; the caller extends them with [`derotate`].
-fn synchronise(x: &[C32]) -> Option<(Vec<C32>, Sync)> {
+fn synchronise(x: &[C32], trace: Option<&mut OfdmTrace>) -> Option<(Vec<C32>, Sync)> {
     const PRE: usize = 40;
     if x.len() < PRE + 400 {
         return None;
@@ -633,6 +714,15 @@ fn synchronise(x: &[C32]) -> Option<(Vec<C32>, Sync)> {
     }
     let snr_db = 10.0 * (sig / noise.max(1e-12)).log10();
     let cfo_hz = total * 20e6;
+    if let Some(t) = trace {
+        t.ltf_at = t1;
+        t.coarse_hz = coarse * 20e6;
+        t.channel = (-26..=26)
+            .filter(|&k| k != 0)
+            .map(|k| (k, h[bin(k)] * undo_early(k)))
+            .collect();
+        (t.match_from, t.match_at) = (first, match_at);
+    }
     Some((
         y,
         Sync {
@@ -683,207 +773,7 @@ fn equalised(y: &[C32], at: usize, h: &[C32; 64], polarity: f32) -> Option<Vec<(
 pub mod tests {
     use super::*;
 
-    fn map(bits: &[u8], bpsc: usize) -> C32 {
-        let lvl = |b: &[u8]| -> f32 {
-            match b.len() {
-                1 => {
-                    if b[0] == 1 {
-                        1.0
-                    } else {
-                        -1.0
-                    }
-                }
-                2 => match (b[0], b[1]) {
-                    (0, 0) => -3.0,
-                    (0, 1) => -1.0,
-                    (1, 1) => 1.0,
-                    _ => 3.0,
-                },
-                _ => match (b[0], b[1], b[2]) {
-                    (0, 0, 0) => -7.0,
-                    (0, 0, 1) => -5.0,
-                    (0, 1, 1) => -3.0,
-                    (0, 1, 0) => -1.0,
-                    (1, 1, 0) => 1.0,
-                    (1, 1, 1) => 3.0,
-                    (1, 0, 1) => 5.0,
-                    _ => 7.0,
-                },
-            }
-        };
-        match bpsc {
-            1 => C32::new(lvl(&bits[..1]), 0.0),
-            2 => C32::new(lvl(&bits[..1]), lvl(&bits[1..2])) / std::f32::consts::SQRT_2,
-            4 => C32::new(lvl(&bits[..2]), lvl(&bits[2..4])) / 10f32.sqrt(),
-            _ => C32::new(lvl(&bits[..3]), lvl(&bits[3..6])) / 42f32.sqrt(),
-        }
-    }
-
-    fn ifft64(f: &[C32; 64]) -> [C32; 64] {
-        let mut b = *f;
-        for v in b.iter_mut() {
-            *v = v.conj();
-        }
-        FFT64.with(|p| p.process(&mut b));
-        for v in b.iter_mut() {
-            *v = v.conj() / 8.0;
-        }
-        b
-    }
-
-    fn symbol(data: &[C32], polarity: f32, out: &mut Vec<C32>) {
-        let mut f = [C32::new(0.0, 0.0); 64];
-        for (d, &v) in data.iter().enumerate() {
-            f[bin(data_k(d))] = v;
-        }
-        for (p, &k) in PILOT_K.iter().enumerate() {
-            f[bin(k)] = C32::new(PILOT_V[p] * polarity, 0.0);
-        }
-        let t = ifft64(&f);
-        out.extend_from_slice(&t[48..]);
-        out.extend_from_slice(&t);
-    }
-
-    fn puncture(c: &[u8], punct: u8) -> Vec<u8> {
-        match punct {
-            2 => c.chunks(4).flat_map(|g| g[..3].to_vec()).collect(),
-            3 => c
-                .chunks(6)
-                .flat_map(|g| vec![g[0], g[1], g[2], g[5]])
-                .collect(),
-            _ => c.to_vec(),
-        }
-    }
-
-    /// A legacy OFDM packet (preamble, L-SIG, data) at 20 MS/s.
-    pub fn ofdm_packet(psdu: &[u8], mbps: u8) -> Vec<C32> {
-        let rate_bits = |m: u8| -> [u8; 4] {
-            match m {
-                6 => [1, 1, 0, 1],
-                9 => [1, 1, 1, 1],
-                12 => [0, 1, 0, 1],
-                18 => [0, 1, 1, 1],
-                24 => [1, 0, 0, 1],
-                36 => [1, 0, 1, 1],
-                48 => [0, 0, 0, 1],
-                _ => [0, 0, 1, 1],
-            }
-        };
-        let rb = rate_bits(mbps);
-        let rate = rate_from_bits(rb).unwrap();
-        let pp = pilot_polarity();
-        let mut out = Vec::new();
-        // STF
-        let mut s = [C32::new(0.0, 0.0); 64];
-        let stf_k = [
-            (-24, 1.0),
-            (-20, -1.0),
-            (-16, 1.0),
-            (-12, -1.0),
-            (-8, -1.0),
-            (-4, 1.0),
-            (4, -1.0),
-            (8, -1.0),
-            (12, 1.0),
-            (16, 1.0),
-            (20, 1.0),
-            (24, 1.0),
-        ];
-        for (k, v) in stf_k {
-            s[bin(k)] = C32::new(v, v) * (13f32 / 6.0).sqrt();
-        }
-        let st = ifft64(&s);
-        for n in 0..160 {
-            out.push(st[n % 64]);
-        }
-        // LTF
-        let mut l = [C32::new(0.0, 0.0); 64];
-        for (i, &v) in LTF.iter().enumerate() {
-            l[bin(i as i32 - 26)] = C32::new(v as f32, 0.0);
-        }
-        let lt = ifft64(&l);
-        out.extend_from_slice(&lt[32..]);
-        out.extend_from_slice(&lt);
-        out.extend_from_slice(&lt);
-        // L-SIG
-        let mut sig = vec![rb[0], rb[1], rb[2], rb[3], 0];
-        sig.extend((0..12).map(|i| ((psdu.len() >> i) & 1) as u8));
-        let par = sig.iter().fold(0, |a, &b| a ^ b);
-        sig.push(par);
-        sig.extend([0u8; 6]);
-        let coded = conv_encode(&sig);
-        let perm = interleaver(48, 1);
-        let mut tx = vec![0u8; 48];
-        for k in 0..48 {
-            tx[perm[k]] = coded[k];
-        }
-        let d: Vec<C32> = tx.iter().map(|&b| map(&[b], 1)).collect();
-        symbol(&d, pp[0], &mut out);
-        // DATA
-        let mut bits = vec![0u8; 16];
-        for &b in psdu {
-            bits.extend((0..8).map(|k| (b >> k) & 1));
-        }
-        bits.extend([0u8; 6]);
-        let nsym = bits.len().div_ceil(rate.dbps);
-        bits.resize(nsym * rate.dbps, 0);
-        let mut st: u8 = 0b101_1101;
-        let tail_at = 16 + 8 * psdu.len();
-        for (n, b) in bits.iter_mut().enumerate() {
-            let fb = ((st >> 6) ^ (st >> 3)) & 1;
-            st = ((st << 1) | fb) & 0x7F;
-            *b ^= fb;
-            if (tail_at..tail_at + 6).contains(&n) {
-                *b = 0;
-            }
-        }
-        let coded = puncture(&conv_encode(&bits), rate.punct);
-        let perm = interleaver(rate.cbps, rate.bpsc);
-        for i in 0..nsym {
-            let c = &coded[i * rate.cbps..(i + 1) * rate.cbps];
-            let mut tx = vec![0u8; rate.cbps];
-            for k in 0..rate.cbps {
-                tx[perm[k]] = c[k];
-            }
-            let d: Vec<C32> = tx.chunks(rate.bpsc).map(|b| map(b, rate.bpsc)).collect();
-            symbol(&d, pp[(1 + i) % 127], &mut out);
-        }
-        out
-    }
-
-    /// With silence before/after, a frequency offset, a two-path channel and noise.
-    pub fn channel(sig: &[C32], cfo_hz: f32, snr_db: f32, seed: u32) -> Vec<C32> {
-        let mut x = vec![C32::new(0.0, 0.0); 1000];
-        x.extend_from_slice(sig);
-        x.extend(vec![C32::new(0.0, 0.0); 1000]);
-        let echo: Vec<C32> = (0..x.len())
-            .map(|n| {
-                if n >= 3 {
-                    x[n - 3] * C32::new(0.25, -0.15)
-                } else {
-                    C32::new(0.0, 0.0)
-                }
-            })
-            .collect();
-        let p: f32 = sig.iter().map(|v| v.norm_sqr()).sum::<f32>() / sig.len() as f32;
-        let sigma = (p / 10f32.powf(snr_db / 10.0) / 2.0).sqrt();
-        let mut s = seed;
-        let mut g = || {
-            s = s.wrapping_mul(1103515245).wrapping_add(12345);
-            let u1 = ((s >> 8) as f32 / (1 << 24) as f32).max(1e-7);
-            s = s.wrapping_mul(1103515245).wrapping_add(12345);
-            let u2 = (s >> 8) as f32 / (1 << 24) as f32;
-            (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos()
-        };
-        x.iter()
-            .zip(&echo)
-            .enumerate()
-            .map(|(n, (a, e))| {
-                (a + e) * C32::from_polar(1.0, std::f32::consts::TAU * cfo_hz * n as f32 / 20e6)
-                    + C32::new(g() * sigma, g() * sigma)
-            })
-            .collect()
-    }
+    pub use crate::example::{channel, ofdm_packet};
 
     #[test]
     fn viterbi_round_trip() {
@@ -920,6 +810,45 @@ pub mod tests {
             assert_eq!(f.psdu, psdu);
             assert!((f.cfo_hz - 37_000.0).abs() < 5_000.0, "cfo {}", f.cfo_hz);
         }
+    }
+
+    /// The Microscope must show what the decoder really does: the same result, and steps that
+    /// belong to it.
+    #[test]
+    fn explaining_changes_nothing() {
+        let psdu = crate::example::beacon_psdu("Same", [0x02, 1, 2, 3, 4, 5], 36);
+        for (i, mbps) in [6u8, 9, 12, 18, 24, 36, 48, 54].into_iter().enumerate() {
+            // good, poor and hopeless reception, and mirrored
+            for snr in [10.0 + 3.5 * i as f32, 3.0 + 2.5 * i as f32, 0.0] {
+                let x = channel(&ofdm_packet(&psdu, mbps), 37_000.0, snr, 7 * i as u32 + 1);
+                let plain = demod_inner(&x[960..], true, None);
+                let mut t = OfdmTrace::default();
+                assert_eq!(demod_inner(&x[960..], true, Some(&mut t)), plain);
+                let OfdmResult::Frame(f) = plain else {
+                    continue;
+                };
+                assert_eq!(ofdm_explain(&x[960..]).unwrap().0, f);
+                if f.fcs_ok {
+                    // 1000 samples of silence, then 192 to the known pattern
+                    assert!(t.ltf_at.abs_diff(1000 + 192 - 960) <= 2, "{}", t.ltf_at);
+                    assert_eq!(t.channel.len(), 52);
+                    // correcting = dividing by the channel (up to the pilots' common turn)
+                    for s in &t.symbols {
+                        let gain = |k: i32| t.channel.iter().find(|c| c.0 == k).unwrap().1;
+                        for d in 0..48 {
+                            let want = s.raw[d].norm();
+                            let got = (s.points[d] * gain(data_k(d))).norm();
+                            assert!((got - want).abs() < 1e-3 * want.max(0.01));
+                        }
+                    }
+                    assert_eq!(t.coded_bits, t.symbols.len() * 48 * t.bits_per_carrier);
+                    assert!(t.repaired_bits * 5 < t.coded_bits);
+                }
+            }
+        }
+        let x = channel(&ofdm_packet(&psdu, 24), 0.0, 25.0, 3);
+        let mirrored: Vec<C32> = x.iter().map(|v| v.conj()).collect();
+        assert!(ofdm_explain(&mirrored[960..]).unwrap().0.fcs_ok);
     }
 
     /// Beacons (6 Mbit/s) through an echo nearly as strong as the direct signal: it leaves parts of
@@ -1087,7 +1016,7 @@ mod weak {
         eprintln!("{} preambles with quality > {min}", hits.len());
         let (mut beacons, mut frames) = (0, 0);
         for &(t1, q, f) in &hits {
-            let r = demod_inner(&x[t1 - 232..(t1 + 24_000).min(x.len())], true);
+            let r = demod_inner(&x[t1 - 232..(t1 + 24_000).min(x.len())], true, None);
             let what = match &r {
                 OfdmResult::Frame(fr) => {
                     frames += 1;
