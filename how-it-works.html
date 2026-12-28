@@ -1,0 +1,1501 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+      
+        <link rel="prev" href="demodulation.html">
+      
+      
+        <link rel="next" href="how-demodulators-work.html">
+      
+      
+        
+      
+      
+      <link rel="icon" href="assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>From the Air to the Screen - Etherlark User Manual</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#how-it-works" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="index.html" title="Etherlark User Manual" class="md-header__button md-logo" aria-label="Etherlark User Manual" data-md-component="logo">
+      
+  <img src="assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Etherlark User Manual
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              From the Air to the Screen
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="index.html" title="Etherlark User Manual" class="md-nav__button md-logo" aria-label="Etherlark User Manual" data-md-component="logo">
+      
+  <img src="assets/logo.png" alt="logo">
+
+    </a>
+    Etherlark User Manual
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="quickstart.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="setup.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & Setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="ui-overview.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="sdr-source.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SDR Source
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="fft.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FFT & Waterfall Display
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="demodulation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Signal Demodulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How It Works
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How It Works
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From the Air to the Screen
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="how-it-works.html" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From the Air to the Screen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-whole-picture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Whole Picture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-output-of-the-sdr-iq-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Output of the SDR: I/Q Data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-a-message-gets-onto-a-radio-wave" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How a Message Gets onto a Radio Wave
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choosing-one-signal-tuning-in-software" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing One Signal: Tuning in Software
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-picture-on-the-screen-spectrum-and-waterfall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Picture on the Screen: Spectrum and Waterfall
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#go-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Go On
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-demodulators-work.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How the Demodulators Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decoders of This Fork
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Decoders of This Fork
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="decoders.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="fm-stations.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FM Stereo, RDS & Stations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="dab.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DAB+ Digital Radio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="wifi.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wi-Fi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bluetooth.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bluetooth & Logitech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-it-was-made.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How This Fork Was Made
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="recording.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Playback
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bookmarks.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bookmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="settings.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="advanced.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Additional Information
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="troubleshooting.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting & FAQs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="about.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_16" >
+        
+          
+          <label class="md-nav__link" for="__nav_16" id="__nav_16_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legal
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="legal/privacy.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="legal/third-party.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-Party Licences of This Fork
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-whole-picture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Whole Picture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-output-of-the-sdr-iq-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Output of the SDR: I/Q Data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-a-message-gets-onto-a-radio-wave" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How a Message Gets onto a Radio Wave
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choosing-one-signal-tuning-in-software" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing One Signal: Tuning in Software
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-picture-on-the-screen-spectrum-and-waterfall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Picture on the Screen: Spectrum and Waterfall
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#go-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Go On
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="how-it-works">How It Works</h1>
+<p>Radio signals are all around you, and you can't see or hear any of them. This
+page shows how a small USB radio and some software make them visible and audible.
+You need no knowledge of radio to follow it.</p>
+<p>Each section starts simple. On a phone, tap a picture to see it larger. If you
+want the numbers and formulas, open <strong>For the curious</strong> at its end. The scripts
+that draw the pictures are in
+<a href="https://github.com/richtoy/Etherlark/tree/master/tools/diagrams">tools/diagrams</a>.</p>
+<hr />
+<h2 id="the-whole-picture">The Whole Picture</h2>
+<p><a href="assets/how/overview.png"><img alt="From the air to your screen: The antenna hears everything at once. The SDR amplifies, tunes and measures a slice of the spectrum. Its output is I/Q data, two numbers for each moment. From it the app makes the spectrum, sound, text, digital radio, network lists and measurements." src="assets/how/overview.png" /></a></p>
+<p>An ordinary radio is built for one purpose: an FM radio plays FM, a Wi-Fi
+adapter speaks Wi-Fi. A <strong>software defined radio (SDR)</strong> doesn't know what it is
+receiving. It measures the radio waves and passes the numbers on. What they mean
+is decided by software, so one receiver can be an FM radio now and a Wi-Fi
+scanner a second later.</p>
+<p>Think of a microphone in a busy café. It records everything: voices, music, the
+coffee machine. The recording is one stream of numbers, and yet your brain can
+follow a single voice in it. The SDR is the microphone. Etherlark is the part
+that listens for one voice.</p>
+<details>
+<summary>For the curious: how much data is that?</summary>
+<table>
+<thead>
+<tr>
+<th>SDR</th>
+<th>Samples a second</th>
+<th>Bits for I and for Q</th>
+<th>Data a second</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RTL-SDR</td>
+<td>up to about 2.4 million</td>
+<td>8</td>
+<td>4.8 MB</td>
+</tr>
+<tr>
+<td>HackRF</td>
+<td>up to 20 million</td>
+<td>8</td>
+<td>40 MB</td>
+</tr>
+</tbody>
+</table>
+<p>The number of samples a second is also the width of the slice you see: 20
+million samples a second show 20 MHz of the spectrum. That is why Wi-Fi, which
+is 20 MHz wide, needs a HackRF, while an RTL-SDR is enough for FM and DAB+.</p>
+<p>With 8 bits, the loudest signal that can be measured is about 48 dB above the
+smallest step (<code>20·log10(256)</code>). What limits a receiver is the noise that
+rounding to these steps makes: a sine wave at full level is about 50 dB above it
+(<code>6.02·8 + 1.76</code>). That is for the whole width at once. The FFT spreads the noise
+over thousands of lines, and so shows signals far below that.</p>
+</details>
+<hr />
+<h2 id="the-output-of-the-sdr-iq-data">The Output of the SDR: I/Q Data</h2>
+<p><a href="assets/how/iq.png"><img alt="What is I/Q data?: Each sample is an arrow, drawn with two numbers: 1. One sample is an arrow: I tells how far it points right, Q how far it points up. Together: a length and a direction. 2. The arrow turns: A steady radio wave makes it turn at a steady speed. I and Q are its shadows on the two axes. 3. Why two numbers?: The turning direction tells above from below the tuned frequency. One number alone could not. 4. Three things to change: Every transmitter changes the length, the speed or the angle to send its message." src="assets/how/iq.png" /></a></p>
+<p>For every moment, the SDR delivers two numbers, <strong>I</strong> and <strong>Q</strong>. Together they
+describe an arrow, like the hand of a clock. All that a radio wave can do shows
+up in this arrow:</p>
+<ul>
+<li>The wave gets stronger: the arrow gets <strong>longer</strong>.</li>
+<li>The frequency goes up: the arrow <strong>turns faster</strong>.</li>
+<li>The wave is shifted in time: the arrow <strong>points somewhere else</strong>.</li>
+</ul>
+<details>
+<summary>For the curious: the mathematics</summary>
+<p>I and Q are the real and the imaginary part of a complex number:</p>
+<p><code>x[n] = I[n] + j·Q[n] = A[n] · e^(j·φ[n])</code></p>
+<ul>
+<li>Strength: <code>A = √(I² + Q²)</code></li>
+<li>Phase: <code>φ = atan2(Q, I)</code></li>
+<li>Frequency, compared with the tuned one: <code>f = (φ[n] − φ[n−1]) · fs / 2π</code>,
+  where <code>fs</code> is the sample rate</li>
+</ul>
+<p>I stands for <em>in phase</em>, Q for <em>quadrature</em>: the SDR compares the wave with its
+own oscillator, once directly and once shifted by a quarter of a turn. Because a
+clockwise turn differs from an anticlockwise one, frequencies below and above
+the tuned one stay apart.</p>
+<p>The spike you often see exactly in the middle of the spectrum is a small error
+of the SDR: a constant voltage on I and Q, an arrow that doesn't turn.</p>
+</details>
+<hr />
+<h2 id="how-a-message-gets-onto-a-radio-wave">How a Message Gets onto a Radio Wave</h2>
+<p><a href="assets/how/modulation.png"><img alt="Six ways to send a message: AM: The strength; used by shortwave, aircraft. FM: The frequency; used by radio, walkie-talkies. FSK: One frequency for 1, one for 0; used by Bluetooth, sensors. PSK: The angle jumps; used by RDS, satellites. QAM: Strength and angle together; used by cable TV, fast Wi-Fi. OFDM: Many slow carriers at once; used by DAB+, Wi-Fi, 4G and 5G." src="assets/how/modulation.png" /></a></p>
+<p>A steady wave carries no message. The transmitter has to change it, and there is
+only the arrow to change: its length, its speed or its angle. This is called
+<strong>modulation</strong>. The receiver has to do the reverse, the <strong>demodulation</strong>.</p>
+<ul>
+<li><strong>Analog</strong> signals follow the voice or the music directly.</li>
+<li><strong>Digital</strong> signals jump between a few agreed states. Each state is called a
+  <strong>symbol</strong> and stands for one or more bits.</li>
+</ul>
+<details>
+<summary>For the curious: why not always use the fastest?</summary>
+<p>More states carry more bits per symbol, but they are closer together, so less
+noise is enough to confuse them. Typical values for the signal over the noise:</p>
+<table>
+<thead>
+<tr>
+<th>Modulation</th>
+<th>Bits per symbol</th>
+<th>Needs about</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 states (BPSK)</td>
+<td>1</td>
+<td>7-10 dB</td>
+<td>RDS, slowest Wi-Fi</td>
+</tr>
+<tr>
+<td>4 states (QPSK)</td>
+<td>2</td>
+<td>10-13 dB</td>
+<td>DAB+</td>
+</tr>
+<tr>
+<td>64 states (64-QAM)</td>
+<td>6</td>
+<td>22-26 dB</td>
+<td>fast Wi-Fi</td>
+</tr>
+<tr>
+<td>256 states (256-QAM)</td>
+<td>8</td>
+<td>28-32 dB</td>
+<td>cable TV, faster Wi-Fi</td>
+</tr>
+</tbody>
+</table>
+<p><a href="assets/how/noise.png"><img alt="Same noise, more states: With the signal 22 dB above the noise, before error correction. 4 states (QPSK): no errors. 16 states (16-QAM): no errors. 64 states (64-QAM): 0.9% wrong. 256 states (256-QAM): 29% wrong." src="assets/how/noise.png" /></a></p>
+<p>These are rough values without error correction. With it, several dB less are
+enough.</p>
+<p><strong>And below the noise?</strong> Two well-known modes work with a signal that is a
+hundred times <em>weaker</em> than the noise, about -20 dB:
+<a href="ft8.html">FT8</a>, with which radio amateurs cross oceans, and
+<a href="lora.html">LoRa</a>, which carries sensor readings over kilometres. (Etherlark
+doesn't decode them.) They pay with time:</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Works down to about</th>
+<th>Noise measured in</th>
+<th>Bits a second</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FT8</td>
+<td>-20 dB</td>
+<td>2,500 Hz</td>
+<td>6</td>
+</tr>
+<tr>
+<td>LoRa, slowest usual setting (SF12)</td>
+<td>-20 dB</td>
+<td>125 kHz</td>
+<td>293</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The noise bandwidth matters.</strong> FT8 is only 50 Hz wide, but its values are
+  given for 2,500 Hz, the width of a voice channel. In its own 50 Hz, the same
+  signal is at about -3 dB. LoRa really is 125 kHz wide and spreads each symbol
+  over all of it.</li>
+<li><strong>Fewer bits, more energy for each.</strong> Compared per bit, both need about 6 dB
+  (<code>-20 + 10·log10(bandwidth / bits a second)</code>), not much less than the BPSK in
+  the table above. Part of that small gain is error correction. The rest of the
+  "miracle" is patience: FT8 takes 13 seconds for one short message.</li>
+</ul>
+</details>
+<hr />
+<h2 id="choosing-one-signal-tuning-in-software">Choosing One Signal: Tuning in Software</h2>
+<p><a href="assets/how/tuning.png"><img alt="Tuning in software: How one station is cut out of the I/Q data: 1. Everything in the slice: The I/Q data holds all signals in the slice. You choose one with the channel frequency. 2. Shift it to the middle: Each arrow is turned back a little. This moves the whole spectrum until your station is at 0 Hz. 3. Filter: A digital filter keeps the channel and throws its neighbours away. 4. Fewer samples: A narrow signal needs fewer samples: from millions down to 48,000 to 192,000 a second. 5. On to the demodulator: What is left is one clean signal. Now its message can be read, in a way that depends on the mode." src="assets/how/tuning.png" /></a></p>
+<p>When you move the channel in the spectrum, the SDR isn't touched. The app shifts
+the numbers instead, and cuts out the part you want. The same I/Q data could be
+used for several stations at once.</p>
+<details>
+<summary>For the curious: mixing, filtering, decimation</summary>
+<ul>
+<li><strong>Shift:</strong> multiply with an arrow that turns the other way,
+  <code>y[n] = x[n] · e^(−j·2π·f·n/fs)</code>. A signal at the frequency <code>f</code> lands at 0 Hz.</li>
+<li><strong>Filter:</strong> each output sample is a weighted sum of its neighbours (an FIR
+  filter). The weights decide which frequencies survive.</li>
+<li><strong>Fewer samples:</strong> a channel that is <code>B</code> wide needs only a little more than
+  <code>B</code> samples a second. The filter has to come first. Otherwise signals from
+  outside fold into the channel (<em>aliasing</em>).</li>
+</ul>
+<p>The app uses 96,000 samples a second for AM and narrow FM and 192,000 for wide
+FM. Source:
+<a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Scheduler.kt">Scheduler.kt</a>,
+<a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/analyzer/Resampler.kt">Resampler.kt</a>.</p>
+</details>
+<hr />
+<h2 id="the-picture-on-the-screen-spectrum-and-waterfall">The Picture on the Screen: Spectrum and Waterfall</h2>
+<p><a href="assets/how/spectrum.png"><img alt="Spectrum and waterfall: How the picture on the screen is made: 1. Take a short piece: A few thousand samples in a row, with all signals on top of each other. 2. Fade the ends: Both ends are faded out, so that the cut itself doesn't show up as a false signal. 3. Sort by frequency: The Fourier transform (FFT) asks for each frequency: how much of this is in there? 4. Show it in decibels: Strong signals are millions of times stronger than weak ones. The dB scale shows both. 5. Line after line: Each new line pushes the older ones down, colour shows strength: that is the waterfall." src="assets/how/spectrum.png" /></a></p>
+<p>A prism splits white light into its colours. The <strong>Fourier transform (FFT)</strong> does
+the same with the I/Q data: it splits the mixture into its frequencies. The
+<strong>spectrum</strong> shows how strong each one is right now, the <strong>waterfall</strong> how that
+changed over the last seconds.</p>
+<p>With a little practice you recognise signals by their shape.
+<a href="how-demodulators-work.html">How the Demodulators Work</a> shows how each mode
+looks, and the
+<a href="demodulation.html#demodulation-mode-characteristics">Demodulation page</a> has
+pictures of real signals.</p>
+<details>
+<summary>For the curious: how fine can it get?</summary>
+<p>The FFT turns <code>N</code> samples into <code>N</code> frequencies, so the lines are <code>fs / N</code> apart.
+With 2 million samples a second and an FFT size of 16,384 this is 122 Hz.
+Doubling <code>N</code> also lowers the noise by 3 dB per line, while a steady carrier
+keeps its height. Weak carriers then stand out. The price is time: <code>N</code> samples
+take <code>N / fs</code> seconds to arrive, so short signals blur.</p>
+<p>Levels are given in dBFS, decibels below the strongest signal that the SDR can
+measure. See <a href="advanced.html">Additional Information</a>.</p>
+</details>
+<hr />
+<h2 id="go-on">Go On</h2>
+<p>Now that you know the arrow, every mode of the app can be explained in four to
+six steps: <a href="how-demodulators-work.html">How the Demodulators Work</a>.</p>
+<p>Or try it. The <a href="quickstart.html">Quick Start</a> takes you to your first FM
+station.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.sections", "navigation.instant", "search.suggest", "search.highlight"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

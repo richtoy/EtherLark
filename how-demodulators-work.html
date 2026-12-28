@@ -1,0 +1,2019 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+      
+        <link rel="prev" href="how-it-works.html">
+      
+      
+        <link rel="next" href="decoders.html">
+      
+      
+        
+      
+      
+      <link rel="icon" href="assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>How the Demodulators Work - Etherlark User Manual</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#how-the-demodulators-work" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="index.html" title="Etherlark User Manual" class="md-header__button md-logo" aria-label="Etherlark User Manual" data-md-component="logo">
+      
+  <img src="assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Etherlark User Manual
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              How the Demodulators Work
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="index.html" title="Etherlark User Manual" class="md-nav__button md-logo" aria-label="Etherlark User Manual" data-md-component="logo">
+      
+  <img src="assets/logo.png" alt="logo">
+
+    </a>
+    Etherlark User Manual
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="quickstart.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="setup.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & Setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="ui-overview.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="sdr-source.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SDR Source
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="fft.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FFT & Waterfall Display
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="demodulation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Signal Demodulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How It Works
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How It Works
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-it-works.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From the Air to the Screen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How the Demodulators Work
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="how-demodulators-work.html" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How the Demodulators Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#am" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#narrow-fm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Narrow FM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wide-fm-in-stereo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wide FM in Stereo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RDS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#single-sideband" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single Sideband
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morse-code-cw" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Morse Code (CW)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DAB+
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wi-fi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wi-Fi
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Wi-Fi">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-old-way" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Old Way
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bluetooth-low-energy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bluetooth Low Energy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Bluetooth Low Energy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connections
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#classic-bluetooth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classic Bluetooth
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logitech-unifying" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logitech Unifying
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cable-tv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cable TV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-signals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test Signals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#things-to-try" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Things to Try
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decoders of This Fork
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Decoders of This Fork
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="decoders.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="fm-stations.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FM Stereo, RDS & Stations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="dab.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DAB+ Digital Radio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="wifi.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wi-Fi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bluetooth.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bluetooth & Logitech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-it-was-made.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How This Fork Was Made
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="recording.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Playback
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bookmarks.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bookmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="settings.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="advanced.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Additional Information
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="troubleshooting.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting & FAQs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="about.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_16" >
+        
+          
+          <label class="md-nav__link" for="__nav_16" id="__nav_16_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legal
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="legal/privacy.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="legal/third-party.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-Party Licences of This Fork
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#am" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#narrow-fm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Narrow FM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wide-fm-in-stereo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wide FM in Stereo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RDS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#single-sideband" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single Sideband
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morse-code-cw" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Morse Code (CW)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DAB+
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wi-fi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wi-Fi
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Wi-Fi">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-old-way" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Old Way
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bluetooth-low-energy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bluetooth Low Energy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Bluetooth Low Energy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connections
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#classic-bluetooth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classic Bluetooth
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logitech-unifying" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logitech Unifying
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cable-tv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cable TV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-signals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test Signals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#things-to-try" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Things to Try
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="how-the-demodulators-work">How the Demodulators Work</h1>
+<p>Each diagram shows, from top to bottom, how one mode gets its message out of the
+<a href="how-it-works.html#the-output-of-the-sdr-iq-data">I/Q data</a>. The plots come from
+simulated signals; names and addresses in them are made up. Under <strong>For the
+curious</strong> you find the numbers, and links to the source code.</p>
+<p><strong>In the waterfall</strong> shows how to recognise the mode on the screen. These
+pictures are simulated, too, at the true width and speed of each signal and in
+the app's own colours. The newest line is at the top. Real signals have
+neighbours and more noise.</p>
+<p>Found a mistake in a picture? The scripts that draw them all, and the pictures
+as SVG files with searchable text, are in
+<a href="https://github.com/richtoy/Etherlark/tree/master/tools/diagrams">tools/diagrams</a>.</p>
+<p>If words like <em>arrow</em> or <em>filter</em> are new to you, read
+<a href="how-it-works.html">How It Works</a> first.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>The message is in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#am">AM</a></td>
+<td>the length of the arrow</td>
+</tr>
+<tr>
+<td><a href="#narrow-fm">Narrow FM</a></td>
+<td>the speed at which it turns</td>
+</tr>
+<tr>
+<td><a href="#wide-fm-in-stereo">Wide FM, stereo</a></td>
+<td>the speed, with several signals stacked in it</td>
+</tr>
+<tr>
+<td><a href="#rds">RDS</a></td>
+<td>an angle that flips, inside the FM signal</td>
+</tr>
+<tr>
+<td><a href="#single-sideband">Single sideband</a></td>
+<td>the arrow itself, seen from one side</td>
+</tr>
+<tr>
+<td><a href="#morse-code-cw">Morse</a></td>
+<td>on or off</td>
+</tr>
+<tr>
+<td><a href="#dab">DAB+</a></td>
+<td>the angle of 1536 carriers</td>
+</tr>
+<tr>
+<td><a href="#wi-fi">Wi-Fi</a></td>
+<td>length and angle of 52 or more carriers</td>
+</tr>
+<tr>
+<td><a href="#bluetooth-low-energy">Bluetooth</a> and <a href="#logitech-unifying">Logitech</a></td>
+<td>the speed: a bit faster or slower</td>
+</tr>
+<tr>
+<td><a href="#cable-tv">Cable TV</a></td>
+<td>one of 256 positions</td>
+</tr>
+<tr>
+<td><a href="#test-signals">Test signals</a></td>
+<td>speed, length or on and off</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="am">AM</h2>
+<p><a href="assets/how/am.png"><img alt="AM: The message is in the strength: 1. Pick the channel: In the middle the carrier, on both sides the sound. A filter removes the neighbours. 2. Measure the length: For every sample: how long is the I/Q arrow? Which way it points doesn't matter. 3. Remove the carrier: The constant part is taken away. The volume is set automatically. 4. Sound: What is left is the voice or the music itself." src="assets/how/am.png" /></a></p>
+<p><strong>In short:</strong> the louder the voice, the stronger the wave. So the app only has
+to measure how long the arrow is. AM is the oldest way to send sound and still
+used by aircraft, because two pilots who speak at once can both be heard.</p>
+<p><strong>In the waterfall:</strong> a steady vertical line, the carrier. The voice appears
+on both sides of it, as a mirror image. When nobody speaks, only the line is
+left.</p>
+<p><a href="assets/how/wf-am.png"><img alt="AM: A steady vertical line, the carrier, with the voice as a mirror image on both sides." src="assets/how/wf-am.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>96,000 samples a second, low-pass filter with the channel width you set.</li>
+<li>Envelope: the Windows app takes <code>√(I² + Q²)</code>. The Android app takes
+  <code>I² + Q²</code>, which saves the root and adds a little distortion.</li>
+<li>The average is the carrier. It is subtracted, then an automatic gain control
+  (AGC) keeps the volume even.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/AmDemodulator.kt">AmDemodulator.kt</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="narrow-fm">Narrow FM</h2>
+<p><a href="assets/how/nfm.png"><img alt="FM (narrow): The message is in the frequency: 1. Pick the channel: A filter keeps one radio channel, usually 12.5 or 25 kHz wide. 2. Compare two arrows: How far did the arrow turn since the last sample? A big turn is a high frequency, a small one a low. 3. Turn after turn: These turns, one after the other, already are the sound, with hiss. 4. Keep the voice: A filter removes everything above 3 kHz. Speech doesn't need it. 5. Sound: The strength never mattered, so crackling and fading are hardly heard." src="assets/how/nfm.png" /></a></p>
+<p><strong>In short:</strong> the voice pushes the frequency up and down a little. The app
+compares each arrow with the one before: a big turn means a high frequency.
+Changes in strength are ignored, and with them most of the crackling.</p>
+<p><strong>In the waterfall:</strong> a band about 10 kHz wide while somebody speaks. In a
+pause it shrinks to a thin line, and it vanishes when the transmitter is
+switched off.</p>
+<p><a href="assets/how/wf-nfm.png"><img alt="Narrow FM: A band a few kilohertz wide that shrinks to a line when nobody speaks and is gone between transmissions." src="assets/how/wf-nfm.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>The turn is the angle of <code>x[n] · conj(x[n−1])</code>, divided by the greatest
+  deviation. This is called a quadrature or polar discriminator.</li>
+<li>96,000 samples a second, then an audio low-pass at 3 kHz.</li>
+<li>FM has a threshold: below about 10 dB of signal over the noise, the angle
+  sometimes slips by a full turn. You hear these slips as clicks.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/FmDemodulator.kt">FmDemodulator.kt</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="wide-fm-in-stereo">Wide FM in Stereo</h2>
+<p><a href="assets/how/wfm-stereo.png"><img alt="FM radio in stereo: One signal, four things inside: 1. Pick the station: About 200 kHz wide, sixteen times as much as a walkie-talkie. 2. Measure the turning: As with narrow FM, the turn from sample to sample is the message. But it is more than sound. 3. Look inside: Left plus right, a pilot tone at 19 kHz, left minus right, and the RDS data at 57 kHz. 4. Follow the pilot tone: The app locks onto the pilot and doubles it. That is the key to the hidden L-R part. 5. Add and subtract: Adding the two gives the left channel, subtracting the right. 6. Stereo sound: A treble filter undoes what the transmitter boosted. Without a pilot tone you hear mono." src="assets/how/wfm-stereo.png" /></a></p>
+<p><strong>In short:</strong> a broadcast station sends left plus right, so that an old mono
+radio just works. The difference between left and right is hidden higher up,
+where nobody can hear it. Stereo radios fetch it from there, helped by a pilot
+tone. More about this mode: <a href="fm-stations.html">FM Stereo, RDS and Station Scan</a>.</p>
+<p><strong>In the waterfall:</strong> a broad band with ragged edges that get wider and
+narrower with the music. No other analog mode here is this wide.</p>
+<p><a href="assets/how/wf-wfm.png"><img alt="Wide FM: A broad band that gets wider and narrower with the music, up to about 200 kilohertz." src="assets/how/wf-wfm.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<p>What comes out of the discriminator is the <em>multiplex</em> (MPX), here at 192,000
+samples a second:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Where</th>
+<th>Share of the 75 kHz deviation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L+R (mono)</td>
+<td>30 Hz-15 kHz</td>
+<td>up to 90 %</td>
+</tr>
+<tr>
+<td>Pilot tone</td>
+<td>19 kHz</td>
+<td>8-10 %</td>
+</tr>
+<tr>
+<td>L−R, on a suppressed carrier at 38 kHz</td>
+<td>23-53 kHz</td>
+<td>up to 90 %, together with L+R</td>
+</tr>
+<tr>
+<td>RDS</td>
+<td>57 kHz</td>
+<td>1.5-10 %</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A phase-locked loop follows the pilot. Its doubled phase mixes L−R down to
+  0 Hz. A phase error would mix left and right.</li>
+<li>L−R sits where FM noise is strongest. That's why a weak station hisses in
+  stereo and is quiet in mono.</li>
+<li>De-emphasis: 50 µs in Europe, 75 µs in the Americas and South Korea.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/fm/MpxDemodulator.kt">MpxDemodulator.kt</a>,
+  for Windows
+  <a href="https://github.com/richtoy/Etherlark/blob/master/windows/src/dsp/mpx.rs">mpx.rs</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="rds">RDS</h2>
+<p><a href="assets/how/rds.png"><img alt="RDS: Text hidden in an FM station: 1. Pick 57 kHz: Above the sound, too high to hear, sits a weak data signal. It is shifted to 0 and filtered. 2. Plus or minus: The arrow only points one way or the other. A loop holds it on the horizontal axis. 3. Read the bits: 1187.5 bits a second. Each bit has two halves of opposite sign. The change between bits counts. 4. Check and repair: Four blocks make a group. Ten check bits in each show errors and repair small ones. 5. Name, text, time: A name arrives two letters at a time, so it takes a second or two to appear." src="assets/how/rds.png" /></a></p>
+<p><strong>In short:</strong> next to the sound, many stations send a slow stream of bits. It
+holds the station's name, the title of the song and the time. At about 1,200
+bits a second it is thousands of times slower than Wi-Fi, but a name and a title
+don't need more.</p>
+<p><strong>In the waterfall:</strong> usually nothing, because the music covers it. But when a
+strong station is silent for a moment, zoom in: the pilot tone shows up as thin
+lines 19 kHz from the middle, and RDS as slightly wider ones at 57 kHz. The
+fainter lines are by-products of the two.</p>
+<p><a href="assets/how/wf-rds.png"><img alt="Wide FM in a pause: While the music pauses, thin lines remain: the carrier, the pilot tone at 19 and RDS at 57 kilohertz on both sides." src="assets/how/wf-rds.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>57 kHz is exactly three times the pilot, and 1187.5 bit/s is 57 kHz / 48.</li>
+<li>The app mixes with a fixed 57 kHz of its own. The signal is BPSK, so a Costas
+  loop can correct what is left of the phase and frequency error. Many other
+  receivers make the 57 kHz from the pilot, times three. Both ways work.</li>
+<li>A matched filter and an early-late gate find the middle of each bit.</li>
+<li>Bits are sent differentially: a change is a 1, no change is a 0. So it doesn't
+  matter if the loop locks upside down.</li>
+<li>A block has 16 data bits and 10 check bits with an offset word (A, B, C, C',
+  D) that also tells its place in the group.</li>
+<li>PI is the station's code, PS its name with 8 letters, RadioText has up to 64.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsDemodulator.kt">RdsDemodulator.kt</a>,
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsBlockSync.kt">RdsBlockSync.kt</a>,
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/addon/rds/RdsGroupParser.kt">RdsGroupParser.kt</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="single-sideband">Single Sideband</h2>
+<p><a href="assets/how/ssb.png"><img alt="Single sideband (USB, LSB): Half a signal, all of the message: 1. Pick the channel: No carrier, and only one half of an AM signal: above (USB) or below (LSB) the tuned frequency. 2. Keep one side: I and Q know above from below. So a filter can remove the other side with everything in it. 3. Take I: With one side left, I alone is the sound. Q isn't needed any more. 4. Sound: Tuned a little off, the voice sounds like a duck. Tune until it sounds natural." src="assets/how/ssb.png" /></a></p>
+<p><strong>In short:</strong> an AM signal holds the voice twice, as a mirror image on each side
+of a strong carrier. Single sideband sends one of the two and nothing else. All
+the power goes into the voice, so radio amateurs reach other continents with the
+power of a light bulb.</p>
+<p><strong>In the waterfall:</strong> ragged stripes about 2.5 kHz wide, with no line in the
+middle and nothing at all in the pauses. The stripes are the overtones of the
+voice. This is USB; LSB is its mirror image.</p>
+<p><a href="assets/how/wf-ssb.png"><img alt="Single sideband (USB): Ragged stripes on one side of the tuned frequency only, without a carrier, and nothing in the pauses." src="assets/how/wf-ssb.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>A complex band-pass passes +200 Hz up to the channel width for USB, and the
+  mirrored range for LSB. A filter with real weights couldn't tell the two
+  sides apart.</li>
+<li>The real part of the result is the audio. An AGC follows, because without a
+  carrier there is no reference for the volume.</li>
+<li>An error of 100 Hz in tuning shifts every tone by 100 Hz. Harmonies are lost,
+  speech stays understandable.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/SsbDemodulator.kt">SsbDemodulator.kt</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="morse-code-cw">Morse Code (CW)</h2>
+<p><a href="assets/how/cw.png"><img alt="Morse code (CW): A carrier, switched on and off: 1. Pick the signal: Morse is so narrow that many stations fit where one voice would. 2. Filter very tightly: Only 100 to 600 Hz pass. Most of the noise is gone, so that very weak signals can be heard. 3. Make it a tone: A bare carrier is silent. Shifted by 750 Hz it becomes a tone you can hear. 4. Beeps: Your ear reads the letters. (The Windows app has a test mode that reads Morse, too.)" src="assets/how/cw.png" /></a></p>
+<p><strong>In short:</strong> the transmitter is only switched on and off. Because that needs so
+little room, the filter can be very narrow and lets hardly any noise through.
+This is why Morse gets through when a voice is long lost.</p>
+<p><strong>In the waterfall:</strong> thin lines, cut into short and long pieces. Read them
+from the bottom up, because the newest line is at the top. Here the station in
+the middle has just sent CQ, "calling anyone": <code>-.-. --.-</code></p>
+<p><a href="assets/how/wf-cw.png"><img alt="Morse code: Thin vertical lines cut into short and long pieces, the dots and dashes. Three stations fit side by side." src="assets/how/wf-cw.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>The noise that gets in is proportional to the filter's width. 100 Hz instead
+  of 2,500 Hz lowers it by <code>10·log10(2500/100)</code> = 14 dB.</li>
+<li>The signal is mixed to +750 Hz, where the band-pass sits. The real part is the
+  tone.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/app/src/main/java/com/mantz_it/rfanalyzer/dsp/CwDemodulator.kt">CwDemodulator.kt</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="dab">DAB+</h2>
+<p><a href="assets/how/dab.png"><img alt="DAB+ digital radio: A dozen stations in one signal: 1. Take the whole block: Several stations share a flat block 1.5 MHz wide, the ensemble. 2. Find the beat: Ten times a second the transmitter is silent for a moment. There a new frame begins. 3. Split the carriers: 1536 slow carriers side by side. The Fourier transform (FFT) separates them all at once. 4. Compare with before: How far has each carrier turned since the last symbol? Four answers, so two bits each. 5. Repair the damage: The bits were sent shuffled, with extra ones. So scattered errors can be found and mended. 6. Pick your station: Only its part is decoded: sound (AAC), text and pictures. Too many errors and it goes silent." src="assets/how/dab.png" /></a></p>
+<p><strong>In short:</strong> instead of one fast signal, DAB+ sends 1536 slow ones side by
+side. An echo from a hill or a building arrives a moment later, but the symbols
+are so long that this does little harm. Several transmitters can even share one
+frequency. More about this mode: <a href="dab.html">DAB+ Digital Radio</a>.</p>
+<p><strong>In the waterfall:</strong> a solid block, 1.5 MHz wide, with edges as if cut with a
+knife. It is there day and night. The paler stripes come from an echo, which
+weakens some of the carriers. The thin dark line is one of the short silences
+between two frames.</p>
+<p><a href="assets/how/wf-dab.png"><img alt="DAB+: A solid block 1.5 megahertz wide with sharp edges that never changes. An echo makes part of it a little weaker." src="assets/how/wf-dab.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>2,048,000 samples a second. One symbol is 1 ms of signal plus a guard interval
+  of 0.246 ms, which is a copy of its own end. The copy gives the fine frequency
+  error, the null symbol the start of the frame.</li>
+<li>An FFT of 2048 points gives the carriers, 1 kHz apart.</li>
+<li>Modulation is π/4-DQPSK: <code>z[k] = x[k] · conj(previous x[k])</code> has the two bits
+  in its quadrant. Unlike Wi-Fi, no channel estimate is needed.</li>
+<li>Bits are <em>soft</em>: a weak carrier gives a weak vote. The Viterbi decoder uses
+  that.</li>
+<li>Two parts follow. The FIC holds the list of stations, the MSC the stations
+  themselves, spread over 384 ms (time interleaving).</li>
+<li>DAB+ adds a Reed-Solomon code around superframes of 120 ms, then AAC. The
+  older DAB uses MP2.</li>
+<li>Transmitter codes (TII) are hidden in the null symbol.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/tree/master/nativedab/src/main/cpp">nativedab</a>,
+  the same decoder in both apps</li>
+</ul>
+</details>
+<hr />
+<h2 id="wi-fi">Wi-Fi</h2>
+<p><a href="assets/how/wifi.png"><img alt="Wi-Fi (802.11a/g/n/ac/ax): Short bursts, many carriers: 1. Find the packets: The app takes 20 MHz at once and looks for sudden bursts of power. 2. Find the start: Each packet begins with a pattern known in advance. It gives the exact start and frequency. 3. Undo the room: Walls send echoes that turn and stretch the carriers. The known pattern shows how to correct it. 4. Repair the bits: Doubtful bits are worked out from their neighbours. A checksum then tells if all is right. 5. Read the label: Networks announce themselves about ten times a second. Encrypted contents stay closed." src="assets/how/wifi.png" /></a></p>
+<p><strong>In short:</strong> Wi-Fi uses many carriers side by side, too, but sends short
+packets instead of a steady stream. Each packet starts with a known pattern, and
+from it the app learns within millionths of a second how the room has distorted
+the signal. The names of networks are sent openly, their traffic is encrypted
+and stays so. More about this mode: <a href="wifi.html">Wi-Fi</a>.</p>
+<p><strong>In the waterfall:</strong> horizontal bars across the whole channel, each of them a
+packet. When somebody loads a page, they come thick and fast. The thin vertical
+line in the middle comes from the receiver itself.</p>
+<p><a href="assets/how/wf-wifi.png"><img alt="Wi-Fi: Horizontal bars across the whole channel, each a packet, with gaps between them. The new format has a flat top, the old one is strongest in the middle." src="assets/how/wf-wifi.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>20,000,000 samples a second. A symbol takes 4 µs, that is 64 samples plus a
+  guard interval of 16.</li>
+<li>The short training field repeats every 0.8 µs. That regularity marks a packet.
+  The long one gives timing, fine frequency and the channel: <code>H[k] = received /
+  known</code> for each carrier, and every later symbol is divided by it.</li>
+<li>Four pilot carriers in each symbol correct what is left of the phase error.</li>
+<li>BPSK to 64-QAM with soft bits, de-interleaving, Viterbi (K = 7, 133/171),
+  descrambling, CRC-32.</li>
+<li>Only the older 802.11a/g format is read, in which networks announce
+  themselves. For newer packets (n, ac, ax) the app reads the first header and
+  gets the length from it.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/wifi.rs">wifi.rs</a>,
+  <a href="https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/ofdm.rs">ofdm.rs</a></li>
+</ul>
+</details>
+<h3 id="the-old-way">The Old Way</h3>
+<p><a href="assets/how/wifi-b.png"><img alt="Wi-Fi, the old way (802.11b): One bit, spread over eleven: 1. Find the packets: Many 2.4 GHz networks still use this slow way to announce themselves, as it reaches far. 2. Know the pattern: Each bit is sent as eleven quick steps, forwards for one value and upside down for the other. 3. Slide and compare: Where the pattern fits, a peak stands out of the noise. So even very weak signals can be read. 4. Read the label: The peaks give the bits, a checksum confirms them. The app reads 1 and 2 Mbit/s." src="assets/how/wifi-b.png" /></a></p>
+<p>At 2.4 GHz many networks still announce themselves in the format of 1997, so
+that every device can hear them. Each bit is spread over eleven steps. Someone
+who knows the pattern can add them up again, while noise adds up to nothing.</p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>11 million chips a second with the Barker code <code>+−++−+++−−−</code>. Correlating with
+  it gains <code>10·log10(11)</code> = 10.4 dB.</li>
+<li>DBPSK for 1 Mbit/s, DQPSK for 2 Mbit/s. The PLCP header has a CRC-16, the
+  packet a CRC-32.</li>
+</ul>
+</details>
+<hr />
+<h2 id="bluetooth-low-energy">Bluetooth Low Energy</h2>
+<p><a href="assets/how/ble.png"><img alt="Bluetooth Low Energy: Devices that announce themselves: 1. Listen beside it: The radio is tuned 5 MHz off, so that its own spike stays out of the way. 2. High or low: The frequency goes a little up for a 1 and down for a 0, a million times a second. 3. Find the start: All announcements begin with the same 32 bits. The app looks for them in the stream. 4. Unmix and check: The bits were scrambled in a way everybody knows. A checksum proves that they are right. 5. Who is there: Name, maker and services, as far as the device tells them." src="assets/how/ble.png" /></a></p>
+<p><strong>In short:</strong> headphones, watches and trackers call "I'm here" several times a
+second on three fixed channels. The app listens to one of them at a time. It is
+FM again, only that the frequency has just two values, for 0 and 1. More about
+this mode: <a href="bluetooth.html">Bluetooth and Logitech</a>.</p>
+<p><strong>In the waterfall:</strong> short dashes, always on the same frequency and at
+irregular times. Two in the same place needn't come from the same device: they
+all share this channel.</p>
+<p><a href="assets/how/wf-ble.png"><img alt="Bluetooth Low Energy: Short dashes, all at the same frequency, at irregular times. The thin line in the middle comes from the receiver." src="assets/how/wf-ble.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>GFSK, 1 Mbit/s, about ±250 kHz. The advertising channels 37, 38 and 39 are at
+  2402, 2426 and 2480 MHz, in the gaps between the usual Wi-Fi channels.</li>
+<li>The SDR runs at 20,000,000 samples a second, tuned 5 MHz below. After mixing
+  and filtering, four samples per bit are left. The decoder tries all four
+  positions in time.</li>
+<li>The address of all announcements is <code>8E89BED6</code>. After it, the bits are
+  whitened with a sequence that depends on the channel. A CRC-24 confirms them.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/ble.rs">ble.rs</a></li>
+</ul>
+</details>
+<h3 id="connections">Connections</h3>
+<p><a href="assets/how/ble-connections.png"><img alt="Bluetooth connections: Mice, keyboards and watches in use: 1. Watch ten channels: Connected devices jump between 37 channels. The app watches ten of them at once. 2. Catch the meetings: At regular times both sides meet for a moment. About one meeting in four falls into the ten. 3. Work out the address: Each connection has its own start value for the checksum. Two packets that give the same one confirm it. 4. The facts, no contents: How often they meet, how fast and how strong. What is sent stays encrypted and is dropped." src="assets/how/ble-connections.png" /></a></p>
+<p>Once two devices are connected, they hop from channel to channel and use an
+address of their own. The app doesn't follow them. It watches ten channels and
+collects what lands there. What the devices say to each other is encrypted, and
+the app throws it away.</p>
+<p><strong>In the waterfall:</strong> a few short dashes, each on another channel. Most
+meetings happen outside the part you see, or between two lines of the
+waterfall.</p>
+<p><a href="assets/how/wf-ble-connections.png"><img alt="Bluetooth connections: Short dashes scattered over the whole width, each time on another channel." src="assets/how/wf-ble-connections.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>Ten channels, 2 MHz apart, are decoded at the same time, at 1 and 2 Mbit/s.</li>
+<li>The CRC of a connection starts with a random 24-bit value. Run backwards from
+  a received packet, the CRC gives this value. If two packets with the same
+  address on different channels give the same value, the connection is real.</li>
+<li>The spacing of the packets gives the connection interval. 7.5 ms is typical of
+  mice and keyboards.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/bleconn.rs">bleconn.rs</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="classic-bluetooth">Classic Bluetooth</h2>
+<p><a href="assets/how/bt-classic.png"><img alt="Classic Bluetooth: Headphones and car kits: 1. Catch the hopper: It jumps over 79 channels, 1600 times a second. The app watches about 20 and catches a quarter. 2. Know the start: Every packet starts with a word made from part of the address. A match is hardly ever chance. 3. Guess the clock: The header is mixed with a clock the app doesn't know. It tries all 64. Later packets show the right one. 4. What is going on: Part of the address, the kind of packets, and what they are likely used for. No contents." src="assets/how/bt-classic.png" /></a></p>
+<p><strong>In short:</strong> music travels over the older kind of Bluetooth, which hops over 79
+channels, 1600 times a second. The app can't know where it goes next, but it can
+listen to a quarter of the channels at once and catch what comes by.</p>
+<p><strong>In the waterfall:</strong> confetti. Many short dashes, 1 MHz wide, are scattered
+over the whole width. Here somebody is listening to music. The
+<a href="https://github.com/richtoy/Etherlark/blob/master/windows/README.md">Windows guide</a>
+has a picture of a real one.</p>
+<p><a href="assets/how/wf-bt-classic.png"><img alt="Classic Bluetooth: Many dashes 1 megahertz wide, scattered like confetti over the whole width." src="assets/how/wf-bt-classic.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>A polyphase filter bank splits 20 MHz into 1 MHz channels at 2,000,000 samples
+  a second each, about 20 of them usable.</li>
+<li>The 64-bit sync word is made from the lower 24 bits of the address (LAP).</li>
+<li>The header is sent three times (majority vote) and whitened with 6 bits of the
+  clock, which the app doesn't know. Its checksum starts from the next 8 bits of
+  the address (UAP). Run backwards, it gives exactly one UAP for each of the 64
+  clock values. So there are 64 candidates, not 64 × 256.</li>
+<li>One packet can't tell which of them is right. With each further packet, the
+  app moves all 64 clocks on by the time that has passed and counts which still
+  give the same UAP, and a packet type that fits the length of the packet. The
+  length is needed, because one wrong clock value always passes the checksum,
+  too.</li>
+<li>Types such as 2-DH5 in quick succession point to music.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/btclassic.rs">btclassic.rs</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="logitech-unifying">Logitech Unifying</h2>
+<p><a href="assets/how/logitech.png"><img alt="Logitech Unifying: Older wireless mice and keyboards: 1. Watch six channels: A mouse stays on one of 24 channels. The app watches six at once and goes round. 2. Find the bursts: First a bare carrier for 48 millionths of a second, then the packet at 2 Mbit/s. 3. Let the checksum decide: There is no fixed start word. Only a packet whose checksum fits is believed. 4. What kind, not what: Mouse or keyboard, how often and how strong. Keys and movements are thrown away." src="assets/how/logitech.png" /></a></p>
+<p><strong>In short:</strong> mice and keyboards with the orange star don't use Bluetooth but a
+system of their own. The app shows that they are there and how well they are
+received. What is typed or moved is thrown away inside the decoder and never
+shown. Newer devices with the green Logi Bolt logo use Bluetooth Low Energy, so
+they appear under <a href="#connections">Connections</a>.</p>
+<p><strong>In the waterfall:</strong> short dashes, 2 MHz wide, one below the other. Unlike
+Bluetooth, a mouse stays on its channel as long as nothing disturbs it. When
+you let go of it, the dashes stop.</p>
+<p><a href="assets/how/wf-logitech.png"><img alt="Logitech Unifying: Short dashes 2 megahertz wide, one below the other on a single channel, only while the mouse moves." src="assets/how/wf-logitech.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>GFSK at 2 Mbit/s in the format of the Nordic nRF24 chips (Enhanced
+  ShockBurst), 24 channels between 2405 and 2474 MHz, 3 MHz apart.</li>
+<li>Six band-pass filters run in parallel, each at 4,000,000 samples a second.</li>
+<li>A packet has a preamble, a 5-byte address, 9 control bits, 0 to 32 bytes and a
+  CRC-16. As the address isn't known beforehand, every possible start is tried
+  and the CRC decides.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/nativewireless/rust/src/logitech.rs">logitech.rs</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="cable-tv">Cable TV</h2>
+<p><a href="assets/how/catv.png"><img alt="Cable TV (Windows app): Eight bits in every symbol: 1. Pick a channel: A cable carries dozens of these 8 MHz blocks. Each holds a dozen stations. 2. Clean it up: An adaptive filter learns to undo echoes from the cable, until 256 points appear. 3. Read the points: Each point stands for eight bits. They are close together, so it takes a very clean signal. 4. Repair the packets: Every packet carries 16 extra bytes that can repair up to eight wrong ones. 5. Sort the packets: Labels tell which packet belongs to which station. The app lists them and plays free radio." src="assets/how/catv.png" /></a></p>
+<p><strong>In short:</strong> a cable is quiet and undisturbed, so very many bits fit into each
+symbol. The arrow has 256 possible ends, and the app has to tell neighbours
+apart that are only a few percent of its length away from each other. This mode
+is in the
+<a href="https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv">Windows app</a>
+only. It shows signal quality and lists stations, and plays radio that is sent
+unencrypted. It doesn't show television.</p>
+<p><strong>In the waterfall:</strong> solid blocks, 8 MHz apart, with narrow dark gaps between
+them. They look much like DAB+, only wider and without an end.</p>
+<p><a href="assets/how/wf-catv.png"><img alt="Cable TV: Solid blocks side by side that never change, with narrow dark gaps between them." src="assets/how/wf-catv.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>DVB-C with 6.9 million symbols a second, 8 bits each: 55 Mbit/s before error
+  correction, 51 after it.</li>
+<li>The symbol rate shows up as a line in the spectrum of <code>|x|²</code>, the carrier as a
+  line in that of <code>x⁴</code>. So both are found without knowing any data.</li>
+<li>A timing loop (Gardner) and an equaliser with 64 taps follow. The equaliser
+  first pulls the points onto rings (CMA). Then it steers by the nearest point.</li>
+<li>MER is the quality in dB: the size of the pattern compared with the spread of
+  its points. 256-QAM needs about 28 dB or more.</li>
+<li>A de-interleaver (I = 12) spreads bursts of errors. Reed-Solomon (204,188)
+  repairs up to 8 bytes in each packet.</li>
+<li>The received phase jumps by 6 to 20 degrees many times a second, for a few
+  millionths of a second. That turns the whole pattern, and points land in the
+  wrong place. The packets that did arrive show what was sent around such a
+  jump, so the app can find it, turn the pattern back and decode again.</li>
+<li>What is still damaged isn't played, because it would chirp. The app fills the
+  hole with the sound just before and after it.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/tree/master/windows/src/catv">windows/src/catv</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="test-signals">Test Signals</h2>
+<p><a href="assets/how/lab.png"><img alt="Test signals (Windows app): How simple remote controls work: 1. Two frequencies: A small transmitter jumps between two frequencies: one stands for 0, one for 1 (FSK). 2. Follow the frequency: The turn from sample to sample shows where it is right now, just as in FM. 3. Find the best moment: Many symbols drawn on top of each other look like an eye. The bit is read where it is widest. 4. Find the frame: A known pattern marks the start. Then come the length, the message and a checksum. 5. The message: The same page also reads signals that change their strength (OOK, ASK) and Morse." src="assets/how/lab.png" /></a></p>
+<p><strong>In short:</strong> many simple devices, such as weather sensors and door bells, work
+like this. The LAB page of the
+<a href="https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals">Windows app</a>
+reads the signals of a small
+<a href="https://github.com/richtoy/esp32-adf4351-lab">test transmitter</a> you can build
+yourself. It is a good place to see each step of a digital receiver.</p>
+<p><strong>In the waterfall:</strong> with FSK, two parallel lines, one for 0 and one for 1.
+They come and go together, once for each transmission. With OOK there is only
+one line.</p>
+<p><a href="assets/how/wf-lab.png"><img alt="Test signal (2-FSK): Two parallel lines, one for 0 and one for 1, that come and go together with each transmission." src="assets/how/wf-lab.png" /></a></p>
+<details>
+<summary>For the curious</summary>
+<ul>
+<li>192,000 samples a second. FSK uses the frequency from sample to sample, OOK,
+  ASK and Morse the strength in dB.</li>
+<li>An average over half a symbol lowers the noise. The clock follows the moments
+  at which the signal changes.</li>
+<li>With four levels, a symbol holds two bits, in Gray order: 00, 01, 11, 10.
+  Neighbours differ in one bit only, so a small error costs one bit, not two.</li>
+<li>Frame: <code>AA AA AA AA</code>, sync word <code>2D D4</code>, length, message, CRC-16.</li>
+<li>Source:
+  <a href="https://github.com/richtoy/Etherlark/blob/master/windows/src/dsp/lab.rs">lab.rs</a></li>
+</ul>
+</details>
+<hr />
+<h2 id="things-to-try">Things to Try</h2>
+<ul>
+<li>Record a minute of I/Q data (<a href="recording.html">Recording</a>) and play it back in
+  different modes. The numbers stay the same, only the way they are read
+  changes.</li>
+<li>Listen to an AM station on shortwave in the USB mode. If you tune exactly, it
+  sounds right. A little off, the carrier turns into a whistle.</li>
+<li>Watch the waterfall at 2.4 GHz with a HackRF while a microwave oven runs.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.sections", "navigation.instant", "search.suggest", "search.highlight"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

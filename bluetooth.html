@@ -1,0 +1,1641 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+      
+        <link rel="prev" href="wifi.html">
+      
+      
+        <link rel="next" href="how-it-was-made.html">
+      
+      
+        
+      
+      
+      <link rel="icon" href="assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Bluetooth & Logitech - Etherlark User Manual</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#bluetooth-and-logitech" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="index.html" title="Etherlark User Manual" class="md-header__button md-logo" aria-label="Etherlark User Manual" data-md-component="logo">
+      
+  <img src="assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Etherlark User Manual
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Bluetooth & Logitech
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="index.html" title="Etherlark User Manual" class="md-nav__button md-logo" aria-label="Etherlark User Manual" data-md-component="logo">
+      
+  <img src="assets/logo.png" alt="logo">
+
+    </a>
+    Etherlark User Manual
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="quickstart.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="setup.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & Setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="ui-overview.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="sdr-source.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SDR Source
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="fft.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FFT & Waterfall Display
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="demodulation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Signal Demodulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How It Works
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How It Works
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-it-works.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From the Air to the Screen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-demodulators-work.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How the Demodulators Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decoders of This Fork
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Decoders of This Fork
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="decoders.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="fm-stations.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FM Stereo, RDS & Stations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="dab.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DAB+ Digital Radio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="wifi.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wi-Fi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bluetooth & Logitech
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="bluetooth.html" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bluetooth & Logitech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-view-do-i-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which View Do I Need?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#getting-started" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting Started
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Getting Started">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-are-there-ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why Are There Ranges?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#low-energy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Low Energy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connections
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#classic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logitech" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logitech
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reception-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reception Page
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#if-nothing-appears" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If Nothing Appears
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="how-it-was-made.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How This Fork Was Made
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="recording.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Playback
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bookmarks.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bookmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="settings.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="advanced.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Additional Information
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="troubleshooting.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting & FAQs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="about.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_16" >
+        
+          
+          <label class="md-nav__link" for="__nav_16" id="__nav_16_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legal
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="legal/privacy.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="legal/third-party.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-Party Licences of This Fork
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-view-do-i-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which View Do I Need?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#getting-started" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting Started
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Getting Started">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-are-there-ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why Are There Ranges?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#low-energy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Low Energy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connections
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#classic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Classic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logitech" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logitech
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reception-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reception Page
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#if-nothing-appears" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If Nothing Appears
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="bluetooth-and-logitech">Bluetooth and Logitech</h1>
+<p>The <strong>Bluetooth</strong> mode shows Bluetooth devices nearby, and Logitech mice and
+keyboards. It needs a <a href="decoders.html#what-you-need">HackRF</a> with a 2.4 GHz
+antenna, and only receives.</p>
+<p>How it works, in pictures:
+<a href="how-demodulators-work.html#bluetooth-low-energy">Low Energy</a>,
+<a href="how-demodulators-work.html#connections">connections</a>,
+<a href="how-demodulators-work.html#classic-bluetooth">classic</a> and
+<a href="how-demodulators-work.html#logitech-unifying">Logitech</a>.</p>
+<hr />
+<h2 id="which-view-do-i-need">Which View Do I Need?</h2>
+<table>
+<thead>
+<tr>
+<th>You want to see</th>
+<th>View</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phones, watches, trackers and sensors that announce themselves</td>
+<td><a href="#low-energy">Low Energy</a></td>
+</tr>
+<tr>
+<td>A Bluetooth mouse, keyboard or watch while it is in use</td>
+<td><a href="#connections">Connections</a></td>
+</tr>
+<tr>
+<td>A Logitech mouse or keyboard with the <strong>green Logi Bolt</strong> logo</td>
+<td><a href="#connections">Connections</a></td>
+</tr>
+<tr>
+<td>A Logitech mouse or keyboard with the <strong>orange Unifying</strong> star</td>
+<td><a href="#logitech">Logitech</a></td>
+</tr>
+<tr>
+<td>Headphones, speakers and car kits that play music or calls</td>
+<td><a href="#classic">Classic</a></td>
+</tr>
+</tbody>
+</table>
+<p>Many newer Logitech devices can be switched between several computers. The same
+mouse then shows up in <strong>Connections</strong> whether it is linked to its Bolt
+receiver or directly by Bluetooth, because both use Bluetooth Low Energy.</p>
+<hr />
+<h2 id="getting-started">Getting Started</h2>
+<ol>
+<li>Choose the HackRF in the Source tab and press <strong>Start</strong>.</li>
+<li>Choose <strong>Bluetooth</strong> in the <a href="demodulation.html">Demodulation tab</a>.</li>
+<li>Open <strong>Details</strong>, then <strong>Reception</strong>, and tap <strong>Use recommended</strong> next to the
+   gains (amp on, LNA 32 dB, VGA 20 dB). This is only needed once.</li>
+<li>Pick a view, and a channel or range. <strong>Cycle</strong> goes through all of them.</li>
+</ol>
+<p align="center"><img src="./assets/wireless/phone-ble.jpg" alt="The Bluetooth panel on channel 37, with the devices nearby (addresses covered)" width="380px"></p>
+
+<p><strong>Details</strong> opens full-screen pages with the devices or connections, the latest
+packets, and the reception. <strong>Clear</strong> there empties the lists.</p>
+<h3 id="why-are-there-ranges">Why Are There Ranges?</h3>
+<p>Bluetooth and Logitech devices use the whole band from 2400 to 2480 MHz, and
+the HackRF receives 20 MHz of it at once. Except in Low Energy, the band is
+therefore split into four ranges. Bluetooth connections change channel all the
+time, so each range hears about a quarter of the packets of every connection.
+That is enough to find them.</p>
+<hr />
+<h2 id="low-energy">Low Energy</h2>
+<p>Devices announce themselves on three channels: <strong>37</strong>, <strong>38</strong> and <strong>39</strong>. Most
+use all three in turn, so one channel already shows nearly every device.</p>
+<p>A device is listed with its name, or its maker if it sends no name, its address
+and its signal over the noise. Tap it for more: how often it sends, which
+services it offers and which kinds of packets it sent.</p>
+<p>The letter after the address tells what kind it is:</p>
+<table>
+<thead>
+<tr>
+<th>Letter</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>P</strong></td>
+<td>Public: fixed, given by the maker</td>
+</tr>
+<tr>
+<td><strong>S</strong></td>
+<td>Random, but stays the same</td>
+</tr>
+<tr>
+<td><strong>R</strong>, <strong>N</strong></td>
+<td>Private: changes every 15 minutes or so, so one phone can appear more than once</td>
+</tr>
+</tbody>
+</table>
+<p>A device that is connected often stops announcing itself. Look for it in
+<strong>Connections</strong>.</p>
+<hr />
+<h2 id="connections">Connections</h2>
+<p>This view shows Low Energy devices <strong>while they are in use</strong>. The ranges are
+2404-2422, 2424-2442, 2444-2462 and 2460-2478 MHz.</p>
+<p><strong>To find your own mouse or keyboard</strong>, stay on one range, then move the mouse
+or press a few keys. The connection whose <strong>data/s</strong> rises is yours: a mouse or
+keyboard only sends data while it is used.</p>
+<p align="center"><img src="./assets/wireless/phone-connections.jpg" alt="The Connections view: a mouse in use, a keyboard at rest and a weak third connection (addresses covered)" width="380px"></p>
+
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Address</td>
+<td>A random number, new with every connection. It is not the address of the device.</td>
+</tr>
+<tr>
+<td>data/s</td>
+<td>Packets with contents in the last second</td>
+</tr>
+<tr>
+<td>Meeting interval</td>
+<td>How often the two sides meet: every 7.5 ms for a quick mouse, up to 4 s for a sensor</td>
+</tr>
+<tr>
+<td>1 or 2 Mbit/s</td>
+<td>The speed of the connection</td>
+</tr>
+<tr>
+<td>Signal of each side</td>
+<td>The PC, phone or receiver, and the device. The stronger one is often the closer one.</td>
+</tr>
+<tr>
+<td>Name in the title</td>
+<td>A guess from the interval and the length of the packets</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hide keep-alive</strong> on the <strong>Packets</strong> page leaves out empty packets that only
+keep the connection up.</p>
+<p align="center"><img src="./assets/wireless/phone-connections-packets.jpg" alt="The packets of a mouse in use, with Hide keep-alive switched on (addresses covered)" width="380px"></p>
+
+<hr />
+<h2 id="classic">Classic</h2>
+<p>Headphones, speakers and car kits hop over 79 channels, 1600 times a second.
+The view hears 19 channels at once and lists the connections it recognises, with
+the packet types, which tell music, calls and an idle link apart.</p>
+<table>
+<thead>
+<tr>
+<th>Title</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Connection</strong></td>
+<td>A link that carries data, such as music or a call</td>
+</tr>
+<tr>
+<td><strong>Idle connection</strong></td>
+<td>Linked, but hardly any packet carries data</td>
+</tr>
+<tr>
+<td><strong>Calling this device</strong></td>
+<td>Some device is trying to reach the one with this address</td>
+</tr>
+<tr>
+<td><strong>Looking for devices</strong></td>
+<td>A search for anything nearby</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Question marks in an address</strong> stand for the parts that can't be received. An
+address has six bytes. A connection sends the last three directly, and the app
+can usually work out a fourth from the checksums. The first two are never sent
+and always stay <strong>??</strong>. Three pairs of question marks mean that the fourth byte
+isn't known yet, which is common for idle connections. Names are not sent in the
+clear either.</p>
+<hr />
+<h2 id="logitech">Logitech</h2>
+<p>Logitech mice and keyboards with a <strong>Unifying</strong> receiver (orange star) don't
+use Bluetooth, but a radio of their own at 2 Mbit/s on 24 channels between 2405
+and 2474 MHz.</p>
+<p><strong>Move the mouse or press a key</strong>: at rest the devices send nothing. With
+<strong>Cycle</strong>, the app stays on a range while a device is in use there, and moves on
+30 seconds after the last key or movement.</p>
+<p>The list shows whether it is a mouse or a keyboard, its address, channel and
+signal, and how often packets are sent. A combined keyboard and touchpad shows
+as "Keyboard with touchpad or mouse". Tap an entry for the signal of its
+receiver, repeated packets and the packet types. Devices whose addresses start with the same four bytes belong
+to the same receiver. An address that ends in <strong>00</strong> is the receiver's own.</p>
+<p><strong>Hide keep-alive and ACK</strong> leaves out packets that only keep the connection up
+or confirm another packet. The counts in the list still include them.</p>
+<p><strong>Reconnecting</strong> can show for a moment when a device wakes up and calls its
+receiver.</p>
+<hr />
+<h2 id="reception-page">Reception Page</h2>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Noise</strong></td>
+<td>The background level</td>
+</tr>
+<tr>
+<td><strong>Decoder load</strong></td>
+<td>Share of a processor core in use. Connections and Logitech need the most: about 50-70 % on a Pixel 8 Pro.</td>
+</tr>
+<tr>
+<td><strong>Blocks lost</strong></td>
+<td>Should stay at 0. If it rises, the phone can't keep up and packets are missing.</td>
+</tr>
+<tr>
+<td><strong>Time per channel while cycling</strong></td>
+<td>0.5, 1, 2 or 5 seconds</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The views show the kind, length, timing and strength of packets. They don't
+  show or keep what is typed, how a mouse moves, or any sound. Most connections
+  are encrypted.</li>
+<li>In <strong>Low Energy</strong>, additional data that newer devices send on other channels
+  is not received.</li>
+<li>If two devices send at the same moment, one or both packets are lost. Near a
+  busy Wi-Fi network some loss is normal.</li>
+</ul>
+<hr />
+<h2 id="if-nothing-appears">If Nothing Appears</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nothing in Logitech</td>
+<td>Use the device while you look. If its logo is green, choose <strong>Connections</strong>.</td>
+</tr>
+<tr>
+<td>Nothing in Connections</td>
+<td>Use the device. If it was idle for a while, wait a few seconds.</td>
+</tr>
+<tr>
+<td>A device is missing from Low Energy</td>
+<td>It may be connected: look in <strong>Connections</strong>.</td>
+</tr>
+<tr>
+<td>Packets come and go with <strong>Cycle</strong></td>
+<td>Choose one range and stay on it.</td>
+</tr>
+<tr>
+<td>Blocks lost rises</td>
+<td>Close other apps and let the phone cool down.</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.sections", "navigation.instant", "search.suggest", "search.highlight"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
