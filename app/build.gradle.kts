@@ -8,6 +8,16 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
 }
 
+// The commit this build is made from, such as "848a929", with "-dirty" after it if tracked files were
+// changed since. Shown in the About tab; empty when built without Git, for example from a source archive.
+val gitCommit: String = runCatching {
+    providers.exec {
+        workingDir = rootDir
+        commandLine("git", "describe", "--always", "--dirty", "--exclude", "*", "--abbrev=7")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+
 android {
     namespace = "com.mantz_it.rfanalyzer"
     compileSdk {
@@ -20,8 +30,13 @@ android {
         applicationId = "io.github.richtoy.etherlark"
         minSdk = 28
         targetSdk = 37
-        versionCode = 20304   // major·10000 + minor·100 + number of the upload (2.3beta1 = 20301, 2.3 = 20302, 2.3.1 = 20303, 2.3.2 = 20304)
-        versionName = "2.3.2"
+        // Etherlark counts its own versions. Android only installs an update whose versionCode is not
+        // lower, so it goes up by one with each release (it started above RF Analyzer 2.3.2's 20304).
+        versionCode = 20305
+        versionName = "1.0"
+        // The RF Analyzer release that was last merged; adjust it with each merge from upstream.
+        buildConfigField("String", "UPSTREAM_VERSION", "\"2.3.2\"")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -40,7 +55,6 @@ android {
         }
         create("foss") {
             dimension = "distribution"
-            versionNameSuffix = "-foss"
             buildConfigField("boolean", "IS_FOSS", "true")
             buildConfigField("boolean", "DIGITAL_LAUNCHED", "false") // never shown in this build anyway
             resValue("string", "flavor_name", "FOSS")
