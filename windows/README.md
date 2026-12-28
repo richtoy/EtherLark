@@ -34,6 +34,9 @@ recordings go to `%USERPROFILE%\Etherlark recordings` by default. Settings and r
 the app was called Etherlark are taken over at the first start; the old settings folder,
 `%APPDATA%\RFAnalyzer`, stays as a backup.
 
+The window is drawn with DirectX 12, or with Vulkan on a PC without it. If it doesn't open, set the
+environment variable `WGPU_BACKEND` to `gl` (OpenGL) or `vulkan` before starting the program.
+
 ### SDR drivers
 - **RTL-SDR (incl. Blog V4)**: install the WinUSB driver once with [Zadig](https://zadig.akeo.ie/)
   (Options > List all devices, pick "Bulk-In, Interface (Interface 0)", WinUSB, Replace driver).

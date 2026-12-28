@@ -69,16 +69,36 @@ pub fn log_line(line: &str) {
     }
 }
 
-/// Renderer setup: wgpu's primary backends only (DX12 or Vulkan on Windows). By default
-/// egui-wgpu also creates an OpenGL instance as a fallback; tearing that down on exit
-/// sometimes panicked inside wgpu-hal (gles/wgl.rs, "The operation completed successfully"),
-/// so the app exited with code 101 after its settings were saved. WGPU_BACKEND=gl still
-/// selects OpenGL on a machine that needs it.
+/// Which graphics interfaces wgpu may use. On Windows that is DirectX 12 alone when the PC has a
+/// graphics card for it, and otherwise wgpu's primary ones (DX12 and Vulkan). With both allowed wgpu
+/// loads every Vulkan driver and may pick it, and Intel's crashed the app at its start (UHD Graphics
+/// 630, igvk64.dll 31.0.101.2145). So look for DX12 in an instance of its own, without Vulkan.
+/// WGPU_BACKEND (dx12, vulkan, gl) overrules the choice.
+fn graphics_backends() -> eframe::wgpu::Backends {
+    use eframe::wgpu::{Backends, DeviceType, Instance, InstanceDescriptor};
+    if let Some(chosen) = Backends::from_env() {
+        return chosen;
+    }
+    if cfg!(windows) {
+        let mut descriptor = InstanceDescriptor::new_without_display_handle();
+        descriptor.backends = Backends::DX12;
+        let adapters = pollster::block_on(Instance::new(descriptor).enumerate_adapters(Backends::DX12));
+        // Windows always offers a software renderer (type Cpu); a card with only Vulkan is faster
+        if adapters.iter().any(|a| a.get_info().device_type != DeviceType::Cpu) {
+            return Backends::DX12;
+        }
+    }
+    Backends::PRIMARY
+}
+
+/// Renderer setup, without OpenGL: by default egui-wgpu also creates an OpenGL instance as a
+/// fallback; tearing that down on exit sometimes panicked inside wgpu-hal (gles/wgl.rs, "The
+/// operation completed successfully"), so the app exited with code 101 after its settings were
+/// saved. WGPU_BACKEND=gl still selects OpenGL on a machine that needs it.
 fn gpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
     let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends =
-        eframe::wgpu::Backends::from_env().unwrap_or(eframe::wgpu::Backends::PRIMARY);
+    setup.instance_descriptor.backends = graphics_backends();
     WgpuConfiguration {
         wgpu_setup: WgpuSetup::CreateNew(setup),
         ..Default::default()
