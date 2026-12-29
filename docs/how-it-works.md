@@ -1,5 +1,7 @@
 # How It Works
 
+[Manual contents](./index.md)
+
 Radio signals are all around you, and you can't see or hear any of them. This
 page shows how a small USB radio and some software make them visible and audible.
 You need no knowledge of radio to follow it.

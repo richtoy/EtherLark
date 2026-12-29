@@ -1,5 +1,7 @@
 # Recording
 
+[Manual contents](./index.md)
+
 The **Recording** feature allows you to capture IQ (In-phase/Quadrature) data:
 either the raw samples of your SDR, or the demodulator's baseband (just the
 channel). The data is saved in a file, which can later be replayed using the

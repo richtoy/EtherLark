@@ -1,5 +1,7 @@
 # User Interface
 
+[Manual contents](./index.md)
+
 The app is designed to give you interactive insights into radio signals,
 whether you are analyzing live signals from an SDR or replaying recorded IQ
 data. The user interface is structured to provide both **real-time spectrum

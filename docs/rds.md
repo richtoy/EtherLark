@@ -5,11 +5,12 @@ search:
 
 # RDS (Broadcast FM)
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. Etherlark has its own RDS decoder: see
-    [FM Stereo, RDS and Station Scan](./fm-stations.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. Etherlark has its own RDS decoder: see
+> [FM Stereo, RDS and Station Scan](./fm-stations.md).
 
 **RDS** (Radio Data System) is the data signal FM broadcast stations send along
 with their programme: the station name your car radio shows, the radio text
@@ -65,7 +66,7 @@ one).
 
 By hand: select **FM (wide)** in the Demodulation tab, switch on
 **Stereo & RDS** and tune to a station (see
-[Stereo & RDS](./demodulation.md#stereo-rds)). RDS needs a reasonably strong
+[Stereo & RDS](./demodulation.md#stereo--rds)). RDS needs a reasonably strong
 signal; the station name usually appears within a few seconds.
 
 ---
@@ -78,7 +79,7 @@ rows and cards mean.
 
 ### Overview
 
-<p align="center"><img src="./assets/rds/overview.png" alt="The RDS Overview: the ticker with SWR1 RLP's radio text, the station being received on top, five stations known from its announcements" width="460px"></p>
+<p align="center"><a href="./assets/rds/overview.png"><img src="./assets/rds/overview.png" alt="The RDS Overview: the ticker with SWR1 RLP's radio text, the station being received on top, five stations known from its announcements" width="460px"></a></p>
 
 While RDS is received, the **ticker** shows the station you are listening to:
 its name, PI code, programme type, the traffic flags, and its radio text.
@@ -92,7 +93,7 @@ the summary counts them ("5 known from other stations"). Sort by **Last heard**,
 
 ### A station
 
-<p align="center"><img src="./assets/rds/row_open.png" alt="SWR1 RLP opened: programme, traffic, content and clock, the Details and Tune buttons, and the sections Traffic messages, Other networks and Groups" width="460px"></p>
+<p align="center"><a href="./assets/rds/row_open.png"><img src="./assets/rds/row_open.png" alt="SWR1 RLP opened: programme, traffic, content and clock, the Details and Tune buttons, and the sections Traffic messages, Other networks and Groups" width="460px"></a></p>
 
 Tap a station to open it:
 
@@ -113,11 +114,11 @@ Tap a station to open it:
 (RadioText+, RDS-TMC, …) and its **TMC** service: the provider, the location
 table, the service ID and the other stations that carry the same service.
 
-<p align="center"><img src="./assets/rds/details.png" alt="The details page of SWR1 RLP" width="460px"></p>
+<p align="center"><a href="./assets/rds/details.png"><img src="./assets/rds/details.png" alt="The details page of SWR1 RLP" width="460px"></a></p>
 
 ### Traffic messages (TMC)
 
-<p align="center"><img src="./assets/rds/traffic.png" alt="Traffic messages of SWR1 RLP, one opened: object on the road, danger, urgent, for one hour" width="460px"></p>
+<p align="center"><a href="./assets/rds/traffic.png"><img src="./assets/rds/traffic.png" alt="Traffic messages of SWR1 RLP, one opened: object on the road, danger, urgent, for one hour" width="460px"></a></p>
 
 Each line is one message: the event in words ("exit slip road closed", "18
 broken down vehicle(s). Danger") and the **location** code it applies to. Tap a
@@ -133,7 +134,7 @@ disappears when it expires or isn't repeated for half an hour.
 
 ### Groups
 
-<p align="center"><img src="./assets/rds/raw.png" alt="RDS groups in the Raw view: station name, other networks, radio text, TMC and application announcements" width="460px"></p>
+<p align="center"><a href="./assets/rds/raw.png"><img src="./assets/rds/raw.png" alt="RDS groups in the Raw view: station name, other networks, radio text, TMC and application announcements" width="460px"></a></p>
 
 The **Raw** view shows every group as a card: its type and what it said ("0A
 Traffic programme · Music · Name SWR1 RLP"). There are about 11 per second, so

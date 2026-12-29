@@ -5,11 +5,12 @@ search:
 
 # PSK31
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 PSK31 is a keyboard-to-keyboard chat mode of radio amateurs: two stations type
 to each other in real time, letter by letter, with a signal only about 60 Hz
@@ -92,7 +93,7 @@ appears about two seconds after it was sent.
 
 ## Controls in the Demodulation Tab
 
-<p align="center"><img src="./assets/psk31/psk31_controls.png" alt="PSK31 settings in the Demodulation tab: symbol rate Auto, capture width 200 Hz" width="400px"></p>
+<p align="center"><a href="./assets/psk31/psk31_controls.png"><img src="./assets/psk31/psk31_controls.png" alt="PSK31 settings in the Demodulation tab: symbol rate Auto, capture width 200 Hz" width="400px"></a></p>
 
 - **Channel Frequency**: put it on the signal. It doesn't have to be exact:
   RF Analyzer decodes the PSK signal nearest to it within the capture width and
@@ -121,7 +122,7 @@ The received text shows up in the [Digital tab](./digital-tab.md). That page
 explains the controls all modes share; here is what is special about PSK31 (and
 RTTY, which works the same way).
 
-<p align="center"><img src="./assets/psk31/psk31_ticker.png" alt="The PSK31 ticker: Receiving 17 s, 80 characters, and the text being received" width="460px"></p>
+<p align="center"><a href="./assets/psk31/psk31_ticker.png"><img src="./assets/psk31/psk31_ticker.png" alt="The PSK31 ticker: Receiving 17 s, 80 characters, and the text being received" width="460px"></a></p>
 
 While PSK31 is received, the **ticker** above the list shows the text as it
 comes in, the newest line at the bottom. Its first line says how long the
@@ -134,7 +135,7 @@ the symbol rate), the **transmission** becomes a row of the Overview: its start
 time, the callsigns RF Analyzer recognized and the beginning of the text, with
 ⏎ marking line breaks. Tap a row to open it:
 
-<p align="center"><img src="./assets/psk31/psk31_opened.png" alt="A transmission of HB9BFM to G3WGE opened: the text, From and To with flags, length, symbol rate and frequency" width="460px"></p>
+<p align="center"><a href="./assets/psk31/psk31_opened.png"><img src="./assets/psk31/psk31_opened.png" alt="A transmission of HB9BFM to G3WGE opened: the text, From and To with flags, length, symbol rate and frequency" width="460px"></a></p>
 
 - the whole **text**, callsigns highlighted,
 - **From** and **To** with the country flag,

@@ -1,5 +1,7 @@
 # Quick Start
 
+[Manual contents](./index.md)
+
 The following YouTube video explains how to set up your SDR with RF Analyzer,
 the app that Etherlark is based on. The steps are the same:
 

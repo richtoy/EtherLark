@@ -1,5 +1,7 @@
 # Bluetooth and Logitech
 
+[Manual contents](./index.md)
+
 The **Bluetooth** mode shows Bluetooth devices nearby, and Logitech mice and
 keyboards. It needs a [HackRF](./decoders.md#what-you-need) with a 2.4 GHz
 antenna, and only receives.
@@ -36,7 +38,7 @@ receiver or directly by Bluetooth, because both use Bluetooth Low Energy.
    gains (amp on, LNA 32 dB, VGA 20 dB). This is only needed once.
 4. Pick a view, and a channel or range. **Cycle** goes through all of them.
 
-<p align="center"><img src="./assets/wireless/phone-ble.jpg" alt="The Bluetooth panel on channel 37, with the devices nearby (addresses covered)" width="380px"></p>
+<p align="center"><a href="./assets/wireless/phone-ble.jpg"><img src="./assets/wireless/phone-ble.jpg" alt="The Bluetooth panel on channel 37, with the devices nearby (addresses covered)" width="380px"></a></p>
 
 **Details** opens full-screen pages with the devices or connections, the latest
 packets, and the reception. **Clear** there empties the lists.
@@ -82,7 +84,7 @@ This view shows Low Energy devices **while they are in use**. The ranges are
 or press a few keys. The connection whose **data/s** rises is yours: a mouse or
 keyboard only sends data while it is used.
 
-<p align="center"><img src="./assets/wireless/phone-connections.jpg" alt="The Connections view: a mouse in use, a keyboard at rest and a weak third connection (addresses covered)" width="380px"></p>
+<p align="center"><a href="./assets/wireless/phone-connections.jpg"><img src="./assets/wireless/phone-connections.jpg" alt="The Connections view: a mouse in use, a keyboard at rest and a weak third connection (addresses covered)" width="380px"></a></p>
 
 | Value | Meaning |
 |---|---|
@@ -96,7 +98,7 @@ keyboard only sends data while it is used.
 **Hide keep-alive** on the **Packets** page leaves out empty packets that only
 keep the connection up.
 
-<p align="center"><img src="./assets/wireless/phone-connections-packets.jpg" alt="The packets of a mouse in use, with Hide keep-alive switched on (addresses covered)" width="380px"></p>
+<p align="center"><a href="./assets/wireless/phone-connections-packets.jpg"><img src="./assets/wireless/phone-connections-packets.jpg" alt="The packets of a mouse in use, with Hide keep-alive switched on (addresses covered)" width="380px"></a></p>
 
 ---
 

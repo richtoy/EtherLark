@@ -1,5 +1,7 @@
 # About the App
 
+[Manual contents](./index.md)
+
 Etherlark is a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
 Dennis Mantz. It is an open source spectrum analyzer that lets you use your
 SDR hardware together with an Android device. A detailed description

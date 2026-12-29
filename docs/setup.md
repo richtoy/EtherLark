@@ -1,5 +1,7 @@
 # Installation & Setup
 
+[Manual contents](./index.md)
+
 This section explains how to install the Etherlark app and connect a source
 for RF signals. Details about the configuration of the SDR can be found in the
 section [SDR Source](./sdr-source.md).
@@ -34,7 +36,7 @@ The SDR is connected via USB to your Android device using a
 received such an adapter with your phone as it is usually used to transfer data
 from your old phone to the new one.
 
-![](./assets/tutorial_connect_sdr.png)
+[![](./assets/tutorial_connect_sdr.png)](./assets/tutorial_connect_sdr.png)
 
 When the analyzer starts with the SDR for the first time, Android asks whether
 Etherlark may access the USB device. Check **Always open Etherlark when …

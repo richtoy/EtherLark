@@ -1,5 +1,7 @@
 # Wi-Fi
 
+[Manual contents](./index.md)
+
 The **WiFi** mode listens to Wi-Fi channels and shows which networks and devices
 are around, how strong they are, and how busy each channel is. It helps to find
 a free channel for your own router, or to see why a network is slow. It needs a
@@ -20,7 +22,7 @@ How it works, in pictures: [Wi-Fi](./how-demodulators-work.md#wi-fi).
 5. Leave **Scan all channels** on to see the whole band, or pick a channel to
    stay on it.
 
-<p align="center"><img src="./assets/wireless/phone-wifi.jpg" alt="The WiFi panel scanning the 2.4 GHz band (names covered)" width="380px"></p>
+<p align="center"><a href="./assets/wireless/phone-wifi.jpg"><img src="./assets/wireless/phone-wifi.jpg" alt="The WiFi panel scanning the 2.4 GHz band (names covered)" width="380px"></a></p>
 
 | Band | Channels |
 |---|---|
@@ -61,7 +63,7 @@ in **Details** empties it.
 
 These are under **Details**, **Channels**:
 
-<p align="center"><img src="./assets/wireless/phone-wifi-channels.jpg" alt="The Channels page: channel use, packets, reception and settings" width="380px"></p>
+<p align="center"><a href="./assets/wireless/phone-wifi-channels.jpg"><img src="./assets/wireless/phone-wifi-channels.jpg" alt="The Channels page: channel use, packets, reception and settings" width="380px"></a></p>
 
 - **Threshold**: how far a signal must rise above the noise to be examined. The
   default is 8 dB at 2.4 GHz and 5 dB at 5 GHz. A lower value finds weaker

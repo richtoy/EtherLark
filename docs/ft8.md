@@ -5,11 +5,12 @@ search:
 
 # FT8
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 FT8 is the most widely used digital mode in amateur radio. Radio amateurs use it
 to make contacts over long distances with modest equipment: a few watts and a
@@ -98,7 +99,7 @@ pick a band (later, **Start** starts the band you used last). RF Analyzer tunes
 to the band's FT8 frequency, selects the FT8 mode and starts the analyzer. Don't forget to select and set up your source
 first (for example a KiwiSDR) in the Source tab.
 
-<p align="center"><img src="./assets/ft8/quickstart.png" alt="FT8 bands in the presets" width="300px"></p>
+<p align="center"><a href="./assets/ft8/quickstart.png"><img src="./assets/ft8/quickstart.png" alt="FT8 bands in the presets" width="300px"></a></p>
 
 You can also set it up by hand: select **FT8** as the demodulation mode in the
 Demodulation tab and set the channel frequency to the band's FT8 frequency.
@@ -111,7 +112,7 @@ finds the timing, so give it up to half a minute.
 
 ## Controls in the Demodulation Tab
 
-<p align="center"><img src="./assets/ft8/demodulation_tab.jpg" alt="Demodulation tab in FT8 mode, with the timing indicator in the top right corner" width="400px"></p>
+<p align="center"><a href="./assets/ft8/demodulation_tab.jpg"><img src="./assets/ft8/demodulation_tab.jpg" alt="Demodulation tab in FT8 mode, with the timing indicator in the top right corner" width="400px"></a></p>
 
 - **Channel Frequency**: the FT8 frequency of the band (the dial frequency).
   The channel is the grey area in the spectrum, 3 kHz wide, starting at this
@@ -142,7 +143,7 @@ weak signals. Three things can throw the timing off:
 You choose how RF Analyzer handles this with **FT8 Timing** in the Demodulation
 tab:
 
-<p align="center"><img src="./assets/ft8/timing_controls.png" alt="The three FT8 timing modes" width="400px"></p>
+<p align="center"><a href="./assets/ft8/timing_controls.png"><img src="./assets/ft8/timing_controls.png" alt="The three FT8 timing modes" width="400px"></a></p>
 
 - **Automatic** (recommended, the default): RF Analyzer finds the periods from
   the signals themselves. It watches where in the 15-second cycle transmissions
@@ -173,7 +174,7 @@ While FT8 is running, the top right corner of the spectrum shows the timing
 indicator. It shows where in the 15-second cycle transmissions start, and
 whether that fits the timing in use:
 
-<p align="center"><img src="./assets/ft8/timing_indicator.png" alt="The FT8 timing indicator, with numbered parts" width="430px"></p>
+<p align="center"><a href="./assets/ft8/timing_indicator.png"><img src="./assets/ft8/timing_indicator.png" alt="The FT8 timing indicator, with numbered parts" width="430px"></a></p>
 
 1. **Timing mode and correction**: *Auto: searching* while Automatic is still
    looking for the periods, *Auto: locked* once decoded messages confirm them,
@@ -200,24 +201,24 @@ nominal start, so the peak is narrow.
 
 ### Examples
 
-<p align="center"><img src="./assets/ft8/timing_searching.png" alt="Auto: searching, the peak 2 s right of the centre line"></p>
+<p align="center"><a href="./assets/ft8/timing_searching.png"><img src="./assets/ft8/timing_searching.png" alt="Auto: searching, the peak 2 s right of the centre line"></a></p>
 
 **Automatic, just started.** This is a recording made with a phone clock that
 was 2 seconds fast. The transmissions start 2 seconds late, at the edge of the
 search band. Only some of them can be decoded, and their DT is +2.07 s.
 
-<p align="center"><img src="./assets/ft8/timing_locked.png" alt="Auto: locked, the peak on the centre line"></p>
+<p align="center"><a href="./assets/ft8/timing_locked.png"><img src="./assets/ft8/timing_locked.png" alt="Auto: locked, the peak on the centre line"></a></p>
 
 **One period later**, Automatic has found the error and corrects it by -1.97 s.
 The peak sits on the centre line and DT is +0.10 s.
 
-<p align="center"><img src="./assets/ft8/timing_manual_off.png" alt="Manual with a wrong offset: the red peak is outside the band"></p>
+<p align="center"><a href="./assets/ft8/timing_manual_off.png"><img src="./assets/ft8/timing_manual_off.png" alt="Manual with a wrong offset: the red peak is outside the band"></a></p>
 
 **Manual with a wrong setting** (+4.35 s): the peak is outside the search band
 and red, so nothing is decoded. For a while, the DT line still shows the last
 decodes, recalculated for the new setting: +6.42 s.
 
-<p align="center"><img src="./assets/ft8/timing_manual_good.png" alt="Manual set correctly: the peak on the centre line"></p>
+<p align="center"><a href="./assets/ft8/timing_manual_good.png"><img src="./assets/ft8/timing_manual_good.png" alt="Manual set correctly: the peak on the centre line"></a></p>
 
 **Manual, set correctly** (-1.94 s): the peak is back on the centre line.
 
@@ -238,7 +239,7 @@ after the period ends, and the rows they update flash.
 
 ### Overview
 
-<p align="center"><img src="./assets/ft8/overview.png" alt="FT8 Overview: 95 calls, the continents and the best SNR in the header, one row per station with its flag, callsign and last message" width="460px"></p>
+<p align="center"><a href="./assets/ft8/overview.png"><img src="./assets/ft8/overview.png" alt="FT8 Overview: 95 calls, the continents and the best SNR in the header, one row per station with its flag, callsign and last message" width="460px"></a></p>
 
 The **Overview** lists every station heard transmitting ("Calls"), the most
 recently heard first. Each row shows the country flag (from the callsign
@@ -257,7 +258,7 @@ A station only gets a row for messages it sent. A station that is only called by
 others has none, nor do free-text and telemetry messages, which carry no
 sender.
 
-<p align="center"><img src="./assets/ft8/station.png" alt="A station opened: country, grid square, SNR, Δt, last called station, frequency and how often it was heard, the buttons Details, Map and QRZ.com, and its latest messages" width="460px"></p>
+<p align="center"><a href="./assets/ft8/station.png"><img src="./assets/ft8/station.png" alt="A station opened: country, grid square, SNR, Δt, last called station, frequency and how often it was heard, the buttons Details, Map and QRZ.com, and its latest messages" width="460px"></a></p>
 
 Tap a station to open it:
 
@@ -278,7 +279,7 @@ ones it sent and the ones addressed to it - with their SNR. Tap one to open it.
 
 ### Raw
 
-<p align="center"><img src="./assets/ft8/raw.png" alt="FT8 messages in the Raw view" width="460px"></p>
+<p align="center"><a href="./assets/ft8/raw.png"><img src="./assets/ft8/raw.png" alt="FT8 messages in the Raw view" width="460px"></a></p>
 
 The **Raw** view shows every decoded message as a one-line card, newest first:
 
@@ -290,7 +291,7 @@ The **Raw** view shows every decoded message as a one-line card, newest first:
   transmission began. Green within ±0.5 s, amber within ±1.5 s, red beyond.
 - the time the transmission started.
 
-<p align="center"><img src="./assets/ft8/card.png" alt="An FT8 message opened: From and To with their countries, the exchange R-19, the frequency" width="460px"></p>
+<p align="center"><a href="./assets/ft8/card.png"><img src="./assets/ft8/card.png" alt="An FT8 message opened: From and To with their countries, the exchange R-19, the frequency" width="460px"></a></p>
 
 Tap a card to see both stations with their countries, the **Exchange** (the
 report or grid square), the grid square's position, the message **Type**, the
@@ -322,7 +323,7 @@ The **Map** shows every station that sent a grid square, at the centre of its
 grid square, so the position is only accurate to about 100 km. Tap a station to
 see its details and its recent messages with their SNR:
 
-<p align="center"><img src="./assets/ft8/map_popup.png" alt="The map popup of GJ0KYZ in Jersey: country, grid, SNR, Δt, last called, frequency and recent messages" width="300px"></p>
+<p align="center"><a href="./assets/ft8/map_popup.png"><img src="./assets/ft8/map_popup.png" alt="The map popup of GJ0KYZ in Jersey: country, grid, SNR, Δt, last called, frequency and recent messages" width="300px"></a></p>
 
 ---
 

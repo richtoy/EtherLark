@@ -1,5 +1,7 @@
 # Privacy
 
+[Manual contents](../index.md)
+
 *Last updated: December 27, 2026*
 
 This page is about Etherlark for Android and Windows, as built from

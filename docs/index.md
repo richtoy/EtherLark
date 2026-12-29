@@ -11,11 +11,39 @@
   </div>
 </div>
 
+## Contents
+
+- [Quick Start](./quickstart.md)
+- [Installation & Setup](./setup.md)
+- [User Interface](./ui-overview.md)
+- [SDR Source](./sdr-source.md)
+- [FFT & Waterfall Display](./fft.md)
+- [Signal Demodulation](./demodulation.md)
+- How It Works
+    - [From the Air to the Screen](./how-it-works.md)
+    - [How the Demodulators Work](./how-demodulators-work.md)
+- Decoders of This Fork
+    - [Overview](./decoders.md)
+    - [FM Stereo, RDS & Stations](./fm-stations.md)
+    - [DAB+ Digital Radio](./dab.md)
+    - [Wi-Fi](./wifi.md)
+    - [Bluetooth & Logitech](./bluetooth.md)
+    - [How This Fork Was Made](./how-it-was-made.md)
+- [Recording & Playback](./recording.md)
+- [Bookmarks](./bookmarks.md)
+- [App Settings](./settings.md)
+- [Additional Information](./advanced.md)
+- [Troubleshooting & FAQs](./troubleshooting.md)
+- [About](./about.md)
+- Legal
+    - [Privacy](./legal/privacy.md)
+    - [Third-Party Licences of This Fork](./legal/third-party.md)
+
 ## How It Works
 
 New to radio? This is what happens between the antenna and your screen:
 
-[![From the air to your screen: The antenna hears everything at once. The SDR amplifies, tunes and measures a slice of the spectrum. Its output is I/Q data, two numbers for each moment. From it the app makes the spectrum, sound, text, digital radio, network lists and measurements.](assets/how/overview.png)](./how-it-works.md)
+[![From the air to your screen: The antenna hears everything at once. The SDR amplifies, tunes and measures a slice of the spectrum. Its output is I/Q data, two numbers for each moment. From it the app makes the spectrum, sound, text, digital radio, network lists and measurements.](assets/how/overview.png)](assets/how/overview.png)
 
 [How It Works](./how-it-works.md) explains it step by step, without assuming
 that you know anything about radio.
@@ -46,8 +74,8 @@ This video shows RF Analyzer, the app that Etherlark is based on.
   - Automatically synchronize with online lists (EiBi DB, POTA & SOTA Spots)
 
 <p float="left">
-  <img src="./assets/rtlsdr_source_tab.png" width="45%" />
-  <img src="./assets/rtlsdr_demodulation_tab_fm.png" width="45%" />
+  <a href="./assets/rtlsdr_source_tab.png"><img src="./assets/rtlsdr_source_tab.png" width="45%" /></a>
+  <a href="./assets/rtlsdr_demodulation_tab_fm.png"><img src="./assets/rtlsdr_demodulation_tab_fm.png" width="45%" /></a>
 </p>
 
 ### Added in This Fork

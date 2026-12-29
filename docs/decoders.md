@@ -1,5 +1,7 @@
 # Decoders of This Fork
 
+[Manual contents](./index.md)
+
 Etherlark, a fork of RF Analyzer, adds decoders that run inside the app. They need no
 extension, no account and no internet connection, and they only receive.
 

@@ -1,5 +1,7 @@
 # FM Stereo, RDS and Station Scan
 
+[Manual contents](./index.md)
+
 In the **FM (wide)** mode, this fork plays broadcast stations in stereo, reads
 their **RDS** data (station name, radio text and more) and can scan the whole
 band for stations. All of it runs inside the app, without the Digital

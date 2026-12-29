@@ -1,5 +1,7 @@
 # Etherlark for Windows (x64)
 
+[Etherlark on GitHub](../Readme.md) · [Manual contents](../docs/index.md)
+
 The desktop version of Etherlark, a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
 Dennis Mantz. It is written in Rust (egui). It has the features of the
 Android app and several modes of its own.
@@ -80,7 +82,7 @@ Steady carriers inside the block and signals beside it are filtered out before d
 (`dab/condition.rs`), so a clock spur in a channel doesn't stop it from locking.
 
 ### LAB mode (test signals)
-![LAB mode decoding 4-FSK from ADF Lab](docs/rfa-lab-4fsk.jpg)
+[![LAB mode decoding 4-FSK from ADF Lab](docs/rfa-lab-4fsk.jpg)](docs/rfa-lab-4fsk.jpg)
 
 192 kS/s channel, 1–90 kHz wide. Decodes 2-FSK, 4-FSK, OOK, 4-ASK and Morse:
 - frequency-vs-time and amplitude-vs-time traces (optionally frozen at each burst), eye diagram
@@ -93,10 +95,10 @@ Steady carriers inside the block and signals beside it are filtered out before d
 copies the transmitter's modulation, rate and frequency, and counts the frames that match what was
 sent. It also shows the PLL settings and the frequency error between receiver and transmitter.
 
-![LAB mode decoding Morse, following ADF Lab](docs/rfa-lab-morse.jpg)
+[![LAB mode decoding Morse, following ADF Lab](docs/rfa-lab-morse.jpg)](docs/rfa-lab-morse.jpg)
 
 ### Measure tab
-![Measure tab: ADF Lab hopping over 12 channels, all of them found](docs/rfa-measure-hop.jpg)
+[![Measure tab: ADF Lab hopping over 12 channels, all of them found](docs/rfa-measure-hop.jpg)](docs/rfa-measure-hop.jpg)
 
 Strongest signal (interpolated frequency and level), other peaks in dBc, noise floor, SNR, 99 %
 occupied bandwidth, phase noise at 1 k/10 k/100 k/1 MHz offsets, optional 1 s max hold, and a
@@ -107,7 +109,7 @@ many of the transmitter's channels were seen. A step-by-step guide with the tran
 [ADF Lab user manual](https://github.com/richtoy/esp32-adf4351-lab/blob/main/docs/USER_MANUAL.md).
 
 ### SA mode (spectrum analyser)
-![SA mode: ADF Lab carrier in a 20 kHz span with three traces, markers, channel power and a limit line](docs/rfa-sa.jpg)
+[![SA mode: ADF Lab carrier in a 20 kHz span with three traces, markers, channel power and a limit line](docs/rfa-sa.jpg)](docs/rfa-sa.jpg)
 
 The other modes always show the whole band the SDR receives (the sample rate); zooming only
 magnifies it. SA mode works like a bench spectrum analyser: you set what to look at, and the
@@ -163,7 +165,7 @@ low gain the floor is set by the converter, not the antenna: raise the gain for 
 recalibrate.
 
 ### WIFI mode (HackRF)
-![WIFI mode scanning 2.4 GHz channels 1-13](docs/rfa-wifi-scan.jpg)
+[![WIFI mode scanning 2.4 GHz channels 1-13](docs/rfa-wifi-scan.jpg)](docs/rfa-wifi-scan.jpg)
 
 1. Choose the HackRF, press **Start** and choose **WIFI**.
 2. Choose 2.4 or 5 GHz. Good gains: amp on, LNA 32, VGA 20. 5 GHz needs an antenna made for it.
@@ -204,7 +206,7 @@ CPU core.
 
 </details>
 
-![WIFI mode on 5 GHz channel 100](docs/rfa-wifi-5ghz.jpg)
+[![WIFI mode on 5 GHz channel 100](docs/rfa-wifi-5ghz.jpg)](docs/rfa-wifi-5ghz.jpg)
 
 Tested live (network names and addresses covered above):
 - 2.4 GHz, original antenna, LNA 16 dB, VGA 30 dB: the home router's 802.11b beacons with WPA2 and a
@@ -236,7 +238,7 @@ instead, to test the decoder with.
 </details>
 
 ### Microscope (inside a Wi-Fi packet)
-![Microscope, step 7 of 8: the dots of one symbol and the bits they stand for](docs/rfa-microscope.jpg)
+[![Microscope, step 7 of 8: the dots of one symbol and the bits they stand for](docs/rfa-microscope.jpg)](docs/rfa-microscope.jpg)
 
 Shows in eight steps how the app gets from a radio signal to the name of a network. It works without
 a radio: the packet is a simulated one with a made-up name, decoded by the decoder of the WIFI mode.
@@ -247,7 +249,7 @@ a radio: the packet is a simulated one with a made-up name, decoded by the decod
 3. **For the curious** opens the numbers behind a step.
 
 ### BT mode (HackRF)
-![BT mode on advertising channel 37](docs/rfa-ble.jpg)
+[![BT mode on advertising channel 37](docs/rfa-ble.jpg)](docs/rfa-ble.jpg)
 
 1. Choose the HackRF with a 2.4 GHz antenna, press **Start** and choose **BT**.
 2. Good gains: amp on, LNA 32, VGA 20.
@@ -279,7 +281,7 @@ channels. Ten are received at once, so about a quarter of the packets. The table
 meetings and the rate. A mouse or keyboard sends contents only while it is used, which tells which
 connection is its. What it could be is a guess from interval and packet length.
 
-![Active Low Energy connections: a mouse and a keyboard with a Logi Bolt receiver](docs/rfa-bt-connections.jpg)
+[![Active Low Energy connections: a mouse and a keyboard with a Logi Bolt receiver](docs/rfa-bt-connections.jpg)](docs/rfa-bt-connections.jpg)
 
 **Classic.** These connections hop over 79 channels 1600 times a second; 19 are watched at once.
 The app counts them as "piconets": a piconet is one device in charge and the devices linked to it.
@@ -289,7 +291,7 @@ some device is trying to reach the one with this address. Question marks in an a
 bytes that are not known: names and the rest of the address are never
 sent in the clear.
 
-![Classic view: music from a phone to headphones, and an idle connection](docs/rfa-bt-classic.jpg)
+[![Classic view: music from a phone to headphones, and an idle connection](docs/rfa-bt-classic.jpg)](docs/rfa-bt-classic.jpg)
 
 **Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
 2474 MHz. The table shows the address, whether it is a mouse or a keyboard, the channel in MHz,
@@ -297,7 +299,7 @@ the signal of the device and of its receiver, and the packet rate. Point at the 
 repeated packets. "Reconnecting" can show for a while when a device wakes up. Cycling stays on a range while a device
 is in use there ("cycle on hold") and goes on 30 s after the last key or movement.
 
-![Logitech view: a Unifying keyboard with touchpad in use](docs/rfa-bt-logitech.jpg)
+[![Logitech view: a Unifying keyboard with touchpad in use](docs/rfa-bt-logitech.jpg)](docs/rfa-bt-logitech.jpg)
 
 Names and addresses are covered in these pictures.
 
@@ -361,9 +363,9 @@ cable outlet; check the levels first (a cable carries strong signals) and start 
    channels have the button too, in the list **Other multiplexes' services**. Their frequencies can take a minute to
    arrive; regional stations are listed without one.
 
-![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](docs/rfa-catv-sweep.jpg)
+[![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](docs/rfa-catv-sweep.jpg)](docs/rfa-catv-sweep.jpg)
 
-![CATV mode locked on a 256-QAM channel: constellation, signal quality and the services in it (names covered)](docs/rfa-catv-lock.jpg)
+[![CATV mode locked on a 256-QAM channel: constellation, signal quality and the services in it (names covered)](docs/rfa-catv-lock.jpg)](docs/rfa-catv-lock.jpg)
 
 In more detail:
 
@@ -450,7 +452,7 @@ unencrypted, so that air traffic control and other aircraft can see them.
 3. Optional: enter your own position for the distances and range rings. It stays in the settings
    file on your PC.
 
-![ADS-B mode with made-up aircraft: the map with range rings, and the table](docs/rfa-adsb.jpg)
+[![ADS-B mode with made-up aircraft: the map with range rings, and the table](docs/rfa-adsb.jpg)](docs/rfa-adsb.jpg)
 
 *(The aircraft in this picture are made up.)*
 
@@ -493,7 +495,7 @@ Shows the messages of pager networks: FLEX at all speeds (1600, 3200 and 6400 bi
    with time, address and text. **Search** filters them.
 3. **Cover texts** hides what the messages say, for example when others can see the screen.
 
-![PAGER mode with made-up messages, texts covered](docs/rfa-pager.jpg)
+[![PAGER mode with made-up messages, texts covered](docs/rfa-pager.jpg)](docs/rfa-pager.jpg)
 
 *(The messages in this picture are made up.)*
 
