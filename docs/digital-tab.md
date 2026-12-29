@@ -5,11 +5,12 @@ search:
 
 # The Digital Tab
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 Everything the [Digital Extension](./digital-extension.md) decodes shows up in
 the **Digital** tab of the control drawer. It shows one mode at a time, in three
@@ -26,7 +27,7 @@ is being received right now or you are looking at what was received yesterday.
 This page explains the controls that all modes share. What a mode's rows, cards
 and fields mean is explained on the mode's own page (⋮ → **Help** opens it).
 
-<p align="center"><img src="./assets/digital/anatomy.png" alt="The Digital tab's Overview while AX.25 is received, with numbered parts" width="460px"></p>
+<p align="center"><a href="./assets/digital/anatomy.png"><img src="./assets/digital/anatomy.png" alt="The Digital tab's Overview while AX.25 is received, with numbered parts" width="460px"></a></p>
 
 1. **Mode button**: which mode is shown. Tap it to show another mode or to start
    one, see [Choosing a Mode](#choosing-a-mode).
@@ -52,8 +53,8 @@ Pull the drawer up to see more rows; the ticker then gets more lines too.
 The **mode button** names the mode whose data is shown. Its look tells you
 whether that mode is being received:
 
-<p align="center"><img src="./assets/digital/header_live.png" alt="Header with a filled mode button: R09 is being received" width="460px"></p>
-<p align="center"><img src="./assets/digital/header_stored.png" alt="Header with an outlined mode button and a clock icon: stored R09 data" width="460px"></p>
+<p align="center"><a href="./assets/digital/header_live.png"><img src="./assets/digital/header_live.png" alt="Header with a filled mode button: R09 is being received" width="460px"></a></p>
+<p align="center"><a href="./assets/digital/header_stored.png"><img src="./assets/digital/header_stored.png" alt="Header with an outlined mode button and a clock icon: stored R09 data" width="460px"></a></p>
 
 - **Filled**: this mode is being received. New packets appear as they come in.
 - **Outlined with a clock icon**: you are looking at stored data. Nothing new
@@ -62,7 +63,7 @@ whether that mode is being received:
 
 Tap the button to open the list of digital modes:
 
-<p align="center"><img src="./assets/digital/mode_sheet.png" alt="The list of digital modes with stored data per mode and the station each one starts" width="380px"></p>
+<p align="center"><a href="./assets/digital/mode_sheet.png"><img src="./assets/digital/mode_sheet.png" alt="The list of digital modes with stored data per mode and the station each one starts" width="380px"></a></p>
 
 Each mode shows its name, what it is used for and how much of it is stored
 ("61 telegrams stored · last 8 min ago"). The mode shown at the moment has a
@@ -76,7 +77,7 @@ check mark. There are three things to do with a mode:
   started yet opens its stations instead.
 - **Tap ›** to choose a station:
 
-<p align="center"><img src="./assets/digital/mode_sheet_stations.png" alt="LoRa's stations: the presets for Germany with their frequencies, Change, and All LoRa bookmarks" width="380px"></p>
+<p align="center"><a href="./assets/digital/mode_sheet_stations.png"><img src="./assets/digital/mode_sheet_stations.png" alt="LoRa's stations: the presets for Germany with their frequencies, Change, and All LoRa bookmarks" width="380px"></a></p>
 
 The stations are the presets of the [Digital Stations](./bookmarks.md#digital-stations)
 list for your country or region (see [Location](./settings.md#location)) and
@@ -96,7 +97,7 @@ the first packet received.
 The mode being received says **Receiving on** and its frequency, and offers
 **Stop** instead of Start:
 
-<p align="center"><img src="./assets/digital/mode_sheet_live.png" alt="The FT8 row while FT8 is received: Receiving on 14.074 MHz, with a Stop button" width="380px"></p>
+<p align="center"><a href="./assets/digital/mode_sheet_live.png"><img src="./assets/digital/mode_sheet_live.png" alt="The FT8 row while FT8 is received: Receiving on 14.074 MHz, with a Stop button" width="380px"></a></p>
 
 A mode the installed RFA Digital can't receive yet - one added to RF Analyzer
 after that version of the extension - says **Needs a newer RFA Digital** and
@@ -160,7 +161,7 @@ above them shows everything the mode receives, whatever section is selected.
 
 ### Sorting
 
-<p align="center"><img src="./assets/digital/sort_menu.png" alt="The sort menu of the FT8 Overview: Last heard, Signal (SNR), Messages, First heard, Callsign" width="460px"></p>
+<p align="center"><a href="./assets/digital/sort_menu.png"><img src="./assets/digital/sort_menu.png" alt="The sort menu of the FT8 Overview: Last heard, Signal (SNR), Messages, First heard, Callsign" width="460px"></a></p>
 
 Tap the **sort control** at the right of the header line to pick the order. The
 options depend on the mode; all have **Last heard** (the default, newest first)
@@ -175,7 +176,7 @@ While the shown mode is being received, the Overview separates what was heard
 in this **session** (since the analyzer was started) from what was heard
 before:
 
-<p align="center"><img src="./assets/digital/before_this_session.png" alt="The AX.25 Packet section: one station heard now, the stations of an earlier session faded below the divider Before this session" width="460px"></p>
+<p align="center"><a href="./assets/digital/before_this_session.png"><img src="./assets/digital/before_this_session.png" alt="The AX.25 Packet section: one station heard now, the stations of an earlier session faded below the divider Before this session" width="460px"></a></p>
 
 Rows not heard in this session are drawn faded below the divider
 **Before this session**. When you look at stored data, nothing is faded, except
@@ -185,7 +186,7 @@ ADS-B aircraft that haven't been heard for five minutes.
 
 Tap a row to open it:
 
-<p align="center"><img src="./assets/ax25/aprs_row_open.png" alt="An APRS station opened: its position, altitude and symbol, the Details, Map and aprs.fi buttons, and its latest frames" width="460px"></p>
+<p align="center"><a href="./assets/ax25/aprs_row_open.png"><img src="./assets/ax25/aprs_row_open.png" alt="An APRS station opened: its position, altitude and symbol, the Details, Map and aprs.fi buttons, and its latest frames" width="460px"></a></p>
 
 - **Facts**: what the row has no room for, as one running text: position,
   type, signal, first heard and so on. "Heard 3 × · first 01:49:04" is how many
@@ -196,7 +197,7 @@ Tap a row to open it:
 - **⋯**: more actions, for example copying the callsign, sharing the object as
   JSON or opening its position in your maps app.
 
-  <p align="center"><img src="./assets/digital/more_menu.png" alt="The more menu of an APRS station" width="200px"></p>
+  <p align="center"><a href="./assets/digital/more_menu.png"><img src="./assets/digital/more_menu.png" alt="The more menu of an APRS station" width="200px"></a></p>
 
 - The **latest messages** of the object, newest first. Tap one to open its card
   right there (see [Raw](#raw) for what a card shows). While a card is open,
@@ -213,7 +214,7 @@ actions and its stored messages: the newest 200, and "Show 200 more" at the end
 reads further back, as far as the object's messages are stored. The back arrow
 or your phone's back gesture returns to the list where you left it.
 
-<p align="center"><img src="./assets/digital/details_page.png" alt="The details page of an R09 vehicle" width="460px"></p>
+<p align="center"><a href="./assets/digital/details_page.png"><img src="./assets/digital/details_page.png" alt="The details page of an R09 vehicle" width="460px"></a></p>
 
 ### The Ticker
 
@@ -240,7 +241,7 @@ affected by the search and filter.
 The Raw view shows every stored packet of the mode as a **card**, newest first
 (⋮ → **Oldest First** reverses the order).
 
-<p align="center"><img src="./assets/ax25/raw.png" alt="AX.25 frames in the Raw view" width="460px"></p>
+<p align="center"><a href="./assets/ax25/raw.png"><img src="./assets/ax25/raw.png" alt="AX.25 frames in the Raw view" width="460px"></a></p>
 
 A closed card has one header line and the content:
 
@@ -256,7 +257,7 @@ A closed card has one header line and the content:
 
 Tap a card to open it:
 
-<p align="center"><img src="./assets/ax25/aprs_card.png" alt="An APRS frame card opened" width="460px"></p>
+<p align="center"><a href="./assets/ax25/aprs_card.png"><img src="./assets/ax25/aprs_card.png" alt="An APRS frame card opened" width="460px"></a></p>
 
 - The time becomes the full date and time, to the millisecond.
 - The **fields** list everything the packet says, including what the header line
@@ -281,7 +282,7 @@ LoRa-APRS stations, FT8 stations (at the centre of their grid square), MeshCore
 and Meshtastic nodes, MeshCom stations, and aircraft. Pagers, R09 vehicles, RDS stations,
 LoRaWAN devices and packet BBSes and nodes send no position.
 
-<p align="center"><img src="./assets/digital/map_controls.jpg" alt="APRS stations in California on the map, with the map controls shown" width="460px"></p>
+<p align="center"><a href="./assets/digital/map_controls.jpg"><img src="./assets/digital/map_controls.jpg" alt="APRS stations in California on the map, with the map controls shown" width="460px"></a></p>
 
 - The first time you open a mode's map, it zooms to what was heard recently
   (in this session while the mode is received, else within a day of the newest).
@@ -317,7 +318,7 @@ Tap the **magnifying glass** to show the filter row. A dot on it means a filter
 is set, also when the row is hidden. The filter applies to all three views, so
 the Map shows exactly what the Overview lists.
 
-<p align="center"><img src="./assets/digital/search.png" alt="The filter row with the search KE6: two APRS stations match" width="460px"></p>
+<p align="center"><a href="./assets/digital/search.png"><img src="./assets/digital/search.png" alt="The filter row with the search KE6: two APRS stations match" width="460px"></a></p>
 
 - **Search**: type part of a callsign, name, address or text. It matches
   anything the decoded data contains, not case-sensitive. The Overview lists the
@@ -328,7 +329,7 @@ the Map shows exactly what the Overview lists.
   custom range with **From** and **To** (date and time). An object is listed
   if it was heard at least once in the range.
 
-  <p align="center"><img src="./assets/digital/time_sheet.png" alt="The time range sheet" width="380px"></p>
+  <p align="center"><a href="./assets/digital/time_sheet.png"><img src="./assets/digital/time_sheet.png" alt="The time range sheet" width="380px"></a></p>
 
 - **Frequency**: a start and end frequency. Useful when you received the same
   mode on several channels, for example FT8 on several bands.
@@ -407,14 +408,14 @@ depends on the mode:
 If the phone can't keep up with the signal, the tab shows a notice over its
 content:
 
-<p align="center"><img src="./assets/digital/overload_notice.png" alt="The notice Processing overload: Samples are dropped - packets may be missed" width="460px"></p>
+<p align="center"><a href="./assets/digital/overload_notice.png"><img src="./assets/digital/overload_notice.png" alt="The notice Processing overload: Samples are dropped - packets may be missed" width="460px"></a></p>
 
 **?** explains what helps (see
 [Processing Overload](./troubleshooting.md#processing-overload)). The second
 button minimizes the notice to a red **!** next to the search button; tap it to
 see the notice again. It disappears half a minute after the overload ends.
 
-<p align="center"><img src="./assets/digital/header_overload.png" alt="The header with the minimized overload notice, a red exclamation mark" width="460px"></p>
+<p align="center"><a href="./assets/digital/header_overload.png"><img src="./assets/digital/header_overload.png" alt="The header with the minimized overload notice, a red exclamation mark" width="460px"></a></p>
 
 ---
 

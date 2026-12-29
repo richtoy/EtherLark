@@ -1,5 +1,7 @@
 # Third-Party Licences of This Fork
 
+[Manual contents](../index.md)
+
 The parts below were added to the Android app by this fork. The app as a whole is distributed under
 the GNU General Public License, version 3 or later (full text at the end). The licences of the
 libraries that the original RF Analyzer uses are on the [About](../about.md) page.

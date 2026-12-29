@@ -1,5 +1,7 @@
 # Settings
 
+[Manual contents](./index.md)
+
 The **Settings** tab lets you customize the app's behavior to your preferences.
 
 ## Location

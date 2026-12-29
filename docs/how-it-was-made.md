@@ -1,5 +1,7 @@
 # How This Fork Was Made
 
+[Manual contents](./index.md)
+
 Everything that Etherlark adds to RF Analyzer was written with an AI assistant,
 [Claude](https://claude.com/claude-code). Richard, who owns the fork, chose what
 to build, connected radios and antennas, tested on the air and decided what went

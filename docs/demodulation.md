@@ -1,5 +1,7 @@
 # Demodulation Tab
 
+[Manual contents](./index.md)
+
 Once you're receiving signals with your SDR or replaying an IQ file, the
 **Demodulation Tab** allows you to actually listen to and fine-tune a specific
 signal. This is where you select the demodulation mode (like AM or FM), adjust
@@ -40,6 +42,8 @@ signature** in the FFT/waterfall. See section [Choosing the Right Demodulation
 Mode](#choosing-the-right-demodulation-mode) for more information.
 
 ---
+
+<a id="stereo--rds"></a>
 
 ## Stereo & RDS
 
@@ -160,7 +164,7 @@ of it is shown in [How the Demodulators Work](./how-demodulators-work.md).
 
 ### AM - Amplitude Modulation
 
-<img alt="AM Example" src="./assets/am.png" style="height: 500px" />
+<a href="./assets/am.png"><img alt="AM Example" src="./assets/am.png" style="height: 500px" /></a>
 
 Used for:
 
@@ -180,7 +184,7 @@ Visual signature:
 
 ### Narrow FM - NFM
 
-<img alt="NFM Example" src="./assets/fm_narrow.png" style="height: 500px" />
+<a href="./assets/fm_narrow.png"><img alt="NFM Example" src="./assets/fm_narrow.png" style="height: 500px" /></a>
 
 Used for:
 
@@ -200,7 +204,7 @@ Visual signature:
 
 ### Wide FM - WFM
 
-<img alt="WFM Example" src="./assets/fm_wide.png" style="height: 500px" />
+<a href="./assets/fm_wide.png"><img alt="WFM Example" src="./assets/fm_wide.png" style="height: 500px" /></a>
 
 Used for:
 
@@ -218,7 +222,7 @@ Visual signature:
 
 ### USB - Upper Sideband
 
-<img alt="USB Example" src="./assets/usb.png" style="height: 500px" />
+<a href="./assets/usb.png"><img alt="USB Example" src="./assets/usb.png" style="height: 500px" /></a>
 
 Used for:
 
@@ -239,7 +243,7 @@ Visual signature:
 
 ### LSB - Lower Sideband
 
-<img alt="LSB Example" src="./assets/lsb.png" style="height: 500px" />
+<a href="./assets/lsb.png"><img alt="LSB Example" src="./assets/lsb.png" style="height: 500px" /></a>
 
 Used for:
 
@@ -255,7 +259,7 @@ Visual signature:
 
 ### CW - Continuous Wave / Morse Code
 
-<img alt="CW Example" src="./assets/morse.png" style="height: 500px" />
+<a href="./assets/morse.png"><img alt="CW Example" src="./assets/morse.png" style="height: 500px" /></a>
 
 Used for:
 

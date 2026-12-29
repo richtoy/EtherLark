@@ -1,5 +1,7 @@
 # Source Tab
 
+[Manual contents](./index.md)
+
 The **Source Tab** is where you choose and configure the signal input. Before
 you can analyze signals, you need to select a **source type** and start the
 analyzer.

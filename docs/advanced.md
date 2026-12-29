@@ -1,5 +1,7 @@
 # Understanding dB, dBm and dBFS
 
+[Manual contents](./index.md)
+
 The decibel (dB) is a logarithmic unit used to express ratios - usually power
 or amplitude ratios - in a compact and human-friendly way. Instead of saying
 "this signal is 10,000 times stronger than that one", you can just say "it's 40

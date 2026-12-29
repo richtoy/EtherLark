@@ -5,11 +5,12 @@ search:
 
 # LoRa
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 LoRa is a radio modulation for long range at very low power. Small battery
 devices use it to send a few bytes over several kilometres, and several popular
@@ -97,7 +98,7 @@ sets its bandwidth and starts the analyzer; the Overview shows the section of
 the first frame received. Select
 and set up your source first in the Source tab.
 
-<p align="center"><img src="./assets/lora/quickstart.png" alt="LoRa networks in the presets for Germany" width="300px"></p>
+<p align="center"><a href="./assets/lora/quickstart.png"><img src="./assets/lora/quickstart.png" alt="LoRa networks in the presets for Germany" width="300px"></a></p>
 
 You can also set it up by hand: select **LoRa** as the demodulation mode in the
 Demodulation tab, set the channel frequency and the channel bandwidth of the
@@ -110,7 +111,7 @@ every few hours, but most networks carry some traffic every minute.
 
 ## Controls in the Demodulation Tab
 
-<p align="center"><img src="./assets/lora/demodulation_tab.jpg" alt="Demodulation tab in LoRa mode, with a MeshCore frame in the waterfall" width="400px"></p>
+<p align="center"><a href="./assets/lora/demodulation_tab.jpg"><img src="./assets/lora/demodulation_tab.jpg" alt="Demodulation tab in LoRa mode, with a MeshCore frame in the waterfall" width="400px"></a></p>
 
 - **Channel Frequency**: the centre frequency of the LoRa channel. The channel
   is the grey area in the spectrum.
@@ -193,7 +194,7 @@ cards mean.
 
 ### Sections and the ticker
 
-<p align="center"><img src="./assets/lora/overview.png" alt="Meshtastic nodes in the Overview, the ticker above them showing the newest frame" width="460px"></p>
+<p align="center"><a href="./assets/lora/overview.png"><img src="./assets/lora/overview.png" alt="Meshtastic nodes in the Overview, the ticker above them showing the newest frame" width="460px"></a></p>
 
 The **Overview** has one section per network, selected with the tabs in the
 header line: **MeshCore** nodes, **Meshtastic** nodes, **MeshCom** stations,
@@ -238,7 +239,7 @@ every frame carries.
   of a group sender, **Signal** (SNR of its last frame), **Modulation** and its
   **Public key**.
 
-<p align="center"><img src="./assets/lora/meshcore_open.png" alt="A MeshCore group sender opened: a bot's answer on the #ping channel, the kind, channel, signal and modulation, and its messages" width="460px"></p>
+<p align="center"><a href="./assets/lora/meshcore_open.png"><img src="./assets/lora/meshcore_open.png" alt="A MeshCore group sender opened: a bot's answer on the #ping channel, the kind, channel, signal and modulation, and its messages" width="460px"></a></p>
 
 ### Meshtastic
 
@@ -301,7 +302,7 @@ mean.
 
 ### Frames
 
-<p align="center"><img src="./assets/lora/raw.png" alt="Meshtastic frames in the Raw view: telemetry, node info, and two frames with a CRC error" width="460px"></p>
+<p align="center"><a href="./assets/lora/raw.png"><img src="./assets/lora/raw.png" alt="Meshtastic frames in the Raw view: telemetry, node info, and two frames with a CRC error" width="460px"></a></p>
 
 The **Raw** view shows every frame as a card: the sender, the message type (and
 the addressee of a direct message), the network as a tag, the time, and the
@@ -315,7 +316,7 @@ content. Two red words warn you:
 Encrypted content is shown in grey ("44 bytes, encrypted (no key for this
 channel)"). Tap a card for all decoded fields:
 
-<p align="center"><img src="./assets/lora/frame.png" alt="A Meshtastic node info frame opened: From, To, hops, last relay, key, names, hardware, preset and the radio line" width="460px"></p>
+<p align="center"><a href="./assets/lora/frame.png"><img src="./assets/lora/frame.png" alt="A Meshtastic node info frame opened: From, To, hops, last relay, key, names, hardware, preset and the radio line" width="460px"></a></p>
 
 - **Meshtastic**: **From**, **To** (Broadcast or a node), **Hops** ("5 of 7":
   hops taken of the limit it was sent with), **Last relay** (the last byte of

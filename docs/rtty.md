@@ -5,11 +5,12 @@ search:
 
 # RTTY
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 RTTY (radioteletype) is one of the oldest digital modes still on the air: the
 teleprinter signal of the 20th century, sent over radio. Radio amateurs use it
@@ -102,7 +103,7 @@ knows them.
 
 ## Controls in the Demodulation Tab
 
-<p align="center"><img src="./assets/rtty/rtty_controls.png" alt="RTTY settings in the Demodulation tab: baud rate, frequency shift and polarity, all on Auto" width="400px"></p>
+<p align="center"><a href="./assets/rtty/rtty_controls.png"><img src="./assets/rtty/rtty_controls.png" alt="RTTY settings in the Demodulation tab: baud rate, frequency shift and polarity, all on Auto" width="400px"></a></p>
 
 - **Channel Frequency**: the middle between the two tones. It doesn't have to be
   exact: RF Analyzer finds the tones within **±400 Hz** of it and follows them
@@ -130,7 +131,7 @@ fill the screen with random characters.
 The received text shows up in the [Digital tab](./digital-tab.md). That page
 explains the controls all modes share; here is what is special about RTTY.
 
-<p align="center"><img src="./assets/rtty/rtty_live.jpg" alt="DWD weather broadcast on 4583 kHz: the two tones in the spectrum, the detected settings in the top right corner, the text being received in the ticker and an earlier part as a row" width="400px"></p>
+<p align="center"><a href="./assets/rtty/rtty_live.jpg"><img src="./assets/rtty/rtty_live.jpg" alt="DWD weather broadcast on 4583 kHz: the two tones in the spectrum, the detected settings in the top right corner, the text being received in the ticker and an earlier part as a row" width="400px"></a></p>
 
 While RTTY is received, the **ticker** above the list shows the text as it
 comes in, the newest line at the bottom. Its first line says how long the
@@ -153,7 +154,7 @@ own row.
 
 Tap a row to open it:
 
-<p align="center"><img src="./assets/rtty/rtty_opened.png" alt="A part of a DWD weather report opened: the whole text, its length and the settings it was decoded with" width="460px"></p>
+<p align="center"><a href="./assets/rtty/rtty_opened.png"><img src="./assets/rtty/rtty_opened.png" alt="A part of a DWD weather report opened: the whole text, its length and the settings it was decoded with" width="460px"></a></p>
 
 - the whole **text**, in the teleprinter's fixed-width font,
 - **From** and **To** with the country flag, when callsigns were recognized,

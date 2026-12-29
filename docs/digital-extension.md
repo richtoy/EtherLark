@@ -5,11 +5,12 @@ search:
 
 # Digital Extension
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 The **Digital Extension** adds decoding of *digital* signals to RF Analyzer:
 aircraft positions, pager messages, packet radio and APRS, mesh-network chats,

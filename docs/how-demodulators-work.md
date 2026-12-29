@@ -1,5 +1,7 @@
 # How the Demodulators Work
 
+[Manual contents](./index.md)
+
 Each diagram shows, from top to bottom, how one mode gets its message out of the
 [I/Q data](./how-it-works.md#the-output-of-the-sdr-iq-data). The plots come from
 simulated signals; names and addresses in them are made up. Under **For the

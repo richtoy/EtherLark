@@ -1,5 +1,7 @@
 # Bookmarks
 
+[Manual contents](./index.md)
+
 Etherlark offers a comprehensive bookmarking feature which lets the user
 bookmark various information about stations and bands:
 

@@ -5,7 +5,7 @@ an RTL-SDR or HackRF: FM, digital radio, Wi-Fi, Bluetooth and more. It runs on
 **Windows** and **Android**, and shows the live spectrum and waterfall, plays
 and records signals, and decodes them.
 
-<p align="center"><img src="docs/assets/logo.png" width="160" alt="The Etherlark icon: a lark climbing over a rising spectrum"></p>
+<p align="center"><a href="docs/assets/logo.png"><img src="docs/assets/logo.png" width="160" alt="The Etherlark icon: a lark climbing over a rising spectrum"></a></p>
 
 ## This Fork
 
@@ -42,7 +42,7 @@ Ralph Vaughan Williams.
 took and of the work it would have been without AI.
 
 <p align="center">
-  <a href="docs/how-it-works.md"><img src="docs/assets/how/overview.png" width="560" alt="From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen"></a>
+  <a href="docs/assets/how/overview.png"><img src="docs/assets/how/overview.png" width="560" alt="From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen"></a>
 </p>
 
 ## About the Android App

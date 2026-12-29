@@ -5,11 +5,12 @@ search:
 
 # POCSAG
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 POCSAG is the protocol of **pagers**: small receivers that beep and show a short
 message. Mobile phones replaced them for most people, but paging is still used
@@ -111,7 +112,7 @@ controls all modes share; here is what POCSAG's rows and cards mean.
 
 ### Overview
 
-<p align="center"><img src="./assets/pocsag/ticker.png" alt="The POCSAG ticker: capcode 1091, alphanumeric, three more pages waiting" width="460px"></p>
+<p align="center"><a href="./assets/pocsag/ticker.png"><img src="./assets/pocsag/ticker.png" alt="The POCSAG ticker: capcode 1091, alphanumeric, three more pages waiting" width="460px"></a></p>
 
 While POCSAG is received, the **ticker** shows the newest page: the capcode, how
 it was read (Alpha, Numeric, …) and its text. When several pages arrive at once,
@@ -122,7 +123,7 @@ the session's last pages.
 The **Overview** lists one row per capcode, with the text of its last page.
 Sort by **Last heard**, **Pages** (how many it received) or **Capcode**.
 
-<p align="center"><img src="./assets/pocsag/row_open.png" alt="Capcode 4520 opened: last page Skyper, function 3, heard twice, and its pages" width="460px"></p>
+<p align="center"><a href="./assets/pocsag/row_open.png"><img src="./assets/pocsag/row_open.png" alt="Capcode 4520 opened: last page Skyper, function 3, heard twice, and its pages" width="460px"></a></p>
 
 Tap a capcode to see how its last page was read and with which function, how
 often and since when it was paged, and its pages. **⋯** copies the capcode or
@@ -130,12 +131,12 @@ shares the pages as JSON.
 
 ### Pages
 
-<p align="center"><img src="./assets/pocsag/raw.png" alt="DAPNET pages in the Raw view: Skyper and alphanumeric pages" width="460px"></p>
+<p align="center"><a href="./assets/pocsag/raw.png"><img src="./assets/pocsag/raw.png" alt="DAPNET pages in the Raw view: Skyper and alphanumeric pages" width="460px"></a></p>
 
 The **Raw** view shows every page as a card: the capcode, how it was read, the
 time and the text. Tap a card to see more:
 
-<p align="center"><img src="./assets/pocsag/card.png" alt="A Skyper page opened: the text, the same page read as numeric and as sent, and the radio line" width="460px"></p>
+<p align="center"><a href="./assets/pocsag/card.png"><img src="./assets/pocsag/card.png" alt="A Skyper page opened: the text, the same page read as numeric and as sent, and the radio line" width="460px"></a></p>
 
 - **As numeric** / **As alpha**: the same page read the other way, in case
   RF Analyzer picked the wrong reading.

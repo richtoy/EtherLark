@@ -1,5 +1,7 @@
 # Troubleshooting & FAQs
 
+[Manual contents](./index.md)
+
 ## SDR Device Not Recognized
 
 If you get errors like "Source not available" or "Error with Source",

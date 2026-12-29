@@ -5,11 +5,12 @@ search:
 
 # ADS-B
 
-!!! warning "This page is not about Etherlark"
+[Manual contents](./index.md)
 
-    It describes the Digital Extension of the original RF Analyzer, which does
-    not work with this fork. What Etherlark
-    decodes itself is listed in [Decoders of This Fork](./decoders.md).
+> **This page is not about Etherlark.**
+> It describes the Digital Extension of the original RF Analyzer, which does
+> not work with this fork. What Etherlark
+> decodes itself is listed in [Decoders of This Fork](./decoders.md).
 
 **ADS-B** (Automatic Dependent Surveillance–Broadcast) is how aircraft tell
 everyone around them where they are: about twice a second, an airliner
@@ -88,7 +89,7 @@ has no ticker: aircraft are heard several times a second, the rows are the news.
 
 ### Overview
 
-<p align="center"><img src="./assets/adsb/overview.png" alt="Aircraft in the ADS-B Overview: callsign, altitude and speed" width="460px"></p>
+<p align="center"><a href="./assets/adsb/overview.png"><img src="./assets/adsb/overview.png" alt="Aircraft in the ADS-B Overview: callsign, altitude and speed" width="460px"></a></p>
 
 The **Overview** lists every aircraft, one row per ICAO address: its callsign
 (or its address until it sent one) with a small aircraft symbol coloured by
@@ -105,7 +106,7 @@ arrive ("85 msg/s") - a quick measure of how well the antenna does.
 
 Tap an aircraft to open it:
 
-<p align="center"><img src="./assets/adsb/row_open.png" alt="An aircraft opened: its facts, the Details, Map and FlightAware buttons, and its message types" width="460px"></p>
+<p align="center"><a href="./assets/adsb/row_open.png"><img src="./assets/adsb/row_open.png" alt="An aircraft opened: its facts, the Details, Map and FlightAware buttons, and its message types" width="460px"></a></p>
 
 - **ICAO** address, **Country**, **Callsign**, **Category** (size or type,
   from its identification), **Position**, **Vertical rate**, **Squawk** and
@@ -128,7 +129,7 @@ then shows no flag, the opened aircraft says so).
 
 ### Messages
 
-<p align="center"><img src="./assets/adsb/raw.png" alt="ADS-B messages in the Raw view" width="460px"></p>
+<p align="center"><a href="./assets/adsb/raw.png"><img src="./assets/adsb/raw.png" alt="ADS-B messages in the Raw view" width="460px"></a></p>
 
 The **Raw** view shows every message as a card: the callsign (for
 identification messages) or ICAO address, the message type in words, the time
@@ -142,7 +143,7 @@ minutes near a busy airport). The aircraft stay in the Overview.
 
 ### Map
 
-<p align="center"><img src="./assets/adsb/map.jpg" alt="Aircraft on the map, coloured by altitude, with the altitude key" width="460px"></p>
+<p align="center"><a href="./assets/adsb/map.jpg"><img src="./assets/adsb/map.jpg" alt="Aircraft on the map, coloured by altitude, with the altitude key" width="460px"></a></p>
 
 The **Map** shows the aircraft heard in the last 15 minutes, turned in their
 direction of flight, sized by their category and coloured by their altitude:

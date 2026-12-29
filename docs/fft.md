@@ -1,5 +1,7 @@
 # Display Tab (FFT & Waterfall Settings)
 
+[Manual contents](./index.md)
+
 The Display tab lets you customize how the FFT (spectrum) and waterfall plots
 are rendered. If you are new to signal processing, have a look at section
 [Understanding the Fast Fourier
