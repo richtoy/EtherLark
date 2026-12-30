@@ -990,6 +990,7 @@ mod tests {
         assert!(find("Maastricht Radar", 128_790).is_some());
         // and the one straight overhead, from the Belgian guide
         assert!(find("Maastricht Radar", 132_855).is_some_and(|r| r.expect == Expect::Aircraft));
+        assert!(find("Maastricht Radar", 133_355).is_some());
         // a ground controller 80 km away can't be heard
         assert!(find("Volkel Ground", 386_775).is_none());
         // many military towers share 122.100
