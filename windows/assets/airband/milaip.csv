@@ -1,0 +1,29 @@
+# Dutch military airfields.
+# Source: Netherlands Ministry of Defence, MilAIP Netherlands 13/26, valid 24 December 2026 (AD 2.18),
+# https://www.ministryofdefence.nl/topics/m/milaip-military-aeronautical-information-publication
+# Licence: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ . Changed: rearranged and shortened.
+# This file, and what is made from it, stays under that licence.
+#
+# Columns as in lvnl.csv.
+@ Netherlands Ministry of Defence 2026-12-24
+EHDL|||||Tower|m|Deelen Tower|129.930 122.100 312.400 257.800
+EHDL|||||Approach|m|RAPCON West|123.580 399.725
+EHGR|||||Tower|m|Gilze-Rijen Tower|125.330 122.100 277.350 257.800
+EHGR|||||Ground|m|Gilze-Rijen Ground|123.300 278.125
+EHGR|||||Approach|m|RAPCON West|123.580 399.725
+EHGR|||||Approach|m|Gilze Arrival|123.580 359.975
+EHGR|||||Info|m|Gilze Monitor|128.990
+~EHKD|||||Approach|m|De Kooy Final|123.305 359.100
+EHLW|||||Tower|m|Leeuwarden Tower|120.705 122.100 344.850 257.800
+EHLW|||||Ground|m|Leeuwarden Ground|362.525
+EHLW|||||Approach|m|RAPCON North|132.030 284.475
+EHLW|||||Approach|m|Leeuwarden Arrival|132.030 339.700
+EHVK|||||Tower|m|Volkel Tower|136.080 122.100 291.100 257.800
+EHVK|||||Ground|m|Volkel Ground|386.775
+EHVK|||||Approach|m|RAPCON South|123.180 122.100 388.525
+EHVK|||||Approach|m|Volkel Arrival|122.100 291.200
+EHWO|||||Tower|m|Woensdrecht Tower|120.430 122.100 339.000 257.800
+EHWO|||||Ground|m|Woensdrecht Ground|121.680 356.875
+EHWO|||||Approach|m|RAPCON West|123.580 399.725
+EHWO|||||Approach|m|Woensdrecht Arrival|123.580 370.650
+EHWO|||||Info|m|Woensdrecht Monitor|128.990

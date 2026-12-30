@@ -168,6 +168,17 @@ pub struct RfaApp {
     pub fm_scan: Option<crate::fmscan::FmScan>,
     pub fm_scan_status: crate::fmscan::FmScanStatus,
     pub show_fm_window: bool,
+    /// Airband window: what was heard, the rows shown, the watch while it runs, text fields
+    pub airband: crate::airband::Listener,
+    pub airband_rows: crate::airband::Rows,
+    pub airband_watch: Option<crate::airband::Watch>,
+    pub show_airband: bool,
+    /// --airband-watch: start the watch at the first frame
+    pub auto_airband: bool,
+    /// the window is minimised or covered
+    hidden: bool,
+    pub airband_code: String,
+    pub airband_own: (String, String),
     auto_fm_scan: bool,
     audio_retry_at: f64,
     next_settings_check: f64,
@@ -313,6 +324,14 @@ impl RfaApp {
             fm_scan: None,
             fm_scan_status: Default::default(),
             show_fm_window: false,
+            airband: crate::airband::Listener::load(),
+            airband_rows: Default::default(),
+            airband_watch: None,
+            show_airband: false,
+            auto_airband: false,
+            hidden: false,
+            airband_code: String::new(),
+            airband_own: Default::default(),
             auto_fm_scan: false,
             audio_retry_at: 0.0,
             next_settings_check: 0.0,
@@ -377,6 +396,11 @@ impl RfaApp {
                 }
                 "--start" => start = true,
                 "--microscope" => self.microscope.open = true,
+                "--airband" => self.show_airband = true,
+                "--airband-watch" => {
+                    self.show_airband = true;
+                    self.auto_airband = true;
+                }
                 "--microscope-file" => {
                     if let Some(p) = next {
                         let threshold = self.s.wireless.threshold_db;
@@ -737,6 +761,7 @@ impl RfaApp {
         self.running = false;
         self.scan = None;
         self.scan_state.running = false;
+        self.stop_airband_watch();
     }
 
     pub fn toggle_run(&mut self) {
@@ -877,6 +902,7 @@ impl RfaApp {
         if self.fm_scan.is_some() {
             self.fm_scan_frames(&frames);
         }
+        self.airband_frames(&frames);
         let want_meas = self.tab == SideTab::Measure && self.s.show_side_panel;
         if want_meas {
             let now = self.now();
@@ -910,6 +936,10 @@ impl RfaApp {
                     self.meas = crate::measure::analyse(&f.db, f.center, f.rate, dc);
                 }
             }
+        }
+        // no waterfall while hidden: egui would keep every row in memory until the next drawing
+        if self.hidden {
+            return;
         }
         let d = &self.s.display;
         if self.s.mode == Mode::Sa {
@@ -1750,6 +1780,9 @@ impl RfaApp {
                     if ui.button("FM stations (scan and presets)").clicked() {
                         self.show_fm_window = true;
                     }
+                    if ui.button("Airband (air stations around you)").clicked() {
+                        self.show_airband = true;
+                    }
                     if ui
                         .button("Microscope (inside a Wi-Fi packet)")
                         .on_hover_text("Shows step by step how the app decodes a Wi-Fi packet. Works without a radio.")
@@ -1863,6 +1896,7 @@ impl RfaApp {
             split: self.s.display.split,
             squelch_db: None,
             dab_label,
+            labels: self.airband_labels(),
             sa,
         };
         for a in self.view.show(ui, &p) {
@@ -1987,6 +2021,18 @@ pub fn fmt_hz(f: f64) -> String {
 }
 
 impl eframe::App for RfaApp {
+    /// Runs before every `ui`, and instead of it while the window is minimised or covered: eframe
+    /// draws nothing then. The airband watch must go on, so do its share of the work here.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        if self.hidden && (self.airband_watch.is_some() || self.auto_airband) {
+            self.poll_status(ctx);
+            self.airband_step();
+            self.sync_engine(false);
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_look(&ctx, frame);
@@ -2018,6 +2064,7 @@ impl eframe::App for RfaApp {
             self.start_fm_scan();
         }
         self.fm_scan_step();
+        self.airband_step();
         if self.fm_scan.is_some() || self.auto_fm_scan {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
@@ -2031,6 +2078,7 @@ impl eframe::App for RfaApp {
         // minimized (0x0): keep the radio running but don't lay out panels in no space
         let r = ctx.content_rect();
         if r.width() < 200.0 || r.height() < 150.0 {
+            self.sync_engine(false);
             return;
         }
         egui::Panel::top("top")
@@ -2111,6 +2159,13 @@ impl eframe::App for RfaApp {
     }
 
     fn on_exit(&mut self) {
+        if self.airband_watch.is_some() {
+            // the settings hold the watch's frequency and rate: put back the user's
+            self.stop_airband_watch();
+            self.next_settings_check = 0.0;
+            self.autosave_settings();
+        }
+        self.airband.save(f64::INFINITY);
         self.engine.send(Cmd::Stop);
         std::thread::sleep(std::time::Duration::from_millis(150));
     }

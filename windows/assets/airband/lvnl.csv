@@ -1,0 +1,85 @@
+# Dutch civil air stations, airspace sectors and the neighbours named in the Dutch guide.
+# Source: LVNL, AIP Netherlands, https://eaip.lvnl.nl, issue effective 24 DEC 2026 (AD 2.18, ENR 2.1, ENR 6).
+# LVNL's AIS publications are not copyright protected; LVNL is named as the source and does not
+# endorse this program. Rearranged and shortened; positions of sectors are rough circles.
+#
+# place | name | lat | lon | radius km | service | military | call sign | channels, MHz
+# An airfield (ICAO code) takes its position from OurAirports and replaces what OurAirports lists for it.
+# ~ before the code: adds to what OurAirports lists instead. Sectors have a position and a radius.
+@ LVNL 2026-12-24
+EHAL|||||Field||Ameland Radio|118.355
+EHAM|||||Approach||Schiphol Approach/Departure|119.055 121.205 118.080 312.375
+EHAM|||||Approach||Schiphol Arrival|118.405 126.680
+EHAM|||||Approach||Schiphol Approach|131.155
+EHAM|||||Tower||Schiphol Tower|119.230 118.105 118.280 135.110 362.875
+EHAM|||||Ground||Schiphol Delivery|121.980 121.590
+EHAM|||||Ground||Schiphol Planner|121.655
+EHAM|||||Ground||Schiphol Ground|121.560 121.705 121.805 121.905
+EHAM|||||Atis||Schiphol ATC Operational Information|131.355
+EHAM|||||Atis||Schiphol Arrival Information (ATIS)|132.980
+EHAM|||||Atis||Schiphol Departure Information (ATIS)|122.205
+EHBD|||||Field||Budel Radio / Aerodrome Information|122.155
+EHBK|||||Approach||Beek Approach|123.980 120.205 340.850
+EHBK|||||Tower||Beek Tower|119.480 119.705 362.875
+EHBK|||||Ground||Beek Delivery|121.830
+EHBK|||||Atis||Maastricht Information (ATIS)|124.580
+EHDR|||||Field||Drachten Radio|119.655
+EHEH|||||Approach|m|RAPCON South|123.180 122.100 388.525
+EHEH|||||Approach|m|Eindhoven Arrival|124.530 132.530 122.100 265.975
+EHEH|||||Tower|m|Eindhoven Tower|131.005 122.100 241.550
+EHEH|||||Ground|m|Eindhoven Ground|121.930 335.750
+EHEH|||||Atis|m|Eindhoven Information (ATIS)|126.030
+EHGG|||||Approach||Eelde Approach|120.305 119.705 282.350
+EHGG|||||Tower||Eelde Tower|118.705 119.705 362.875
+EHGG|||||Ground||Eelde Delivery|121.705
+EHGG|||||Atis||Eelde Information (ATIS)|133.555
+EHHO|||||Field||Hoogeveen Radio|123.410
+EHKD|||||Approach|m|De Kooy Arrival|124.230 372.150
+EHKD|||||Tower|m|De Kooy Tower|120.130 122.100 379.750
+EHKD|||||Ground|m|De Kooy Ground|121.730
+EHKD|||||Atis|m|De Kooy Information (ATIS)|133.010
+EHLE|||||Approach||Lelystad Arrival|134.530 120.830
+EHLE|||||Tower||Lelystad Tower|135.180 123.830
+EHLE|||||Ground||Lelystad Delivery|123.680 123.830
+EHLE|||||Atis||Lelystad Information (ATIS)|120.730
+EHMM|||||Field||Middenmeer Traffic|123.430
+EHMZ|||||Field||Midden-Zeeland Radio|119.255
+EHOW|||||Field||Oostwold Radio|118.330
+EHRD|||||Approach||Rotterdam Approach|122.990 131.155 315.825
+EHRD|||||Tower||Rotterdam Tower|118.205 119.705 362.875
+EHRD|||||Ground||Rotterdam Delivery|122.180
+EHRD|||||Atis||Rotterdam Information (ATIS)|128.565
+EHSE|||||Field||Seppe Radio|120.655
+EHST|||||Field||Stadskanaal Radio|128.960
+EHTE|||||Field||Teuge Radio|121.005
+EHTL|||||Field||Terlet Radio|130.130 123.380
+EHTW|||||Field||Twente Radio|119.955
+EHTX|||||Field||Texel Radio|119.305
+~EBBL|||||Approach|m|Kleine-Brogel Approach|134.480
+~EBBL|||||Tower|m|Kleine-Brogel Tower|134.105 314.375
+~EBLG|||||Approach||Liège Approach|119.280
+~EDLV|||||Tower||Niederrhein Tower|129.405
+FIR|Amsterdam Information, land|52.2|5.3|130|Info||Amsterdam Information|124.300
+FIR|Amsterdam Information, north|53.4|5.2|110|Info||Amsterdam Information|119.175 259.475
+FIR|Amsterdam Information, sea|53.0|3.6|130|Info||Amsterdam Information|128.500 369.625
+FIR|Dutch military information|52.2|5.3|150|Info|m|Dutch MIL Info|132.350 341.600
+FIR|Dutch military radar, south|51.7|4.8|110|Radar|m|Dutch MIL|125.930
+FIR|Dutch military radar, north|52.8|6.0|120|Radar|m|Dutch MIL|128.355 120.830 259.250
+CTA|Amsterdam sector east|52.7|6.0|90|Radar||Amsterdam Radar|124.880 134.375 128.580 276.725
+CTA|Amsterdam sector south|51.6|4.6|70|Radar||Amsterdam Radar|123.850 130.955 387.600
+CTA|Amsterdam sector west|52.6|3.8|80|Radar||Amsterdam Radar|123.705 118.805 125.750 387.600
+CTA|Brussels sector east, near Maastricht|50.8|5.7|40|Radar||Brussels Control|128.450 129.575 387.050
+CTA|Brussels sectors west and north|51.4|3.2|60|Radar||Brussels Control|127.230 128.805
+CTA|Belgian military radar|50.8|4.8|100|Radar|m|Belga Radar|284.850 378.425
+UTA|Delta low, FL 245-335|52.3|4.6|130|Radar||Maastricht Radar|135.960 359.450
+UTA|Delta middle, FL 335-365|52.3|4.6|130|Radar||Maastricht Radar|135.510 359.450
+UTA|Delta high, above FL 365|52.3|4.6|130|Radar||Maastricht Radar|132.085 359.450
+UTA|Jever low, FL 245-365|53.9|6.5|130|Radar||Maastricht Radar|136.465 292.775
+UTA|Jever high, above FL 365|53.9|6.5|130|Radar||Maastricht Radar|129.735 292.775
+UTA|Muenster low, FL 245-355|52.2|7.4|90|Radar||Maastricht Radar|122.185 342.650
+UTA|Muenster middle, FL 355-375|52.2|7.4|90|Radar||Maastricht Radar|130.110 342.650
+UTA|Muenster high, above FL 375|52.2|7.4|90|Radar||Maastricht Radar|133.215 342.650
+UTA|Ruhr low, FL 245-355|51.3|7.0|90|Radar||Maastricht Radar|128.790 342.650
+UTA|Ruhr middle, FL 355-375|51.3|7.0|90|Radar||Maastricht Radar|124.435 342.650
+UTA|Ruhr high, above FL 375|51.3|7.0|90|Radar||Maastricht Radar|122.835 342.650
+UTA|Upper airspace, sector not given|52.3|5.0|200|Radar||Maastricht Radar|122.765 126.765 131.080 314.600 398.025 399.750

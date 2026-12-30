@@ -15,6 +15,7 @@ Android app and several modes of its own.
 | [BT](#bt-mode-hackrf) | Bluetooth devices and connections, Logitech mice and keyboards | HackRF |
 | [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
+| [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
@@ -503,6 +504,61 @@ dump1090-mutability (see the [licences](THIRD-PARTY-LICENSES.txt)); the rest is 
 
 </details>
 
+### Airband list (air stations around you)
+
+Shows which towers, approach units, military bases and area control sectors you may be able to hear
+from where you are, by name, and marks the ones on which there was a signal.
+
+1. Open **⚙ > Airband** and enter your position: the code of an airfield nearby (such as EHAM) or
+   coordinates. It is the same position as in ADS-B mode, and stays on your PC.
+2. The table lists the stations within the distance you choose. The ones you can expect to hear
+   themselves come first, then those of which you can only hear the aircraft; nearest first in both.
+3. Click **▶** at a station to listen: the app tunes to it in AM. The names also stand in the
+   spectrum, green when heard.
+4. **▶ Watch the band** steps through all the listed channels and notes when it heard each one, and
+   how strong. It needs the radio for itself, so you hear nothing meanwhile. While you listen
+   yourself, the channels in view are marked too.
+
+[![The airband list around Schiphol, with test signals](docs/rfa-airband.jpg)](docs/rfa-airband.jpg)
+
+*(The list in this picture is real, the signals are test signals.)*
+
+**What "heard" means.** There was a signal on that frequency, for at least a quarter of a second and
+at least 10 dB (adjustable) above the noise around it. Another station on the same frequency gives
+the same mark. A signal that is there nearly every time the app listens is probably interference: after
+ten passes of the watch (three to six minutes) it is marked *constant* and no longer counts as heard. Stations speak only now and then, so one that isn't marked may
+simply have been silent.
+
+**What you can expect.** These frequencies travel by line of sight. A tower 30 km away is often out
+of reach from indoors, while an aircraft at 10 km height can be heard from over 300 km. That is why
+area control such as Maastricht Radar is listed as *Aircraft only*.
+
+**Where the list comes from.** Airfields worldwide come from [OurAirports](https://ourairports.com/data/)
+(public domain; volunteers keep it up, so there are gaps and old entries). Dutch airfields and area
+control sectors come from the official guide of [LVNL](https://eaip.lvnl.nl), and Dutch air bases,
+with their UHF channels, from the
+[MilAIP](https://www.ministryofdefence.nl/topics/m/milaip-military-aeronautical-information-publication)
+of the Netherlands Ministry of Defence (CC BY-SA 4.0). The names and frequencies of three sectors over
+Belgium (Olno, Nicky, Koksy) are from the guide of [skeyes](https://ops.skeyes.be). None of them
+endorses this app. Belgian and German military UHF is missing, because those guides may not be copied
+freely; add the stations you know under **Add or restore stations**. The list is part of the app, and is refreshed
+with a new version.
+
+**Not for navigation.** Frequencies change every few weeks. In some countries listening to air traffic
+is not allowed; check the rules where you are.
+
+<details>
+<summary><b>Channel names and frequencies</b></summary>
+
+Voice channels in Europe are 8.33 kHz apart, and their names are not exactly their frequencies:
+channel 119.480 is transmitted on 119.475 MHz, and channel 119.485 on 119.4833 MHz. The table shows the
+name, as pilots and charts do, and the app tunes to the real frequency.
+
+`tools/airband/build.py` makes the worldwide list from the OurAirports files. The Dutch lists are
+text files in `windows/assets/airband`.
+
+</details>
+
 ### PAGER mode (FLEX and POCSAG)
 
 Shows the messages of pager networks: FLEX at all speeds (1600, 3200 and 6400 bit/s) and POCSAG at
@@ -596,7 +652,7 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 ### Command line
 `etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
-Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
+Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
 `--decode adsb|pager|home` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).

@@ -9,6 +9,7 @@ chrono = "0.4.45"
 cpal = "0.18"
 crossbeam-channel = "0.5.17"
 eframe = { version = "0.37", features = ["persistence"] }
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libloading = "0.9"
 libusb1-sys = { version = "0.7", features = ["vendored"], optional = true }
