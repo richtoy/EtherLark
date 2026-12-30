@@ -144,6 +144,9 @@ pub struct RfaApp {
     pub adsb_selected: Option<u32>,
     pub pager: Option<crate::pager::PagerStatus>,
     pub pager_search: String,
+    /// HOME mode, like the two above
+    pub home: Option<crate::home::HomeStatus>,
+    pub home_selected: Option<crate::home::Device>,
     last_adsb_home: Option<(f64, f64)>,
     last_sa: Option<crate::sa::SaParams>,
     last_wireless: Option<crate::wireless::WirelessParams>,
@@ -289,6 +292,8 @@ impl RfaApp {
             adsb_selected: None,
             pager: None,
             pager_search: String::new(),
+            home: None,
+            home_selected: None,
             last_adsb_home: None,
             last_sa: None,
             last_wireless: None,
@@ -326,7 +331,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|home|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -505,6 +510,7 @@ impl RfaApp {
             Mode::Catv => self.s.catv.lock_freq,
             Mode::Adsb => crate::adsb::FREQ,
             Mode::Pager => self.s.pager.freq,
+            Mode::Home => crate::home::FREQ,
             _ => self.s.channel_freq,
         }
     }
@@ -696,6 +702,8 @@ impl RfaApp {
             self.prepare_catv();
         } else if self.s.mode == Mode::Adsb {
             self.prepare_adsb();
+        } else if self.s.mode == Mode::Home {
+            self.prepare_home();
         } else {
             self.ensure_channel_in_band();
         }
@@ -833,6 +841,10 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.pager = st.pager.clone(),
         }
+        match (&st.home, &self.home) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.home = st.home.clone(),
+        }
         let cal = self.sa_cal();
         match (&st.sa_time, &self.sa_time) {
             (Some(n), Some(o)) if n.serial == o.serial => {}
@@ -950,7 +962,7 @@ impl RfaApp {
                 self.s.catv.lock_freq = self.catv_snap(f);
                 return;
             }
-            Mode::Adsb => return, // always 1090 MHz
+            Mode::Adsb | Mode::Home => return, // always the same frequencies
             Mode::Pager => {
                 self.s.pager.freq = f;
                 self.ensure_channel_in_band();
@@ -1029,9 +1041,40 @@ impl RfaApp {
     }
 
     fn leave_adsb(&mut self) {
+        let restore = self.s.adsb.restore.take();
+        if restore.is_some() {
+            self.s.adsb.gains = crate::settings::Gains::of(&self.s.source);
+        }
+        self.restore_source(restore);
+    }
+
+    /// HOME needs its three channels in the band, at least 2 Msps and its own gains.
+    fn prepare_home(&mut self) {
         let src = &mut self.s.source;
-        if let Some((rate, freq, gains)) = self.s.adsb.restore.take() {
-            self.s.adsb.gains = crate::settings::Gains::of(src);
+        if src.kind == SourceKind::File {
+            return;
+        }
+        let h = &mut self.s.home;
+        if h.restore.is_none() {
+            h.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
+            h.gains.apply(src);
+        }
+        src.sample_rate = if src.kind == SourceKind::HackRf { 4_000_000 } else { 2_400_000 };
+        src.frequency = crate::home::FREQ;
+    }
+
+    fn leave_home(&mut self) {
+        let restore = self.s.home.restore.take();
+        if restore.is_some() {
+            self.s.home.gains = crate::settings::Gains::of(&self.s.source);
+        }
+        self.restore_source(restore);
+    }
+
+    /// Puts back what was set before a mode with its own tuning and gains.
+    fn restore_source(&mut self, before: Option<(u32, u64, crate::settings::Gains)>) {
+        let src = &mut self.s.source;
+        if let Some((rate, freq, gains)) = before {
             gains.apply(src);
             if src.kind != SourceKind::File {
                 // the source may have been changed meanwhile, and not every rate suits every one
@@ -1054,7 +1097,7 @@ impl RfaApp {
 
     pub fn ensure_channel_in_band(&mut self) {
         if self.s.source.kind == SourceKind::File
-            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb)
+            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Home)
         {
             return;
         }
@@ -1176,6 +1219,7 @@ impl RfaApp {
         let was_wireless = matches!(self.s.mode, Mode::Wifi | Mode::Bt);
         let was_catv = self.s.mode == Mode::Catv;
         let was_adsb = self.s.mode == Mode::Adsb;
+        let was_home = self.s.mode == Mode::Home;
         self.s.mode = m;
         if was_catv {
             self.leave_catv();
@@ -1183,7 +1227,10 @@ impl RfaApp {
         if was_adsb {
             self.leave_adsb();
         }
-        if matches!(m, Mode::Catv | Mode::Adsb) {
+        if was_home {
+            self.leave_home();
+        }
+        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Home) {
             if was_wireless {
                 if let Some((r, f)) = self.before_wireless.take() {
                     self.s.source.sample_rate = r;
@@ -1197,10 +1244,10 @@ impl RfaApp {
                 self.scan = None;
                 self.scan_state.running = false;
             }
-            if m == Mode::Catv {
-                self.prepare_catv();
-            } else {
-                self.prepare_adsb();
+            match m {
+                Mode::Catv => self.prepare_catv(),
+                Mode::Adsb => self.prepare_adsb(),
+                _ => self.prepare_home(),
             }
             self.view.reset_zoom();
             return;
@@ -1578,7 +1625,7 @@ impl RfaApp {
             ui.separator();
             // channel frequency
             let freq = self.channel_freq();
-            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb);
+            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb | Mode::Home);
             if let Some(nf) = frequency_display(ui, "chan", freq, 32.0, editable) {
                 if self.s.mode == Mode::Off {
                     self.s.channel_freq = nf;
@@ -1803,7 +1850,7 @@ impl RfaApp {
                 Action::StepChannel(n) => self.step_channel(n),
                 Action::TuneSource(df) => {
                     if self.s.source.kind != SourceKind::File
-                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb)
+                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Home)
                     {
                         let nf = (self.s.source.frequency as f64 + df).max(0.0);
                         self.s.source.frequency = nf as u64;
@@ -1982,7 +2029,7 @@ impl eframe::App for RfaApp {
             && matches!(
                 self.s.mode,
                 Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv
-                    | Mode::Adsb | Mode::Pager
+                    | Mode::Adsb | Mode::Pager | Mode::Home
             );
         self.lab_follow();
         if info_wanted {
@@ -1999,6 +2046,11 @@ impl eframe::App for RfaApp {
                     .show(ui, |ui| self.info_panel(ui));
             } else if self.s.mode == Mode::Adsb {
                 egui::Panel::right("info-adsb")
+                    .default_size(700.0)
+                    .min_size(420.0)
+                    .show(ui, |ui| self.info_panel(ui));
+            } else if self.s.mode == Mode::Home {
+                egui::Panel::right("info-home")
                     .default_size(700.0)
                     .min_size(420.0)
                     .show(ui, |ui| self.info_panel(ui));

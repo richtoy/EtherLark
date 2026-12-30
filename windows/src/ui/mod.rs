@@ -3,6 +3,7 @@ pub mod analyzer;
 pub mod catv;
 pub mod colormap;
 pub mod freq;
+pub mod home;
 pub mod info;
 pub mod lab;
 pub mod microscope;

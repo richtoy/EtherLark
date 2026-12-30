@@ -33,10 +33,12 @@ pub enum Mode {
     Adsb,
     /// Pager messages: FLEX (P2000) and POCSAG
     Pager,
+    /// Smart home radio around 868 MHz: Z-Wave and Tado (RTL-SDR or HackRF)
+    Home,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 15] = [
+    pub const ALL: [Mode; 16] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -52,6 +54,7 @@ impl Mode {
         Mode::Catv,
         Mode::Adsb,
         Mode::Pager,
+        Mode::Home,
     ];
     /// What the Wi-Fi / Bluetooth decoder receives in this mode, if anything.
     pub fn wireless(self) -> Option<crate::wireless::Mode> {
@@ -78,6 +81,7 @@ impl Mode {
             Mode::Catv => "CATV",
             Mode::Adsb => "ADS-B",
             Mode::Pager => "PAGER",
+            Mode::Home => "HOME",
         }
     }
     pub fn description(self) -> &'static str {
@@ -105,6 +109,7 @@ impl Mode {
             }
             Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
+            Mode::Home => "Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom",
         }
     }
     /// Demodulator input rate.
@@ -119,6 +124,7 @@ impl Mode {
             Mode::Wifi | Mode::Bt | Mode::Catv => 20_000_000,
             Mode::Adsb => 2_400_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
+            Mode::Home => 2_400_000,
         }
     }
     pub fn width_range(self) -> (u32, u32) {
@@ -137,6 +143,7 @@ impl Mode {
             Mode::Catv => (4_000_000, 4_000_000),
             Mode::Adsb => (1_000_000, 1_000_000),
             Mode::Pager => (7_000, 7_000),
+            Mode::Home => (830_000, 830_000),
         }
     }
     pub fn default_width(self) -> u32 {
@@ -154,6 +161,7 @@ impl Mode {
             Mode::Catv => 4_000_000,
             Mode::Adsb => 1_000_000,
             Mode::Pager => 7_000,
+            Mode::Home => 830_000,
         }
     }
     pub fn tune_steps(self) -> &'static [u32] {
@@ -172,6 +180,7 @@ impl Mode {
             Mode::Catv => &[250_000, 1_000_000, 8_000_000],
             Mode::Adsb => &[1_000_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
+            Mode::Home => &[1_000_000],
         }
     }
     pub fn default_step(self) -> u32 {
@@ -190,6 +199,7 @@ impl Mode {
             Mode::Catv => 8_000_000,
             Mode::Adsb => 1_000_000,
             Mode::Pager => 12_500,
+            Mode::Home => 1_000_000,
         }
     }
     /// The channel's extent relative to the channel frequency, for the spectrum overlay
@@ -199,7 +209,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager => (-w, w),
+            | Mode::Adsb | Mode::Pager | Mode::Home => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -472,6 +482,8 @@ pub struct Settings {
     pub adsb: AdsbConfig,
     /// PAGER mode
     pub pager: PagerConfig,
+    /// HOME mode
+    pub home: HomeConfig,
 }
 
 /// Settings of the source that a mode replaces while it is on.
@@ -552,6 +564,35 @@ pub struct PagerConfig {
 impl Default for PagerConfig {
     fn default() -> Self {
         Self { freq: crate::pager::CHANNELS[0].1, cover: false }
+    }
+}
+
+/// Settings for the HOME mode. Its gains are its own: the devices are close by, so less is enough.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HomeConfig {
+    /// show dots instead of addresses, for screenshots
+    pub cover: bool,
+    /// packets of these kinds in the list
+    pub confirmations: bool,
+    pub wake_ups: bool,
+    /// names the user gave to devices; they stay in this file. The key is `Device::key`.
+    pub names: std::collections::BTreeMap<String, String>,
+    pub gains: Gains,
+    /// the source before entering the mode (rate, frequency, gains), put back on leaving
+    pub restore: Option<(u32, u64, Gains)>,
+}
+
+impl Default for HomeConfig {
+    fn default() -> Self {
+        Self {
+            cover: false,
+            confirmations: true,
+            wake_ups: true,
+            names: Default::default(),
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 30 },
+            restore: None,
+        }
     }
 }
 
@@ -882,6 +923,7 @@ impl Default for Settings {
             catv: CatvConfig::default(),
             adsb: AdsbConfig::default(),
             pager: PagerConfig::default(),
+            home: HomeConfig::default(),
             sa: SaConfig::default(),
         }
     }

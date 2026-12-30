@@ -76,6 +76,7 @@ impl RfaApp {
                     Mode::Catv => self.catv_panel(ui),
                     Mode::Adsb => self.adsb_panel(ui),
                     Mode::Pager => self.pager_panel(ui),
+                    Mode::Home => self.home_panel(ui),
                     _ => {}
                 }
             });

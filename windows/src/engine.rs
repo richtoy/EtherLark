@@ -94,7 +94,7 @@ pub enum Cmd {
     Catv(crate::catv::Action),
     /// ADS-B mode: where the antenna is (degrees), if known.
     AdsbHome(Option<(f64, f64)>),
-    /// ADS-B / PAGER: forget everything received.
+    /// ADS-B / PAGER / HOME: forget everything received.
     DecoderReset,
 }
 
@@ -184,6 +184,8 @@ pub struct Status {
     pub adsb: Option<crate::adsb::AdsbStatus>,
     /// PAGER mode: the messages
     pub pager: Option<crate::pager::PagerStatus>,
+    /// HOME mode: devices and packets
+    pub home: Option<crate::home::HomeStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
     pub rds: Option<RdsStation>,
     pub rds_stats: RdsStats,
@@ -274,6 +276,7 @@ struct Worker {
     adsb: Option<crate::adsb::Receiver>,
     adsb_home: Option<(f64, f64)>,
     pager: Option<crate::pager::Receiver>,
+    home: Option<crate::home::Receiver>,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
     rds: Option<RdsDecoder>,
     dab: DabReceiver,
@@ -350,6 +353,7 @@ impl Worker {
             adsb: None,
             adsb_home: None,
             pager: None,
+            home: None,
             rds: None,
             dab: DabReceiver::new(),
             spectrum: SpectrumProcessor::new(8192, 3),
@@ -499,12 +503,14 @@ impl Worker {
                         self.dab.release();
                         self.status.lock().dab = None;
                     }
-                    // what these two received is gone when their mode is left
+                    // what these received is gone when their mode is left
                     self.adsb = None;
                     self.pager = None;
+                    self.home = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
+                    st.home = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -622,9 +628,11 @@ impl Worker {
             Cmd::DecoderReset => {
                 self.adsb = None;
                 self.pager = None;
+                self.home = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
+                st.home = None;
             }
             Cmd::Analyzer(p) => {
                 if let Some(a) = self.sa.as_mut() {
@@ -848,6 +856,16 @@ impl Worker {
                         self.status.lock().adsb = Some(s);
                         (self.repaint)();
                     }
+                }
+            }
+            Mode::Home => {
+                let rx = match &mut self.home {
+                    Some(h) if h.rate() == blk.rate => h,
+                    h => h.insert(crate::home::Receiver::new(blk.rate)),
+                };
+                if let Some(s) = rx.process(&blk.samples, center) {
+                    self.status.lock().home = Some(s);
+                    (self.repaint)();
                 }
             }
             Mode::Pager => {
