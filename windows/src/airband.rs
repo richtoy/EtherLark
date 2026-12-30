@@ -423,7 +423,7 @@ struct Ear {
     /// this look: seconds listened to, and seconds with a signal
     listened: f64,
     busy: f64,
-    /// the latest looks, newest in the lowest bit: was there a signal nearly all the time?
+    /// the latest looks, newest in the lowest bit: was there a signal for a good part of it?
     looks: u16,
     n_looks: u32,
 }
@@ -435,6 +435,9 @@ const LOOK_MIN_S: f64 = 0.4;
 /// So many looks are needed for an opinion: a busy controller can fill a few in a row.
 const LOOKS: u32 = 10;
 
+/// The part of a look with a signal that makes it count: some interference pulses or drifts.
+const BUSY: f64 = 0.4;
+
 impl Ear {
     /// Ends a look. Returns whether the signal is a constant one, once that can be told.
     fn close_look(&mut self) -> Option<bool> {
@@ -442,7 +445,7 @@ impl Ear {
         if listened < LOOK_MIN_S {
             return None;
         }
-        self.looks = self.looks << 1 | (busy > 0.8 * listened) as u16;
+        self.looks = self.looks << 1 | (busy > BUSY * listened) as u16;
         self.n_looks = (self.n_looks + 1).min(16);
         // 14 of 16: a weak carrier drops below the threshold now and then
         (self.n_looks >= LOOKS).then(|| self.looks.count_ones() as f32 >= 0.85 * self.n_looks as f32)
@@ -1097,8 +1100,8 @@ mod tests {
         assert!(l.heard.contains_key(&beside) && !l.heard.contains_key(&listed));
         assert!(l.constant(beside));
         // a watch passes by for 0.85 s every 20 s: a carrier, a weak one that is sometimes missed,
-        // and a busy controller who talks six passes in ten
-        let ch: Vec<(u64, bool)> = [119_005, 120_005, 121_005].map(|k| (carrier(k), true)).to_vec();
+        // a busy controller who talks six passes in ten, and interference with gaps
+        let ch: Vec<(u64, bool)> = [119_005, 120_005, 121_005, 120_505].map(|k| (carrier(k), true)).to_vec();
         let mut l = Listener::default();
         for pass in 0..17 {
             for i in 0..25 {
@@ -1109,14 +1112,17 @@ mod tests {
                 if pass % 5 < 3 {
                     c.push((ch[2].0 as f64 - center, 25.0));
                 }
+                if !(8..16).contains(&i) {
+                    c.push((ch[3].0 as f64 - center, 20.0));
+                }
                 l.frame(pass as f64 * 20.0 + i as f64 / 30.0, 0, &frame(&mut seed, &c), center, 10e6, &ch, 10.0);
             }
             if pass == 9 {
                 assert!(!l.constant(ch[0].0), "too early to tell");
             }
         }
-        assert!(l.constant(ch[0].0) && l.constant(ch[1].0) && !l.constant(ch[2].0));
-        assert_eq!(l.heard.len(), 3);
+        assert!(l.constant(ch[0].0) && l.constant(ch[1].0) && !l.constant(ch[2].0) && l.constant(ch[3].0));
+        assert_eq!(l.heard.len(), 4);
         // out of the trusted part of the frame: no opinion
         assert!(snr_at(&frame(&mut seed, &[]), center, 10e6, center, true, 2e5, 3.6e6).is_none());
     }
