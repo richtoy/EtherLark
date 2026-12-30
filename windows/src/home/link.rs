@@ -80,6 +80,8 @@ pub struct Link {
     /// None until the first block
     noise_db: Option<f32>,
     noise_at: f64,
+    /// pieces of 1 ms in a row that were clearly stronger than the noise
+    loud: u32,
     searches: Vec<Search>,
     /// start patterns whose frame had errors
     pub broken: u64,
@@ -99,6 +101,7 @@ impl Link {
             signal: Signal::with(rate, pass, pass * 0.6),
             noise_db: None,
             noise_at: 0.0,
+            loud: 0,
             searches: formats.into_iter().map(|format| Search { format, at: 0.0, found: None }).collect(),
             broken: 0,
         }
@@ -129,8 +132,9 @@ impl Link {
         }
     }
 
-    /// The noise is the median power of pieces of 1 ms: frames are short and rare, so half of the
-    /// pieces hold only noise.
+    /// The noise is the median power of pieces of 1 ms that hold no signal. A piece is taken for a
+    /// signal while it is much stronger than the noise; only if that lasts for seconds, the noise
+    /// itself has gone up, for example because the gain was changed.
     fn follow_noise(&mut self) {
         let piece = self.rate / 1000.0;
         let db = |p: f64| 10.0 * p.max(1e-15).log10() as f32;
@@ -144,7 +148,17 @@ impl Link {
             return;
         }
         match &mut self.noise_db {
-            Some(n) => list.iter().for_each(|&v| *n += if v > *n { 0.01 } else { -0.01 }),
+            Some(n) => {
+                for v in list {
+                    self.loud = if v > *n + 5.0 { self.loud + 1 } else { 0 };
+                    *n += match self.loud {
+                        0 if v > *n => 0.01,
+                        0 => -0.01,
+                        1..3000 => 0.0,
+                        _ => 0.05,
+                    };
+                }
+            }
             n => {
                 // the filters are still filling at the very start
                 list.sort_by(f32::total_cmp);

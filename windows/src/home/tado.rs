@@ -48,10 +48,21 @@ pub fn format() -> Vec<Format> {
 pub fn parse(b: &[u8]) -> Option<Header> {
     let mut h = super::ieee802154::parse(&b[1..b.len() - CRC])?;
     const LOW: u64 = 0xFF_FFFF_FFFF;
+    // To all: the short address FFFF without a network number, against the standard, so it was read as
+    // the network and the sender's address began too early.
+    if let (Kind::Data, Some(0xFFFF), Some(Address::Short(_)), Some(Address::Long(_))) = (h.kind, h.network, h.to, h.from) {
+        let from = b.get(6..14)?.iter().rev().fold(0, |v, &x| v << 8 | x as u64);
+        h = Header { network: None, to: Some(Address::Short(0xFFFF)), from: Some(Address::Long(from)), ..h };
+    }
     if let (Kind::Data, true, Some(Address::Long(from)), Some(Address::Long(to))) = (h.kind, h.secure, h.from, h.to) {
         h.from = Some(Address::Long(to & !LOW | from & LOW));
     }
     Some(h)
+}
+
+/// The part of an address that is never scrambled.
+pub fn low_part(long: u64) -> u64 {
+    long & 0xFF_FFFF_FFFF
 }
 
 /// Is `short`, from a wake-up frame, the device with this long address?

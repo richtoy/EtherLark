@@ -28,8 +28,12 @@ use std::collections::VecDeque;
 /// Middle of the channels, where the receiver is tuned to. No channel is near it, so the spike that
 /// receivers have at their own frequency does no harm.
 pub const FREQ: u64 = 869_090_000;
-/// From the middle to the outer edges of the channels, Hz.
-pub const HALF_SPAN: f64 = 830_000.0;
+/// Name, frequency and half the width, Hz.
+pub const CHANNELS: [(&str, f64, f64); 3] = [
+    ("Tado", tado::FREQ, 45e3),
+    ("Z-Wave", zwave::FREQ_SLOW, 45e3),
+    ("Z-Wave fast", zwave::FREQ_FAST, 80e3),
+];
 
 /// Packets kept, newest first.
 const KEEP: usize = 400;
@@ -135,6 +139,8 @@ pub struct Packet {
     pub snr_db: f32,
     pub freq: f64,
     pub deviation: f32,
+    /// the first bytes as received, for finding out how a frame is built; only `--headers` shows them
+    pub head: Vec<u8>,
 }
 
 impl Packet {
@@ -213,13 +219,9 @@ pub struct Receiver {
 impl Receiver {
     pub fn new(rate: u32) -> Self {
         let r = rate as f64;
-        let links = vec![
-            Link::new(r, tado::FREQ, 45e3, tado::format()),
-            Link::new(r, zwave::FREQ_SLOW, 45e3, zwave::slow()),
-            Link::new(r, zwave::FREQ_FAST, 80e3, zwave::fast()),
-        ];
-        let names = ["Tado", "Z-Wave", "Z-Wave fast"];
-        let channels = links.iter().zip(names).map(|(l, name)| Channel { name, freq: l.freq, ..Default::default() }).collect();
+        let formats = [tado::format(), zwave::slow(), zwave::fast()];
+        let links = CHANNELS.into_iter().zip(formats).map(|((_, f, half), list)| Link::new(r, f, half, list)).collect();
+        let channels = CHANNELS.into_iter().map(|(name, freq, _)| Channel { name, freq, ..Default::default() }).collect();
         Self { rate, links, status: HomeStatus { channels, ..Default::default() }, unsure: None, published: 0.0 }
     }
 
@@ -302,6 +304,17 @@ impl Receiver {
                 let known = st.devices.iter().filter(|d| d.device.system == System::Tado).filter_map(|d| long(d.device.address));
                 if let Some(n) = { known }.find(|&n| tado::is_short_for(short, n)) {
                     p.to = To::One(Address::Long(n));
+                }
+            }
+            // In a message to all, the first bytes of the sender's address stay scrambled: known
+            // devices are found by the rest.
+            if let (Some(Address::Long(n)), To::All) = (p.from, p.to) {
+                let mut known = st.devices.iter().filter(|d| d.device.system == System::Tado).filter_map(|d| long(d.device.address));
+                p.from = known.find(|&k| tado::low_part(k) == tado::low_part(n)).map(Address::Long);
+                for o in st.packets.iter_mut().take(3) {
+                    if o.class == Class::WakeUp && o.to == To::All && o.from.is_none() && o.sequence == p.sequence {
+                        o.from = p.from;
+                    }
                 }
             }
             // the call comes before the first message: complete it afterwards
@@ -462,6 +475,7 @@ fn packet(f: &Frame, system: System, speed: f32) -> Packet {
         snr_db: f.snr_db,
         freq: f.freq,
         deviation: f.deviation,
+        head: f.bytes.iter().take(24).copied().collect(),
     }
 }
 
@@ -682,6 +696,26 @@ pub mod tests {
         }
         let v = s.devices.iter().find(|d| d.device.address == Address::Long(valve)).unwrap();
         assert_eq!((v.listens, v.messages, v.confirmed), (Some(1.0), 1, 1));
+    }
+
+    /// A row of a whole second, which must not count as noise, and a message to all.
+    #[test]
+    fn long_call_to_all() {
+        let mut list = tado_talk(0.1, 7, 1, 2, 0);
+        for k in 0..254 {
+            let f = [0x25, 9, 0xCD, 0xAB, 0xFF, 0xFF, 0x82, 0x0E, 0, 0, 0x80, 0x3F];
+            list.push(Burst::tado(0.2 + k as f64 * 0.003967, &f));
+        }
+        let mut m = vec![0x49, 0xE8, 9, 0xFF, 0xFF];
+        m.extend(&eui(1)[..5]);
+        m.extend((0..30).map(|k| (k * 91 + 17) as u8));
+        list.push(Burst::tado(0.2 + 254.0 * 0.003967, &m));
+        let s = receive(&transmit(&list, 2.4e6, 1.4, 20.0, 8), 2_400_000);
+        assert_eq!((s.received, s.packets.len(), s.devices.len()), (257, 4, 2));
+        let hub = Some(Address::Long(u64::from_le_bytes(eui(1))));
+        assert_eq!((s.packets[0].from, s.packets[0].to), (hub, To::All));
+        assert_eq!((s.packets[1].from, s.packets[1].count), (hub, 254));
+        assert!((s.packets[0].snr_db - 20.0).abs() < 2.5, "{}", s.packets[0].snr_db);
     }
 
     /// A transmitter with its frequencies swapped, and a receiver 9 kHz off.

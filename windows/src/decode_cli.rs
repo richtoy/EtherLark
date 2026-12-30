@@ -13,7 +13,8 @@
 //! `--list` prints one line per ADS-B message (hexadecimal), as other decoders do. Pager texts
 //! are only counted unless `--show-text` is given: they can hold personal data. For the same reason
 //! the addresses of smart home devices are replaced by letters unless `--show-addresses` is given;
-//! `--list` then prints every packet.
+//! `--list` then prints every packet, and `--headers` adds the first bytes of each frame, with
+//! addresses as they were sent.
 //!
 //! The release exe is a GUI program, so redirect its output to see it.
 
@@ -104,7 +105,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else { "Pager" }, fmt_hz(freq as f64), rate as f64 / 1e6);
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -181,7 +182,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     );
     match &mut dec {
         Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
-        Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses")),
+        Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
         Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
     }
     Ok(())
@@ -209,7 +210,7 @@ fn adsb_report(s: &adsb::AdsbStatus) {
     }
 }
 
-fn home_report(s: &home::HomeStatus, list: bool, show: bool) {
+fn home_report(s: &home::HomeStatus, list: bool, show: bool, headers: bool) {
     for c in &s.channels {
         println!(
             "{:12} {:.3} MHz: {} frames, {} with errors, {:.2} s on the air, noise {:.1} dBFS{}",
@@ -269,7 +270,7 @@ fn home_report(s: &home::HomeStatus, list: bool, show: bool) {
                 p.from.map_or("unknown".into(), |a| name(p.system, p.network, a)),
                 p.kind,
                 if p.count > 1 { format!(" x{}", p.count) } else { String::new() },
-                if p.secure { ", encrypted" } else { "" },
+                if p.secure && p.system != home::System::ZWave { ", encrypted" } else { "" },
                 if p.confirmed { ", confirmed" } else { "" },
                 if p.repeat { ", repeated" } else { "" },
                 p.bytes,
@@ -277,6 +278,9 @@ fn home_report(s: &home::HomeStatus, list: bool, show: bool) {
                 (p.freq - p.nominal()) / 1e3,
                 p.deviation / 1e3
             );
+            if headers {
+                println!("            {}", p.head.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
+            }
         }
     }
 }

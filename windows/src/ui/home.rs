@@ -328,7 +328,7 @@ fn packet(ui: &mut egui::Ui, p: &Packet, names: &Names) {
             ui.label(RichText::new("repeated").color(WARN).small());
         }
         if p.confirmed {
-            ui.label(RichText::new("✔").color(GOOD)).on_hover_text("Confirmed by the receiver");
+            ui.label(RichText::new("✓").color(GOOD).strong()).on_hover_text("Confirmed by the receiver");
         }
     });
     ui.label(format!("{}", p.bytes));
