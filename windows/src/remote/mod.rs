@@ -1,5 +1,5 @@
 //! REMOTE mode: what the remote controls and simple sensors around 433.92 MHz (and 315, 390,
-//! 868 MHz) send. Receive only.
+//! 868 MHz) send, and one kind of lamp remote at 2.4 GHz ([`lamp`]). Receive only.
 //!
 //! ```text
 //! engine thread: IQ ──▶ signal (find signals, cut them into pulses) ──▶ protocols + special ──▶ best ──▶ list
@@ -17,6 +17,7 @@
 //! nothing here writes them to a file or to the log. Encrypted parts are not decrypted. Tests
 //! use invented codes only; keep real ones out of the repository.
 
+pub mod lamp;
 pub mod protocols;
 pub mod pulse;
 pub mod signal;
@@ -43,11 +44,12 @@ const PAUSE: f64 = 0.7;
 const LONG_CODE: usize = 36;
 
 /// Usual frequencies: name, frequency, what is there.
-pub const CHANNELS: [(&str, u64, &str); 4] = [
+pub const CHANNELS: [(&str, u64, &str); 5] = [
     ("433", 433_920_000, "most remotes in Europe: gates, sockets, blinds, doorbells"),
     ("868", 868_350_000, "newer gates and garage doors in Europe"),
     ("315", 315_000_000, "remotes in America and Japan"),
     ("390", 390_000_000, "garage doors in America"),
+    ("2450", lamp::FREQ, "lamps of Lalumi / Brilliant (LD201594); needs a HackRF"),
 ];
 
 /// One press of a button.
@@ -231,7 +233,15 @@ impl Receiver {
         let front = self.front.as_mut()?;
         front.set_offset(offset);
         let old = self.band.len();
-        front.process(iq, &mut self.band);
+        if freq > 1e9 && !iq.is_empty() {
+            // The HackRF's constant offset lies in the middle of this channel, and can be stronger
+            // than a remote across the room. The remote itself is on for 4 % of the time.
+            let mean = iq.iter().sum::<C32>() / iq.len() as f32;
+            let clean: Vec<C32> = iq.iter().map(|x| x - mean).collect();
+            front.process(&clean, &mut self.band);
+        } else {
+            front.process(iq, &mut self.band);
+        }
         self.new += self.band.len() - old;
         if (self.new as f64) < STEP * self.rate {
             return None;
@@ -256,6 +266,31 @@ impl Receiver {
         self.status.now = now;
         self.status.signals.clear();
         let mut news = false;
+        if self.freq > 1e9 {
+            // nothing of the rest exists there, and Wi-Fi would keep it busy
+            for f in lamp::find(&self.band, self.rate) {
+                let at = start + f.at;
+                let m = Message {
+                    name: lamp::NAME,
+                    used: "lamps",
+                    code: f.bytes.iter().fold(0, |n, b| n << 8 | *b as u128),
+                    bits: 112,
+                    info: lamp::info(&f.bytes),
+                    freq_hz: lamp::FREQ as f64,
+                    level_db: f.level_db,
+                    fsk: true,
+                    short_us: 1.0,
+                    frames: 1,
+                    at,
+                    last: at,
+                    ..Default::default()
+                };
+                self.status.signals = vec![(m.freq_hz, m.level_db)];
+                news |= self.add(m);
+            }
+            self.running.retain(|r| now - r.message.last < 2.0);
+            return news;
+        }
         // times at which something was decoded, on any frequency
         let mut busy: Vec<(f64, f64)> = Vec::new();
         let mut strange = Vec::new();

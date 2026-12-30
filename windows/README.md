@@ -18,7 +18,7 @@ band plans and online station lists are in the Android app only.
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
-| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells | any |
+| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells; a lamp remote at 2.4 GHz | any |
 | [SENSOR](#sensor-mode-weather-stations-and-tyre-sensors) | Weather stations and tyre pressure sensors at 433, 868 and 315 MHz | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
@@ -620,6 +620,10 @@ number and the code. It only receives; it can't send or copy a remote.
 
 *(The codes in this picture are made up.)*
 
+**Lamps at 2.4 GHz.** The choice **2450** is for the remote of Lalumi lamps (Brilliant LD201594), and
+needs a HackRF. It shows the button, the group, the brightness level and the counter. Its signal was
+measured from one such remote. Other 2.4 GHz lamp remotes use other signals and are not recognised.
+
 **One signal, several names.** Many remotes use nearly the same pulses and have no checksum. The app
 shows the type that fits best, and the others behind *Could also be*. Signals that it does not
 know are listed as *Unknown* with their pulse lengths.
@@ -643,7 +647,7 @@ does contain them.
 - **Blinds:** AOK, BelKorn, Dooya, Jarolift, Nero Radio, Nero Sketch, Power Smart, Somfy Telis and
   Keytis
 - **Sockets, lamps and switches:** Elplast, Feron, Intertechno V3, Legrand, Princeton (PT2262,
-  EV1527), Holtek, Holtek HT12X, Holtek HT6P20B, Dickert MAHS
+  EV1527), Philips fan, Holtek, Holtek HT12X, Holtek HT6P20B, Dickert MAHS
 - **Alarms, sensors and other:** Doorbell, Freezer, Gangqi, Hay21, Hollarm, Honeywell 5800, Honeywell
   doorbell, iDo 117/111, Keyfinder 1 and 2, Magellan, Nord Ice, Treadmill 37
 
@@ -660,7 +664,8 @@ Its tests make a signal for each type, with uneven pulses and noise, and with in
 about 50 types, real recordings from that project were decoded with the same result. The other types
 have only been tested with our own signals: Allstar, BelKorn, Beninca, Chamberlain, Ditec, Doorbell,
 FAAC TM, HCS362, Honeywell 5800, HT6P20B, Jarolift, Keyfinder 1 and 2, the rolling Nero Radio,
-Nord Ice, PPA, Prastel and Treadmill.
+Nord Ice, PPA, Prastel and Treadmill. *Philips fan* (a ceiling fan with light, not Hue) isn't in that
+project: it was measured from one remote.
 
 </details>
 

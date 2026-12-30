@@ -3,13 +3,14 @@
 //! Each entry has the timing ([`Pwm`]) and a function that checks the bits and names what is in
 //! them. What the pulses look like and what the bits mean was learnt from the Sub-GHz library of
 //! the Flipper Zero *Unleashed* firmware (GPL-3.0, <https://github.com/DarkFlippers/unleashed-firmware>)
-//! by many contributors; the code here is new. The formats that don't fit are in [`super::special`].
+//! by many contributors; the code here is new. "Philips fan" isn't in there: it was worked out from
+//! recordings of one remote. The formats that don't fit are in [`super::special`].
 //!
 //! **Rolling codes.** Many gate and garage remotes send a new number at every press, encrypted with
 //! a key of the manufacturer. This program has no such keys: it shows what is sent openly (often
 //! the serial number and the button) and says that the rest is encrypted. It can't transmit either.
 
-use super::pulse::Last::{Bit, Stop};
+use super::pulse::Last::{Bit, Stop, StopThenNext};
 use super::pulse::Order::{OffOn, OnOff};
 use super::pulse::{LONG, OFF, ON, Pwm, reverse};
 
@@ -345,6 +346,38 @@ fn nord_ice(d: u128, _: usize) -> Option<Info> {
 }
 
 /// Phoenix hides the counter with two bytes of the message itself.
+/// Three bytes that were the same at every press, the button with a small counter, and the XOR of
+/// these four. With one remote it can't be told which of the first bits stand for the model.
+fn philips_fan(d: u128, _: usize) -> Option<Info> {
+    if d.to_be_bytes()[11..].iter().fold(0, |x, b| x ^ b) != 0 {
+        return None;
+    }
+    let button = match d >> 10 & 0x3F {
+        0x1F => "Light on",
+        0x2F => "Light off",
+        0x04 => "Power",
+        0x10 => "Fan 1",
+        0x2B => "Fan 2",
+        0x27 => "Fan 3",
+        0x08 => "Fan 4",
+        0x20 => "Fan 5",
+        0x23 => "Fan 6",
+        0x1B => "WW (warm white)",
+        0x19 => "NW (neutral white)",
+        0x21 => "DW (daylight white)",
+        0x14 => "Reverse",
+        0x0C => "Sleep",
+        0x07 => "1 hour",
+        0x06 => "3 hours",
+        0x05 => "6 hours",
+        0x1C => "+",
+        0x0A => "−",
+        c => return sure(id(d >> 16, format!("{c:02X}"))),
+    };
+    // the two bits below count down by one per press
+    sure(id(d >> 16, button))
+}
+
 fn phoenix(d: u128, n: usize) -> Option<Info> {
     let r = reverse(d, n + 4);
     let (key1, key2) = ((r >> 24) as u8, (r >> 16) as u8);
@@ -533,6 +566,7 @@ pub const PROTOCOLS: &[Protocol] = &[
     remote!("Honeywell doorbell", "doorbells, sensors", FIX, OnOff, (160., 320.), (320., 160.), &[(ON, 400., 560.), (OFF, 400., 560.)],                                  Bit,  &[48],             0.,     FIXED,         honeywell_wdb),
     remote!("Hörmann HSM",  "garage doors",     FIX,  OnOff, (500., 1000.),  (1000., 500.),  &[(ON, 7200., 16800.), (OFF, 300., 700.)],                                   Bit,  &[44],             0.,     FIXED,         hormann),
     remote!("iDo 117/111",  "vehicle alarms",   ROLL, OnOff, (450., 1450.),  (450., 450.),   &[(ON, 3700., 5300.), (OFF, 3700., 5300.)],                                  Bit,  &[48],             0.,     FIXED,         ido),
+    remote!("Philips fan",  "ceiling fans with light", FIX, OnOff, (332., 730.), (725., 340.), &[(ON, 6300., 8400.), (OFF, 800., 1400.)],                          StopThenNext, &[40],     0.,     FIXED,         philips_fan),
     remote!("Magellan",     "alarm systems (Paradox)", FIX, OnOff, (400., 200.), (200., 400.), &[(ON, 900., 1500.), (OFF, 220., 600.)],                                   Stop, &[32],             0.,     FIXED,         magellan),
     remote!("Nero Sketch",  "blinds and screens", FIX, OnOff, (330., 660.),  (660., 330.),   &[(ON, 180., 480.), (OFF, 180., 480.), (ON, 1170., 1470.), (OFF, 180., 480.)], Bit, &[40],           0.,     FIXED,         constant),
     remote!("Nero Radio",   "blinds and screens", FIX, OnOff, (200., 400.),  (400., 200.),   &[(ON, 120., 280.), (OFF, 120., 280.), (ON, 720., 880.), (OFF, 120., 280.)], Bit,  &[56, 57],         0.,     FIXED,         nero_radio),

@@ -53,14 +53,16 @@ fn send(p: &Protocol, code: u128, n: usize, count: usize) -> Wave {
         // when only the off time tells 0 from 1, the next frame has to follow at once
         let at_once = w.lead[0].0 && w.zero.0 == w.one.0;
         if w.order == Order::OnOff && !at_once {
-            if w.last == pulse::Last::Stop {
+            if w.last != pulse::Last::Bit {
                 out.push((ON, w.zero.0.min(w.one.0)));
             } else {
                 // the off time of the last bit is part of the silence
                 out.pop();
             }
         }
-        if w.lead[0].2 != LONG && !at_once {
+        if w.last == pulse::Last::StopThenNext {
+            out.push((OFF, 690.0));
+        } else if w.lead[0].2 != LONG && !at_once {
             out.push((OFF, 10_000.0));
         }
     }
@@ -623,6 +625,13 @@ fn other_contents() {
     assert_eq!((i.button.as_str(), i.note.as_str()), ("3", "switches 10100101"));
     let i = info("BETT", 0b11_10_00_11_10_00_11_10_00, 18);
     assert_eq!(i.note, "switches +0−+0−+0−");
+    let philips = |d| info("Philips fan", d, 40);
+    let i = philips(0x12_3456_7E0E);
+    assert_eq!((i.serial, i.button.as_str(), i.sure), (Some(0x123456), "Light on", true));
+    // the next press: only the counter and the check differ
+    assert_eq!(philips(0x12_3456_7D0D).button, "Light on");
+    assert_eq!(philips(0x12_3456_AC_DC).button, "Fan 2");
+    assert!((table("Philips fan").read)(0x12_3456_7E0F, 40).is_none());
     let i = info("Magellan", (0x12_3456u128 << 8 | crc8_slow(&[0x12, 0x34, 0x56], 0x31, 0) as u128) & 0xFFFF_FFFF, 32);
     assert_eq!(i.serial, Some(0x2C48));
     assert!((PROTOCOLS.iter().find(|p| p.name == "Magellan").unwrap().read)(0x12345600, 32).is_none());
@@ -681,6 +690,22 @@ fn counts_presses_and_repeats() {
     }
 }
 
+/// Each press of the Philips remote has its own counter, so two quick ones are two lines. The frames
+/// follow each other without a silence, after an extra long start.
+#[test]
+fn philips_fan_presses() {
+    let mut iq = noise(3.0, 0.01, 1);
+    for (at, code) in [(0.3, 0x12_3456_7E0Eu128), (0.75, 0x12_3456_7D0D)] {
+        let mut w = send(table("Philips fan"), code, 40, 5);
+        w.truncate(w.len() - 3);
+        w.splice(..1, [(ON, 7750.0), (OFF, 2548.0)]);
+        transmit(&mut iq, at, &w, -1_000.0, 0.15, None);
+    }
+    let s = receive(&iq);
+    let got: Vec<_> = s.messages.iter().map(|m| (m.name, m.info.button.as_str(), m.code, m.frames)).collect();
+    assert_eq!(got, [("Philips fan", "Light on", 0x12_3456_7D0D, 5), ("Philips fan", "Light on", 0x12_3456_7E0E, 5)]);
+}
+
 /// Two remotes at the same moment on different frequencies, one a hundred times weaker, beside a
 /// carrier that is always there.
 #[test]
@@ -708,6 +733,124 @@ fn frequency_shift() {
         assert!(s.messages.iter().any(|m| m.name == "Ansonic" && m.code == 0x55A && m.fsk), "{shift}: {:#?}", s.messages);
         assert_eq!(s.received, 1, "{shift}: {:#?}", s.messages);
     }
+}
+
+/// Two presses of a lamp remote at 2.4 GHz, at the sample rate of the app and at a HackRF one, off
+/// the middle, among Wi-Fi-like bursts of noise.
+#[test]
+fn lamp_remote() {
+    for rate in [2_400_000.0, 8_000_000.0] {
+        let mut rng = Rng(6);
+        let mut iq: Vec<C32> = (0..(2.4 * rate) as usize).map(|_| C32::new((rng.gauss() * 0.01) as f32, (rng.gauss() * 0.01) as f32)).collect();
+        for k in 0..40 {
+            let at = ((0.05 + 0.055 * k as f64) * rate) as usize;
+            for x in iq.iter_mut().skip(at).take((0.0007 * rate) as usize) {
+                *x += C32::new((rng.gauss() * 0.1) as f32, (rng.gauss() * 0.1) as f32);
+            }
+        }
+        for (start, counter, command, value) in [(0.3, 7, 0x3A, 75), (1.3, 8, 0x34, 0)] {
+            let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, counter, command, value);
+            for n in 0..40 {
+                let (at, mut phase, mut smooth) = (((start + n as f64 * 0.00598) * rate) as usize, 0.0f64, 0.0f64);
+                for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+                    let b = bits[(k as f64 / rate * 1e6) as usize];
+                    // the edges of the bits are rounded
+                    smooth += ((if b { 273e3 } else { -273e3 }) - smooth) * (3.5e6 / rate).min(1.0);
+                    phase += std::f64::consts::TAU * (60e3 + smooth) / rate;
+                    iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * 0.08;
+                }
+            }
+        }
+        let mut r = Receiver::default();
+        let mut s = RemoteStatus::default();
+        for b in iq.chunks(100_003) {
+            s = r.process(b, rate, lamp::FREQ as f64, 0.0).unwrap_or(s);
+        }
+        assert_eq!(s.received, 2, "{rate}: {:#?}", s.messages);
+        let m = &s.messages;
+        assert_eq!((m[0].info.button.as_str(), m[0].info.counter), ("On", Some(8)));
+        assert_eq!((m[1].info.button.as_str(), m[1].info.note.as_str()), ("−", "group 1, level 75 %"));
+        assert!(m.iter().all(|m| m.frames >= 32 && (m.level_db + 21.9).abs() < 1.5), "{rate}: {:?}", m.iter().map(|m| (m.frames, m.level_db)).collect::<Vec<_>>());
+    }
+}
+
+/// Weak presses beside the constant offset of the receiver and with 8-bit samples, as from a HackRF
+/// with low gain.
+#[test]
+fn weak_lamp_remote() {
+    let rate = 2_400_000.0;
+    let mut out = Vec::new();
+    for amp in [0.05, 0.03, 0.02, 0.015] {
+        let mut rng = Rng(11);
+        let mut iq: Vec<C32> = (0..(1.2 * rate) as usize).map(|_| C32::new((rng.gauss() * 0.003) as f32, (rng.gauss() * 0.003) as f32)).collect();
+        let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, 9, 0x34, 0);
+        for n in 0..40 {
+            let (at, mut phase) = (((0.3 + n as f64 * 0.00598) * rate) as usize, 0.0f64);
+            for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+                phase += std::f64::consts::TAU * (10e3 + if bits[(k as f64 / rate * 1e6) as usize] { 273e3 } else { -273e3 }) / rate;
+                iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * amp;
+            }
+        }
+        for x in &mut iq {
+            *x = C32::new(((x.re + 0.02) * 128.0).round() / 128.0, ((x.im - 0.015) * 128.0).round() / 128.0);
+        }
+        let mut r = Receiver::default();
+        let mut s = RemoteStatus::default();
+        for b in iq.chunks(100_003) {
+            s = r.process(b, rate, lamp::FREQ as f64, 0.0).unwrap_or(s);
+        }
+        out.push(s.messages.front().map_or(0, |m| m.frames));
+    }
+    assert!(out[..3].iter().all(|n| *n >= 36), "{out:?}");
+}
+
+/// A strong press while Wi-Fi is busy most of the time.
+#[test]
+fn lamp_remote_during_wifi() {
+    let rate = 2_400_000.0;
+    let mut rng = Rng(12);
+    let mut iq = Vec::new();
+    while iq.len() < (1.2 * rate) as usize {
+        let (on, off) = (200e-6 + rng.next() * 2e-3, 30e-6 + rng.next() * 300e-6);
+        let amp = 0.01 + rng.next() * 0.04;
+        for (time, amp) in [(on, amp), (off, 0.002)] {
+            iq.extend((0..(time * rate) as usize).map(|_| C32::new((rng.gauss() * amp) as f32, (rng.gauss() * amp) as f32)));
+        }
+    }
+    let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, 9, 0x34, 0);
+    for n in 0..40 {
+        let (at, mut phase) = (((0.3 + n as f64 * 0.00598) * rate) as usize, 0.0f64);
+        for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+            phase += std::f64::consts::TAU * (10e3 + if bits[(k as f64 / rate * 1e6) as usize] { 273e3 } else { -273e3 }) / rate;
+            iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * 0.3;
+        }
+    }
+    let found = lamp::find(&iq, rate).len();
+    assert!(found >= 36, "{found}");
+}
+
+/// A held button counts on by itself after 40 frames, which is still one press.
+#[test]
+fn held_lamp_remote() {
+    let rate = 2_400_000.0;
+    let mut rng = Rng(13);
+    let mut iq: Vec<C32> = (0..(1.4 * rate) as usize).map(|_| C32::new((rng.gauss() * 0.003) as f32, (rng.gauss() * 0.003) as f32)).collect();
+    for n in 0..120 {
+        let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, 9 + (n >= 40) as u8, 0x42, 0);
+        let (at, mut phase) = (((0.3 + n as f64 * 0.00598) * rate) as usize, 0.0f64);
+        for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+            phase += std::f64::consts::TAU * if bits[(k as f64 / rate * 1e6) as usize] { 273e3 } else { -273e3 } / rate;
+            iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * 0.1;
+        }
+    }
+    let mut r = Receiver::default();
+    let mut s = RemoteStatus::default();
+    for b in iq.chunks(100_003) {
+        s = r.process(b, rate, lamp::FREQ as f64, 0.0).unwrap_or(s);
+    }
+    assert_eq!(s.received, 1);
+    assert_eq!((s.messages[0].info.button.as_str(), s.messages[0].info.counter), ("Sun (held)", Some(9)));
+    assert!(s.messages[0].frames >= 118, "{}", s.messages[0].frames);
 }
 
 #[test]
