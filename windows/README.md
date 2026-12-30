@@ -789,7 +789,8 @@ Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDAT
 `--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
 texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
-smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet.
+smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet, or for
+sensors every transmission and the signals that no decoder knows.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 

@@ -979,6 +979,22 @@ fn on_the_air() {
     assert_eq!((nexus.heard, nexus.kind, s.sensors.iter().filter(|s| s.kind == Kind::Tyre).count()), (1, Kind::Weather, 1));
 }
 
+/// Every message is heard, wherever it falls between two looks, strong or weak.
+#[test]
+fn none_missed() {
+    let rate = 2_400_000.0;
+    let thgr = || {
+        let one = oregon2(&[1, 0xD, 2, 0, 1, 0xB, 5, 0, 4, 0, 2, 0, 3, 3], 15);
+        [one.clone(), vec![(false, 9_000.0)], one].concat()
+    };
+    for level in [0.36, 0.02] {
+        let senders: Vec<_> = (0..12).map(|k| (-42_000.0, 0.3 + k as f64 * 1.537, level, OOK, thgr())).collect();
+        let s = receive(&mut Receiver::default(), &on_air(rate, 19.0, 0.008, &senders), rate);
+        assert_eq!(list(&s), ["Oregon THGR122N / THGR228N: #5B ch1 20.4C 33% ok"], "{level}");
+        assert_eq!(s.received, 12, "{level}");
+    }
+}
+
 /// Noise alone, and signals that aren't sensors, give nothing.
 #[test]
 fn nothing_there() {

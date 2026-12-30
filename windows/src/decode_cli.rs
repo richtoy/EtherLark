@@ -13,7 +13,7 @@
 //! `--list` prints one line per ADS-B message (hexadecimal), as other decoders do. Pager texts
 //! and the codes of remotes are only counted unless `--show-text` is given: they can hold personal
 //! data, or open a door. The numbers of tyre sensors are left out in the same way: each belongs to one car. For the same reason the addresses of smart home devices are replaced by letters unless `--show-addresses` is given;
-//! `--list` then prints every packet, and `--headers` adds the first bytes of each frame, with
+//! `--list` then prints every packet (for sensors: when each was heard, and unknown signals), and `--headers` adds the first bytes of each frame, with
 //! addresses as they were sent.
 //!
 //! The release exe is a GUI program, so redirect its output to see it.
@@ -149,6 +149,9 @@ fn decode(args: &[String]) -> Result<(), String> {
             }
             Decoder::Sensor { offset, freq, rx, last } => {
                 if let Some(s) = rx.process(x, rate as f64, *freq, *offset) {
+                    if list {
+                        sensor_news(last, &s);
+                    }
                     *last = s;
                 }
             }
@@ -357,6 +360,24 @@ fn remote_report(s: &remote::RemoteStatus, show: bool) {
                 m.also
             );
         }
+    }
+}
+
+/// `--list`: a line for every transmission, and one for signals that no decoder knew. Without numbers.
+fn sensor_news(old: &sensor::SensorStatus, new: &sensor::SensorStatus) {
+    let heard = |s: &sensor::SensorStatus, x: &sensor::Sensor| {
+        s.sensors.iter().find(|o| o.name == x.name && o.reading.id == x.reading.id && o.reading.channel == x.reading.channel).map_or(0, |o| o.heard)
+    };
+    let mut known = false;
+    for x in new.sensors.iter().filter(|x| new.now - x.last < 1.5) {
+        known = true;
+        if heard(old, x) != x.heard {
+            println!("{:8.2} s  {:.3} MHz {:6.1} dBFS  {}", x.last, x.freq_hz / 1e6, x.level_db, x.name);
+        }
+    }
+    if !known && !new.signals.is_empty() {
+        let at: Vec<_> = new.signals.iter().map(|f| format!("{:.3}", f / 1e6)).collect();
+        println!("{:8.2} s  {} MHz: unknown signal", new.now, at.join(", "));
     }
 }
 
