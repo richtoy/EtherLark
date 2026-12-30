@@ -60,7 +60,7 @@ pub fn find(iq: &[C32], rate: f64) -> Vec<Frame> {
     }
     let mut sorted = power.clone();
     let (_, noise, _) = sorted.select_nth_unstable_by(power.len() / 4, |a, b| a.total_cmp(b));
-    let limit = *noise * 6.0;
+    let limit = *noise * 4.0;
     let mut out = Vec::new();
     let mut start = None;
     for (k, p) in power.iter().enumerate() {

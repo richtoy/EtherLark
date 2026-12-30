@@ -233,7 +233,15 @@ impl Receiver {
         let front = self.front.as_mut()?;
         front.set_offset(offset);
         let old = self.band.len();
-        front.process(iq, &mut self.band);
+        if freq > 1e9 && !iq.is_empty() {
+            // The HackRF's constant offset lies in the middle of this channel, and can be stronger
+            // than a remote across the room. The remote itself is on for 4 % of the time.
+            let mean = iq.iter().sum::<C32>() / iq.len() as f32;
+            let clean: Vec<C32> = iq.iter().map(|x| x - mean).collect();
+            front.process(&clean, &mut self.band);
+        } else {
+            front.process(iq, &mut self.band);
+        }
         self.new += self.band.len() - old;
         if (self.new as f64) < STEP * self.rate {
             return None;

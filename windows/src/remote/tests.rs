@@ -749,6 +749,36 @@ fn lamp_remote() {
     }
 }
 
+/// Weak presses beside the constant offset of the receiver and with 8-bit samples, as from a HackRF
+/// with low gain.
+#[test]
+fn weak_lamp_remote() {
+    let rate = 2_400_000.0;
+    let mut out = Vec::new();
+    for amp in [0.05, 0.03, 0.02, 0.015] {
+        let mut rng = Rng(11);
+        let mut iq: Vec<C32> = (0..(1.2 * rate) as usize).map(|_| C32::new((rng.gauss() * 0.003) as f32, (rng.gauss() * 0.003) as f32)).collect();
+        let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, 9, 0x34, 0);
+        for n in 0..40 {
+            let (at, mut phase) = (((0.3 + n as f64 * 0.00598) * rate) as usize, 0.0f64);
+            for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+                phase += std::f64::consts::TAU * (10e3 + if bits[(k as f64 / rate * 1e6) as usize] { 273e3 } else { -273e3 }) / rate;
+                iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * amp;
+            }
+        }
+        for x in &mut iq {
+            *x = C32::new(((x.re + 0.02) * 128.0).round() / 128.0, ((x.im - 0.015) * 128.0).round() / 128.0);
+        }
+        let mut r = Receiver::default();
+        let mut s = RemoteStatus::default();
+        for b in iq.chunks(100_003) {
+            s = r.process(b, rate, lamp::FREQ as f64, 0.0).unwrap_or(s);
+        }
+        out.push(s.messages.front().map_or(0, |m| m.frames));
+    }
+    assert!(out[..3].iter().all(|n| *n >= 36), "{out:?}");
+}
+
 #[test]
 fn unknown_signals_are_described() {
     let mut iq = noise(1.5, 0.004, 4);
