@@ -829,6 +829,30 @@ fn lamp_remote_during_wifi() {
     assert!(found >= 36, "{found}");
 }
 
+/// A held button counts on by itself after 40 frames, which is still one press.
+#[test]
+fn held_lamp_remote() {
+    let rate = 2_400_000.0;
+    let mut rng = Rng(13);
+    let mut iq: Vec<C32> = (0..(1.4 * rate) as usize).map(|_| C32::new((rng.gauss() * 0.003) as f32, (rng.gauss() * 0.003) as f32)).collect();
+    for n in 0..120 {
+        let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, 9 + (n >= 40) as u8, 0x42, 0);
+        let (at, mut phase) = (((0.3 + n as f64 * 0.00598) * rate) as usize, 0.0f64);
+        for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+            phase += std::f64::consts::TAU * if bits[(k as f64 / rate * 1e6) as usize] { 273e3 } else { -273e3 } / rate;
+            iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * 0.1;
+        }
+    }
+    let mut r = Receiver::default();
+    let mut s = RemoteStatus::default();
+    for b in iq.chunks(100_003) {
+        s = r.process(b, rate, lamp::FREQ as f64, 0.0).unwrap_or(s);
+    }
+    assert_eq!(s.received, 1);
+    assert_eq!((s.messages[0].info.button.as_str(), s.messages[0].info.counter), ("Sun (held)", Some(9)));
+    assert!(s.messages[0].frames >= 118, "{}", s.messages[0].frames);
+}
+
 #[test]
 fn unknown_signals_are_described() {
     let mut iq = noise(1.5, 0.004, 4);

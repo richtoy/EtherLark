@@ -152,6 +152,8 @@ pub fn info(b: &[u8; 14]) -> Info {
         0x3A => "−".into(),
         0x33 => "Sun (warmer)".into(),
         0x39 => "Snowflake (cooler)".into(),
+        0x42 => "Sun (held)".into(),
+        0x41 => "Snowflake (held)".into(),
         c => format!("{c:02X}"),
     };
     let level = if matches!(command, 0x32 | 0x3A) { format!(", level {value} %") } else { String::new() };
@@ -160,6 +162,8 @@ pub fn info(b: &[u8; 14]) -> Info {
         button,
         counter: Some(b[6] as u32),
         note: place + &level,
+        // A held sun or snowflake counts on after 40 frames, without a pause: still one press.
+        same: matches!(command, 0x41 | 0x42).then(|| b[..6].iter().chain(&b[7..9]).fold(0, |n, x| n << 8 | *x as u128)),
         sure: true,
         ..Default::default()
     }

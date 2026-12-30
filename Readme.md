@@ -27,11 +27,12 @@ from Google Play or F-Droid.
 | [Aircraft (ADS-B)](windows/README.md#ads-b-mode-aircraft), [pagers (FLEX, POCSAG)](windows/README.md#pager-mode-flex-and-pocsag) | | ✓ |
 | [Airband list](windows/README.md#airband-list-air-stations-around-you): air stations around you, marked when heard | | ✓ |
 | [Remote controls at 433 MHz (gates, blinds, sockets)](windows/README.md#remote-mode-433-mhz-remote-controls) | | ✓ |
+| [Weather stations and tyre pressure sensors](windows/README.md#sensor-mode-weather-stations-and-tyre-sensors) | | ✓ |
 | [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#home-mode-smart-home-radio-at-868-mhz) | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
 | [Microscope](windows/README.md#microscope-inside-a-wi-fi-packet): a Wi-Fi packet taken apart, step by step | | ✓ |
 
-FM, DAB+, aircraft, airband, pagers, remote controls and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
+FM, DAB+, aircraft, airband, pagers, remote controls, weather and tyre sensors, and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
 [Decoders of this fork](docs/decoders.md) lists what each one shows and which receiver it needs.
 
 **New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the
