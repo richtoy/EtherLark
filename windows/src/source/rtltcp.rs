@@ -113,6 +113,7 @@ impl Source for RtlTcpSource {
                                 raw,
                                 frequency: freq.load(Ordering::Relaxed),
                                 rate: r,
+                                jumped: false,
                             })
                             .is_err()
                         {
