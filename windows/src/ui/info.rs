@@ -77,6 +77,7 @@ impl RfaApp {
                     Mode::Adsb => self.adsb_panel(ui),
                     Mode::Pager => self.pager_panel(ui),
                     Mode::Remote => self.remote_panel(ui),
+                    Mode::Home => self.home_panel(ui),
                     _ => {}
                 }
             });

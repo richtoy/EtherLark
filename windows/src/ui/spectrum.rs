@@ -777,7 +777,23 @@ impl SpectrumView {
         }
 
         // channel overlay
-        if p.mode != Mode::Off && p.sa.is_none() {
+        if p.mode == Mode::Home {
+            // several channels at once: a band and a name for each
+            for (k, (name, f, half)) in crate::home::CHANNELS.into_iter().enumerate() {
+                let band = Rect::from_min_max(pos2(x_of(f - half), spec.top()), pos2(x_of(f + half), wf.bottom())).intersect(plot);
+                if band.width() <= 0.0 {
+                    continue;
+                }
+                painter.rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(255, 255, 255, if dark { 22 } else { 40 }));
+                // the first two overlap, so each name has a line of its own
+                let (y, x) = (spec.top() + 40.0 + 16.0 * k as f32, band.center().x);
+                // to the left of the line where there is no room on the right
+                let (x, side) = if x + 80.0 < plot.right() { (x + 4.0, egui::Align2::LEFT_TOP) } else { (x - 4.0, egui::Align2::RIGHT_TOP) };
+                painter.text(pos2(x, y), side, name, egui::FontId::proportional(13.0), text_col);
+                let line = Stroke::new(1.0, Color32::from_rgba_unmultiplied(230, 60, 60, 150));
+                painter.vline(band.center().x, spec.top()..=spec.bottom(), line);
+            }
+        } else if p.mode != Mode::Off && p.sa.is_none() {
             let (lo, hi) = p.mode.passband(p.width);
             let ch = p.channel as f64;
             let xa = x_of(ch + lo);

@@ -1,4 +1,4 @@
-# Three Maastricht Radar sectors over Belgium: names and frequencies only, typed in as facts.
+# The four Maastricht Radar sectors over Belgium and Luxembourg (Brussels UIR): names and frequencies only, typed in as facts.
 # Source: AIP Belgium and Luxembourg, ENR 2.1 section 3, valid from 24 DEC 2026, published by skeyes,
 # https://ops.skeyes.be . Skeyes holds the copyright on its guide and does not endorse this program;
 # no text, maps or tables are copied. Don't add larger parts of that guide without its permission.
@@ -10,3 +10,5 @@ UTA|Nicky low, FL 245-355|51.1|4.4|60|Radar||Maastricht Radar|135.980 336.350
 UTA|Nicky high, above FL 355|51.1|4.4|60|Radar||Maastricht Radar|132.755 336.350
 UTA|Koksy low, FL 245-355|51.1|2.9|60|Radar||Maastricht Radar|132.205 336.350
 UTA|Koksy high, above FL 355|51.1|2.9|60|Radar||Maastricht Radar|132.755 336.350
+UTA|Lux low, FL 245-355|49.9|5.7|60|Radar||Maastricht Radar|133.355 338.875
+UTA|Lux high, above FL 355|49.9|5.7|60|Radar||Maastricht Radar|132.315 338.875

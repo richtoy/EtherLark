@@ -1,18 +1,20 @@
-//! ADS-B, pager and remote control reception without a window, for tests and comparisons. Receive only.
+//! ADS-B, pager, smart home and remote control reception without a window, for tests and comparisons. Receive only.
 //!
 //! ```text
-//! etherlark --decode adsb|pager|remote [--rtl | --hackrf | --file F] [--seconds N] [--freq 169.65M]
+//! etherlark --decode adsb|pager|home|remote [--rtl | --hackrf | --file F] [--seconds N] [--freq 169.65M]
 //!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
 //!           [--record file]
 //! ```
 //!
-//! Defaults: RTL-SDR, 30 s, 1090, 169.65 or 433.92 MHz, gain 49.6 dB (ADS-B) or 28 dB, HackRF
-//! amp off, LNA 32, VGA 30. A file is read as fast as it can be decoded; frequency, rate and
+//! Defaults: RTL-SDR, 30 s, 1090, 169.65, 869.09 or 433.92 MHz, gain 49.6 dB (ADS-B) or 28 dB (others),
+//! HackRF amp off, LNA 32 (home: 24), VGA 30. A file is read as fast as it can be decoded; frequency, rate and
 //! format come from its name. `--record` also saves the raw IQ.
 //!
 //! `--list` prints one line per ADS-B message (hexadecimal), as other decoders do. Pager texts
 //! and the codes of remotes are only counted unless `--show-text` is given: they can hold personal
-//! data, or open a door.
+//! data, or open a door. For the same reason the addresses of smart home devices are replaced by letters unless `--show-addresses` is given;
+//! `--list` then prints every packet, and `--headers` adds the first bytes of each frame, with
+//! addresses as they were sent.
 //!
 //! The release exe is a GUI program, so redirect its output to see it.
 
@@ -20,7 +22,7 @@ use crate::app::fmt_hz;
 use crate::dsp::resampler::Channelizer;
 use crate::settings::{SourceConfig, SourceKind};
 use crate::ui::freq::parse_frequency;
-use crate::{adsb, pager, remote, source};
+use crate::{adsb, home, pager, remote, source};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -39,6 +41,7 @@ pub fn run(args: &[String]) -> bool {
 /// Where the blocks go.
 enum Decoder {
     Adsb(adsb::Receiver, adsb::AdsbStatus),
+    Home(home::Receiver, home::HomeStatus),
     Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
     Remote { offset: f64, freq: f64, rx: remote::Receiver, last: remote::RemoteStatus },
 }
@@ -48,15 +51,17 @@ fn decode(args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
     let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
     let what = value("--decode").unwrap_or("");
-    if !["adsb", "pager", "remote"].contains(&what) {
-        return Err("--decode needs adsb, pager or remote".into());
+    if !["adsb", "pager", "home", "remote"].contains(&what) {
+        return Err("--decode needs adsb, pager, home or remote".into());
     }
     let is_adsb = what == "adsb";
     let is_remote = what == "remote";
+    let is_home = what == "home";
     let freq = match value("--freq") {
         Some(f) => parse_frequency(f).ok_or("--freq: not a frequency")?,
         None if is_adsb => adsb::FREQ,
         None if is_remote => remote::CHANNELS[0].1,
+        None if is_home => home::FREQ,
         None => pager::CHANNELS[0].1,
     };
     let kind = if value("--file").is_some() {
@@ -69,8 +74,8 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut cfg = SourceConfig {
         kind,
         // pagers: keep the receiver's own carrier out of the channel
-        frequency: if is_adsb || is_remote { freq } else { freq - 300_000 },
-        sample_rate: match (kind, is_adsb) {
+        frequency: if is_adsb || is_home || is_remote { freq } else { freq - 300_000 },
+        sample_rate: match (kind, is_adsb || is_home) {
             (SourceKind::HackRf, true) => 4_000_000,
             (SourceKind::HackRf, false) if !is_remote => 2_000_000,
             _ => 2_400_000,
@@ -78,7 +83,7 @@ fn decode(args: &[String]) -> Result<(), String> {
         ppm: num("--ppm", 0.0)? as i32,
         rtl_gain: (num("--gain", if is_adsb { 49.6 } else { 28.0 })? * 10.0).round() as i32,
         hackrf_amp: flag("--amp"),
-        hackrf_lna: num("--lna", 32.0)? as u32,
+        hackrf_lna: num("--lna", if is_home { 24.0 } else { 32.0 })? as u32,
         hackrf_vga: num("--vga", 30.0)? as u32,
         ..Default::default()
     };
@@ -94,6 +99,8 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Adsb(adsb::Receiver::new(rate), Default::default())
     } else if is_remote {
         Decoder::Remote { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
+    } else if is_home {
+        Decoder::Home(home::Receiver::new(rate), Default::default())
     } else {
         let mut channel = Channelizer::new(rate as f64, pager::fsk::RATE, 10_000.0);
         channel.set_offset(freq as f64 - cfg.frequency as f64);
@@ -103,7 +110,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_remote { "Remotes" } else { "Pager" }, fmt_hz(freq as f64), rate as f64 / 1e6);
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -116,6 +123,11 @@ fn decode(args: &[String]) -> Result<(), String> {
                 }
                 for m in rx.list.drain(..) {
                     println!("*{};", m.iter().map(|b| format!("{b:02x}")).collect::<String>());
+                }
+            }
+            Decoder::Home(rx, last) => {
+                if let Some(s) = rx.process(x, cfg.frequency as f64) {
+                    *last = s;
                 }
             }
             Decoder::Pager { channel, rx, last } => {
@@ -180,6 +192,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     );
     match &mut dec {
         Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
+        Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
         Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
         Decoder::Remote { last, .. } => remote_report(last, flag("--show-text")),
     }
@@ -205,6 +218,81 @@ fn adsb_report(s: &adsb::AdsbStatus) {
             a.level_db,
             a.messages
         );
+    }
+}
+
+fn home_report(s: &home::HomeStatus, list: bool, show: bool, headers: bool) {
+    for c in &s.channels {
+        println!(
+            "{:12} {:.3} MHz: {} frames, {} with errors, {:.2} s on the air, noise {:.1} dBFS{}",
+            c.name,
+            c.freq / 1e6,
+            c.frames,
+            c.broken,
+            c.airtime,
+            c.noise_db,
+            if c.in_band { "" } else { "  NOT IN THE BAND" }
+        );
+    }
+    // A, B, … in the order of the list
+    let networks: Vec<_> = s.devices.iter().map(|d| (d.device.system, d.device.network)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let name = |system, network, address| {
+        let d = home::Device { system, network, address };
+        let n = networks.iter().position(|x| *x == (system, network)).unwrap_or(0) + 1;
+        if show {
+            return format!("{:08X}/{}", network, d.address_text());
+        }
+        match s.devices.binary_search_by(|x| x.device.cmp(&d)) {
+            Ok(i) => format!("network {n} device {}", i + 1),
+            _ => format!("network {n}"),
+        }
+    };
+    println!("{} devices (frames, messages, repeated, confirmed of asked, SNR)", s.devices.len());
+    for d in &s.devices {
+        println!(
+            "  {:6} {:32} {:5} {:5} {:4} {:4}/{:<4} {:5.1} dB{}",
+            d.device.system.name(),
+            name(d.device.system, d.device.network, d.device.address),
+            d.frames,
+            d.messages,
+            d.repeats,
+            d.confirmed,
+            d.asked,
+            d.snr_db,
+            match (d.last, d.listens) {
+                (None, _) => "  never heard, only spoken to".into(),
+                (_, Some(s)) => format!("  listens every {s:.2} s"),
+                _ => String::new(),
+            }
+        );
+    }
+    if list {
+        for p in s.packets.iter().rev() {
+            let to = match p.to {
+                home::To::One(a) => name(p.system, p.network, a),
+                other => format!("{other:?}").to_lowercase(),
+            };
+            println!(
+                "{:9.4} s {:6.1} ms  {:6} {:5.1} kbit/s  {} -> {to}  {}{}{}{}{} {} bytes, {:.0} dB, {:+.1} kHz, dev {:.1} kHz",
+                p.start,
+                p.airtime * 1e3,
+                p.system.name(),
+                p.speed,
+                p.from.map_or("unknown".into(), |a| name(p.system, p.network, a)),
+                p.kind,
+                if p.count > 1 { format!(" x{}", p.count) } else { String::new() },
+                if p.secure && p.system != home::System::ZWave { ", encrypted" } else { "" },
+                if p.confirmed { ", confirmed" } else { "" },
+                if p.repeat { ", repeated" } else { "" },
+                p.bytes,
+                p.snr_db,
+                (p.freq - p.nominal()) / 1e3,
+                p.deviation / 1e3
+            );
+            if headers {
+                println!("            {}", p.head.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
+            }
+        }
     }
 }
 
