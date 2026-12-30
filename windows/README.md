@@ -18,7 +18,7 @@ band plans and online station lists are in the Android app only.
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
-| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells | any |
+| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells; a lamp remote at 2.4 GHz | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -618,6 +618,10 @@ number and the code. It only receives; it can't send or copy a remote.
 [![REMOTE mode with made-up codes](../docs/assets/windows/rfa-remote.jpg)](../docs/assets/windows/rfa-remote.jpg)
 
 *(The codes in this picture are made up.)*
+
+**Lamps at 2.4 GHz.** The choice **2450** is for the remote of Lalumi lamps (Brilliant LD201594), and
+needs a HackRF. It shows the button, the group, the brightness level and the counter. Its signal was
+measured from one such remote. Other 2.4 GHz lamp remotes use other signals and are not recognised.
 
 **One signal, several names.** Many remotes use nearly the same pulses and have no checksum. The app
 shows the type that fits best, and the others behind *Could also be*. Signals that it does not

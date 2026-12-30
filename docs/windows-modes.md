@@ -75,7 +75,7 @@ network.
 Press a button on a remote control and see its type, button, serial number and code.
 It knows about 70 types, for gates, garage doors, blinds, sockets, doorbells and
 alarms, at 433, 868, 315 and 390 MHz. It only receives, and it doesn't decrypt rolling
-codes.
+codes. With a HackRF it also reads the 2.4 GHz remote of Lalumi (Brilliant) lamps.
 
 **Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-mode-433-mhz-remote-controls)
 

@@ -710,6 +710,45 @@ fn frequency_shift() {
     }
 }
 
+/// Two presses of a lamp remote at 2.4 GHz, at the sample rate of the app and at a HackRF one, off
+/// the middle, among Wi-Fi-like bursts of noise.
+#[test]
+fn lamp_remote() {
+    for rate in [2_400_000.0, 8_000_000.0] {
+        let mut rng = Rng(6);
+        let mut iq: Vec<C32> = (0..(2.4 * rate) as usize).map(|_| C32::new((rng.gauss() * 0.01) as f32, (rng.gauss() * 0.01) as f32)).collect();
+        for k in 0..40 {
+            let at = ((0.05 + 0.055 * k as f64) * rate) as usize;
+            for x in iq.iter_mut().skip(at).take((0.0007 * rate) as usize) {
+                *x += C32::new((rng.gauss() * 0.1) as f32, (rng.gauss() * 0.1) as f32);
+            }
+        }
+        for (start, counter, command, value) in [(0.3, 7, 0x3A, 75), (1.3, 8, 0x34, 0)] {
+            let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, counter, command, value);
+            for n in 0..40 {
+                let (at, mut phase, mut smooth) = (((start + n as f64 * 0.00598) * rate) as usize, 0.0f64, 0.0f64);
+                for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+                    let b = bits[(k as f64 / rate * 1e6) as usize];
+                    // the edges of the bits are rounded
+                    smooth += ((if b { 273e3 } else { -273e3 }) - smooth) * (3.5e6 / rate).min(1.0);
+                    phase += std::f64::consts::TAU * (60e3 + smooth) / rate;
+                    iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * 0.08;
+                }
+            }
+        }
+        let mut r = Receiver::default();
+        let mut s = RemoteStatus::default();
+        for b in iq.chunks(100_003) {
+            s = r.process(b, rate, lamp::FREQ as f64, 0.0).unwrap_or(s);
+        }
+        assert_eq!(s.received, 2, "{rate}: {:#?}", s.messages);
+        let m = &s.messages;
+        assert_eq!((m[0].info.button.as_str(), m[0].info.counter), ("On", Some(8)));
+        assert_eq!((m[1].info.button.as_str(), m[1].info.note.as_str()), ("−", "group 1, level 75 %"));
+        assert!(m.iter().all(|m| m.frames >= 32 && (m.level_db + 21.9).abs() < 1.5), "{rate}: {:?}", m.iter().map(|m| (m.frames, m.level_db)).collect::<Vec<_>>());
+    }
+}
+
 #[test]
 fn unknown_signals_are_described() {
     let mut iq = noise(1.5, 0.004, 4);
