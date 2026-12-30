@@ -820,6 +820,9 @@ impl RfaApp {
         if self.show_dab_window {
             self.dab_window(ctx);
         }
+        if self.show_airband {
+            self.airband_window(ctx);
+        }
         if self.show_fm_window {
             self.fm_window(ctx);
         }
