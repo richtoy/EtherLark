@@ -31,6 +31,7 @@ nav:
       - DAB+ Digital Radio: dab.md
       - Wi-Fi: wifi.md
       - Bluetooth & Logitech: bluetooth.md
+      - Only on the PC: windows-modes.md
       - How This Fork Was Made: how-it-was-made.md
   - Recording & Playback: recording.md
   - Bookmarks: bookmarks.md

@@ -3,8 +3,9 @@
 [Etherlark on GitHub](../Readme.md) · [Manual contents](../docs/index.md)
 
 The desktop version of Etherlark, a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
-Dennis Mantz. It is written in Rust (egui). It has the features of the
-Android app and several modes of its own.
+Dennis Mantz. It is written in Rust (egui). It has the
+decoders of the Android app and several modes of its own. Airspy, HydraSDR and KiwiSDR receivers,
+band plans and online station lists are in the Android app only.
 
 | Mode or tab | For | SDR |
 |---|---|---|
@@ -20,6 +21,7 @@ Android app and several modes of its own.
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
+| [Microscope](#microscope-inside-a-wi-fi-packet) | A Wi-Fi packet taken apart, step by step | none needed |
 | [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
 
 "Any" means an RTL-SDR, a HackRF, an rtl_tcp server or a recorded file; SA needs an SDR that can
@@ -29,9 +31,16 @@ be tuned.
 **Start** (F5) and choose a mode on the **Demodulation** tab. The manual pages for
 [FM](../docs/fm-stations.md), [DAB+](../docs/dab.md), [Wi-Fi](../docs/wifi.md) and
 [Bluetooth and Logitech](../docs/bluetooth.md) explain what the values mean. They describe the phone
-app, but the values are the same.
+app, but the values are the same. **User guide** in the app's ⚙ menu opens this page.
 
 ## Running
+
+[Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
+and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
+
+This guide describes the newest source code. Not in version 1.0.1 yet: HOME mode, the airband list,
+opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
+[build the app](#building).
 
 `etherlark.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\Etherlark`,
 recordings go to `%USERPROFILE%\Etherlark recordings` by default. Settings and recordings from before
@@ -53,7 +62,7 @@ environment variable `WGPU_BACKEND` to `gl` (OpenGL) or `vulkan` before starting
 
 ## Modes
 
-How each mode gets its message out of the received signal is shown in pictures in
+How most modes get their message out of the received signal is shown in pictures in
 [How the Demodulators Work](../docs/how-demodulators-work.md).
 
 ### FM stereo, RDS and station scan
@@ -86,7 +95,7 @@ Steady carriers inside the block and signals beside it are filtered out before d
 (`dab/condition.rs`), so a clock spur in a channel doesn't stop it from locking.
 
 ### LAB mode (test signals)
-[![LAB mode decoding 4-FSK from ADF Lab](docs/rfa-lab-4fsk.jpg)](docs/rfa-lab-4fsk.jpg)
+[![LAB mode decoding 4-FSK from ADF Lab](../docs/assets/windows/rfa-lab-4fsk.jpg)](../docs/assets/windows/rfa-lab-4fsk.jpg)
 
 192 kS/s channel, 1–90 kHz wide. Decodes 2-FSK, 4-FSK, OOK, 4-ASK and Morse:
 - frequency-vs-time and amplitude-vs-time traces (optionally frozen at each burst), eye diagram
@@ -102,7 +111,7 @@ sent. It also shows the PLL settings and the frequency error between receiver an
 [![LAB mode decoding Morse, following ADF Lab](docs/rfa-lab-morse.jpg)](docs/rfa-lab-morse.jpg)
 
 ### Measure tab
-[![Measure tab: ADF Lab hopping over 12 channels, all of them found](docs/rfa-measure-hop.jpg)](docs/rfa-measure-hop.jpg)
+[![Measure tab: ADF Lab hopping over 12 channels, all of them found](../docs/assets/windows/rfa-measure-hop.jpg)](../docs/assets/windows/rfa-measure-hop.jpg)
 
 Strongest signal (interpolated frequency and level), other peaks in dBc, noise floor, SNR, 99 %
 occupied bandwidth, phase noise at 1 k/10 k/100 k/1 MHz offsets, optional 1 s max hold, and a
@@ -113,7 +122,7 @@ many of the transmitter's channels were seen. A step-by-step guide with the tran
 [ADF Lab user manual](https://github.com/richtoy/esp32-adf4351-lab/blob/main/docs/USER_MANUAL.md).
 
 ### SA mode (spectrum analyser)
-[![SA mode: ADF Lab carrier in a 20 kHz span with three traces, markers, channel power and a limit line](docs/rfa-sa.jpg)](docs/rfa-sa.jpg)
+[![SA mode: ADF Lab carrier in a 20 kHz span with three traces, markers, channel power and a limit line](../docs/assets/windows/rfa-sa.jpg)](../docs/assets/windows/rfa-sa.jpg)
 
 The other modes always show the whole band the SDR receives (the sample rate); zooming only
 magnifies it. SA mode works like a bench spectrum analyser: you set what to look at, and the
@@ -242,7 +251,7 @@ instead, to test the decoder with.
 </details>
 
 ### Microscope (inside a Wi-Fi packet)
-[![Microscope, step 7 of 8: the dots of one symbol and the bits they stand for](docs/rfa-microscope.jpg)](docs/rfa-microscope.jpg)
+[![Microscope, step 7 of 8: the dots of one symbol and the bits they stand for](../docs/assets/windows/rfa-microscope.jpg)](../docs/assets/windows/rfa-microscope.jpg)
 
 Shows in eight steps how the app gets from a radio signal to the name of a network. It works without
 a radio: the packet is a simulated one with a made-up name, decoded by the decoder of the WIFI mode.
@@ -383,7 +392,7 @@ cable outlet; check the levels first (a cable carries strong signals) and start 
    channels have the button too, in the list **Other multiplexes' services**. Their frequencies can take a minute to
    arrive; regional stations are listed without one.
 
-[![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](docs/rfa-catv-sweep.jpg)](docs/rfa-catv-sweep.jpg)
+[![CATV mode after a sweep and a probe: the whole cable at the top right, the carriers below](../docs/assets/windows/rfa-catv-sweep.jpg)](../docs/assets/windows/rfa-catv-sweep.jpg)
 
 [![CATV mode locked on a 256-QAM channel: constellation, signal quality and the services in it (names covered)](docs/rfa-catv-lock.jpg)](docs/rfa-catv-lock.jpg)
 
@@ -472,7 +481,7 @@ unencrypted, so that air traffic control and other aircraft can see them.
 3. Optional: enter your own position for the distances and range rings. It stays in the settings
    file on your PC.
 
-[![ADS-B mode with made-up aircraft: the map with range rings, and the table](docs/rfa-adsb.jpg)](docs/rfa-adsb.jpg)
+[![ADS-B mode with made-up aircraft: the map with range rings, and the table](../docs/assets/windows/rfa-adsb.jpg)](../docs/assets/windows/rfa-adsb.jpg)
 
 *(The aircraft in this picture are made up.)*
 
@@ -519,7 +528,7 @@ from where you are, by name, and marks the ones on which there was a signal.
    how strong. It needs the radio for itself, so you hear nothing meanwhile. While you listen
    yourself, the channels in view are marked too.
 
-[![The airband list around Schiphol, with test signals](docs/rfa-airband.jpg)](docs/rfa-airband.jpg)
+[![The airband list around Schiphol, with test signals](../docs/assets/windows/rfa-airband.jpg)](../docs/assets/windows/rfa-airband.jpg)
 
 *(The list in this picture is real, the signals are test signals.)*
 
@@ -570,7 +579,7 @@ Shows the messages of pager networks: FLEX at all speeds (1600, 3200 and 6400 bi
    with time, address and text. **Search** filters them.
 3. **Cover texts** hides what the messages say, for example when others can see the screen.
 
-[![PAGER mode with made-up messages, texts covered](docs/rfa-pager.jpg)](docs/rfa-pager.jpg)
+[![PAGER mode with made-up messages, texts covered](../docs/assets/windows/rfa-pager.jpg)](../docs/assets/windows/rfa-pager.jpg)
 
 *(The messages in this picture are made up.)*
 
@@ -609,7 +618,7 @@ shows which of them talk, when, to whom and how strong they are. An RTL-SDR is e
    these devices are silent for minutes at a time.
 3. Click a device to give it a name and to see only its packets.
 
-[![HOME mode with made-up devices: channels, time line, device table and packets](docs/rfa-home.jpg)](docs/rfa-home.jpg)
+[![HOME mode with made-up devices: channels, time line, device table and packets](../docs/assets/windows/rfa-home.jpg)](../docs/assets/windows/rfa-home.jpg)
 
 *(The devices in this picture are made up.)*
 

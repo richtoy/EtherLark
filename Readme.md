@@ -11,7 +11,12 @@ and records signals, and decodes them.
 
 Etherlark is a fork of [RF Analyzer by Dennis Mantz](https://github.com/demantz/RFAnalyzer), and is not
 connected with it: please don't report its problems to Dennis. It adds decoders that run inside the app, and a **Windows version**. None of this is in RF Analyzer
-from Google Play or F-Droid: to use it, [build it from source](#building-from-source).
+from Google Play or F-Droid.
+
+- **Windows:** [download the latest version](https://github.com/richtoy/Etherlark/releases/latest).
+  This page describes the newest source code. What isn't in the download yet is listed in the
+  [Windows guide](windows/README.md#running).
+- **Android:** [build it from source](#building-from-source).
 
 | Added | Android | Windows |
 |---|:-:|:-:|
@@ -20,10 +25,12 @@ from Google Play or F-Droid: to use it, [build it from source](#building-from-so
 | [Wi-Fi](docs/wifi.md): networks, devices, busy channels | ✓ | ✓ |
 | [Bluetooth](docs/bluetooth.md), with [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | ✓ | ✓ |
 | [Aircraft (ADS-B)](windows/README.md#ads-b-mode-aircraft), [pagers (FLEX, POCSAG)](windows/README.md#pager-mode-flex-and-pocsag) | | ✓ |
+| [Airband list](windows/README.md#airband-list-air-stations-around-you): air stations around you, marked when heard | | ✓ |
 | [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#home-mode-smart-home-radio-at-868-mhz) | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
+| [Microscope](windows/README.md#microscope-inside-a-wi-fi-packet): a Wi-Fi packet taken apart, step by step | | ✓ |
 
-FM, DAB+, aircraft, pagers and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
+FM, DAB+, aircraft, airband, pagers and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
 [Decoders of this fork](docs/decoders.md) lists what each one shows and which receiver it needs.
 
 **New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the
@@ -31,7 +38,8 @@ screen in pictures, and [how the demodulators work](docs/how-demodulators-work.m
 step by step.
 
 **Start here:** [Decoders of this fork](docs/decoders.md) for the phone, or the
-[Windows guide](windows/README.md) for the PC.
+[Windows guide](windows/README.md) for the PC. The guide is also in the Windows app's ⚙ menu, and the
+phone's manual is built into the Android app.
 
 The decoders only receive. They show technical details of the signals, not the contents of
 encrypted packets.
@@ -72,11 +80,15 @@ phone both practical and fun.
 
 ## Supported Devices
 
+The Windows app works with the HackRF, RTL-SDR, rtl_tcp servers and files. The Android app
+supports all of these:
+
 - HackRF (via [libhackrf](https://github.com/greatscottgadgets/hackrf/tree/master/host/libhackrf))
 - RTL-SDR dongles (via [rtl-sdr driver](http://sdr.osmocom.org/trac/wiki/rtl-sdr))
 - Airspy (via [libairspy](https://github.com/airspy/airspyone_host/tree/master/libairspy))
 - Airspy HF+ (via [libairspyhf](https://github.com/airspy/airspyhf/tree/master/libairspyhf))
 - HydraSDR (via [libhydrasdr](https://github.com/hydrasdr/rfone_host/tree/main/libhydrasdr))
+- rtl_tcp servers and public KiwiSDR web receivers, over the network
 - File input (from previously recorded IQ files or external sources)
 
 > *Note*: Proper USB OTG support and a reliable cable/hub may be necessary for some setups.
