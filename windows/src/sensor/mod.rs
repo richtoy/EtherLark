@@ -40,6 +40,9 @@ const PAUSE: f64 = 1.0;
 const FORGET: f64 = 600.0;
 /// Fewer right bits than this, and the message has to come twice.
 const TRUST: u8 = 12;
+/// Two points for every look with a signal, one off for every look without: from here on it is steady. That is
+/// about 6 seconds.
+const STEADY: u32 = 30;
 /// Sensors kept.
 const KEEP: usize = 500;
 
@@ -217,6 +220,8 @@ pub struct Receiver {
     new: usize,
     freq: f64,
     status: SensorStatus,
+    /// Frequencies with a signal, and how often lately
+    often: Vec<(f64, u32)>,
     /// Heard once, with a weak checksum: shown when it comes again.
     doubtful: Vec<(Sensor, f64)>,
     published: f64,
@@ -231,6 +236,7 @@ impl Receiver {
             self.front = (rate > BAND_RATE || offset != 0.0).then(|| Channelizer::new(rate, rate.min(BAND_RATE), REACH.min(rate * 0.45)));
             self.rate = rate.min(BAND_RATE);
             self.band.clear();
+            self.often.clear();
         }
         let old = self.band.len();
         match &mut self.front {
@@ -256,12 +262,13 @@ impl Receiver {
         let start = self.before as f64 / self.rate;
         let now = start + self.band.len() as f64 / self.rate;
         self.status.now = now;
-        let trains = radio::trains(&self.band, self.rate, REACH.min(self.rate * 0.45), start);
+        let trains = radio::trains(&self.band, self.rate, REACH.min(self.rate * 0.45), start, &self.steady());
+        self.count(&trains);
         self.status.signals.clear();
         let mut news = false;
         let mut hits = Vec::new();
         for t in &trains {
-            if !t.fsk {
+            if !t.fsk && !self.status.signals.iter().any(|f| *f == self.freq + t.freq) {
                 self.status.signals.push(self.freq + t.freq);
             }
             hits.extend(decode(t).into_iter().map(|h| (h, t)));
@@ -286,6 +293,24 @@ impl Receiver {
         self.published = now;
         self.status.serial += 1;
         Some(self.status.clone())
+    }
+
+    /// Signals seen in every look for some seconds. No sensor sends that long.
+    fn steady(&self) -> Vec<f64> {
+        self.often.iter().filter(|o| o.1 >= STEADY).map(|o| o.0).collect()
+    }
+    fn count(&mut self, trains: &[Train]) {
+        for o in &mut self.often {
+            let seen = trains.iter().any(|t| !t.fsk && (t.freq - o.0).abs() < radio::SAME);
+            // Steady ones aren't all looked at in every round, so they are forgotten slowly.
+            o.1 = if seen { (o.1 + 2).min(4 * STEADY) } else { o.1.saturating_sub(1) };
+        }
+        self.often.retain(|o| o.1 > 0);
+        for t in trains.iter().filter(|t| !t.fsk) {
+            if !self.often.iter().any(|o| (t.freq - o.0).abs() < radio::SAME) {
+                self.often.push((t.freq, 2));
+            }
+        }
     }
 
     /// Brings the list up to date. Returns true if it changed.

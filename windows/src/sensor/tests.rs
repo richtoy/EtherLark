@@ -995,6 +995,30 @@ fn none_missed() {
     }
 }
 
+/// On air, a device sent bursts on seven frequencies without a break. They must not hide a sensor that is much weaker.
+#[test]
+fn beside_a_steady_signal() {
+    let rate = 2_400_000.0;
+    let mut senders: Vec<_> = (0..7).map(|k| (80_000.0 + 160_000.0 * k as f64 - if k == 6 { 1_500_000.0 } else { 0.0 }, 0.0, 0.05, OOK, [(true, 9_000.0), (false, 31_000.0)].repeat(650))).collect();
+    let one = oregon2(&[1, 0xD, 2, 0, 1, 0xB, 5, 0, 4, 0, 2, 0, 3, 3], 15);
+    senders.extend((0..5).map(|k| (-63_000.0, 10.0 + k as f64 * 3.1, 0.008, OOK, one.clone())));
+    let s = receive(&mut Receiver::default(), &on_air(rate, 25.0, 0.010, &senders), rate);
+    assert_eq!(list(&s), ["Oregon THGR122N / THGR228N: #5B ch1 20.4C 33% ok"]);
+    assert_eq!(s.received, 5);
+}
+
+/// How weak a sensor may be: for tuning, prints how many of 12 messages were heard at each level.
+#[test]
+#[ignore = "measures"]
+fn sensitivity() {
+    let rate = 2_400_000.0;
+    let one = oregon2(&[1, 0xD, 2, 0, 1, 0xB, 5, 0, 4, 0, 2, 0, 3, 3], 15);
+    for level in [0.010, 0.007, 0.005, 0.0035, 0.0025, 0.0018] {
+        let senders: Vec<_> = (0..12).map(|k| (-42_000.0 + 700.0 * k as f64, 0.3 + k as f64 * 1.537, level, OOK, one.clone())).collect();
+        println!("LEVEL {level}: {}", receive(&mut Receiver::default(), &on_air(rate, 19.0, 0.010, &senders), rate).received);
+    }
+}
+
 /// Noise alone, and signals that aren't sensors, give nothing.
 #[test]
 fn nothing_there() {
@@ -1114,7 +1138,7 @@ fn speed() {
     let found = radio::find(part, 2.4e6, 1e6).len();
     println!("find {found}: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
     let t = std::time::Instant::now();
-    let trains = radio::trains(part, 2.4e6, 1e6, 0.0);
+    let trains = radio::trains(part, 2.4e6, 1e6, 0.0, &[]);
     println!("trains {}: {:.0} ms", trains.len(), t.elapsed().as_secs_f64() * 1e3);
     let t = std::time::Instant::now();
     trains.iter().for_each(|t| drop(decode(t)));
@@ -1156,7 +1180,7 @@ fn recordings() {
                     let all: Vec<C32> = quiet.iter().chain(&iq).chain(&quiet).copied().collect();
                     if let Ok(want) = std::env::var("SENSOR_ROWS") {
                         // what the decoder of this name gets to see
-                        for t in radio::trains(&all, rate, 1e6f64.min(rate * 0.45), 0.0) {
+                        for t in radio::trains(&all, rate, 1e6f64.min(rate * 0.45), 0.0, &[]) {
                             for d in tyres::DEVICES.iter().chain(weather::DEVICES).chain(weather_fsk::DEVICES).filter(|d| d.name == want && d.fsk == t.fsk) {
                                 for r in d.slice.cut(&t.pulses).iter().flat_map(|p| &p.rows) {
                                     let hex: String = r.all_bytes().iter().map(|b| format!("{b:02x}")).collect();

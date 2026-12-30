@@ -18,12 +18,18 @@ use rustfft::FftPlanner;
 pub const RATE: f64 = 400_000.0;
 /// One-sided filter widths, Hz.
 const NARROW: f64 = 28_000.0;
+/// For slow signals, which are most weather sensors: less noise, so they are heard from further away.
+const SLOW: f64 = 8_000.0;
 const WIDE: f64 = 85_000.0;
 /// Signals looked at per round.
 const MOST: usize = 6;
+/// Candidates to choose them from.
+const CANDIDATES: usize = 14;
 /// Closer than this counts as one signal: OOK, and FSK with its two frequencies.
 const APART: f64 = 40_000.0;
 const APART_FSK: f64 = 95_000.0;
+/// The frequency of one signal is found this exactly.
+pub const SAME: f64 = 8_000.0;
 
 /// Preparing a transform of this size takes longer than doing it, so they are kept.
 fn plan(n: usize, back: bool) -> std::sync::Arc<dyn rustfft::Fft<f32>> {
@@ -74,7 +80,7 @@ pub fn find(iq: &[C32], rate: f64, reach: f64) -> Vec<f64> {
     let mut found: Vec<usize> = Vec::new();
     for k in order {
         // much weaker ones are the edges of the strongest, or its mirror image
-        if found.len() == MOST || found.first().is_some_and(|&f| levels[k].0 < levels[f].0 * 3e-4) {
+        if found.len() == CANDIDATES || found.first().is_some_and(|&f| levels[k].0 < levels[f].0 * 3e-4) {
             break;
         }
         if found.iter().all(|&f| (hz(k) - hz(f)).abs() > APART) {
@@ -131,10 +137,11 @@ impl Band {
         let bin = self.rate / big as f64;
         let middle = (offset / bin).round() as i64;
         let mut out = vec![C32::default(); small];
-        // a soft edge, 20 kHz wide, so that pulses keep their shape
-        let last = (((width + 20_000.0) / bin) as i64).min(small as i64 / 2 - 1);
+        // a soft edge, so that pulses keep their shape
+        let edge = width.min(20_000.0);
+        let last = (((width + edge) / bin) as i64).min(small as i64 / 2 - 1);
         for k in -last..=last {
-            let beyond = ((k as f64 * bin).abs() - width) / 20_000.0;
+            let beyond = ((k as f64 * bin).abs() - width) / edge;
             let gain = if beyond <= 0.0 { 1.0 } else { (beyond.min(1.0) * std::f64::consts::FRAC_PI_2).cos().powi(2) };
             out[k.rem_euclid(small as i64) as usize] = self.spectrum[(middle + k).rem_euclid(big) as usize] * (gain / big as f64) as f32;
         }
@@ -218,10 +225,20 @@ impl Channel {
     }
 }
 
-/// All pulse trains in a piece of the band that starts at `start` seconds.
-pub fn trains(iq: &[C32], rate: f64, reach: f64, start: f64) -> Vec<Train> {
+/// Which signals to look at: those that are there all the time come last, so that they don't crowd out the others.
+fn choose(all: Vec<f64>, steady: &[f64]) -> Vec<f64> {
+    let (last, mut first): (Vec<f64>, Vec<f64>) = all.into_iter().partition(|f| steady.iter().any(|s| (s - f).abs() < SAME));
+    first.truncate(MOST);
+    // a sensor may send on top of a steady one, which is then the strongest of them
+    first.extend(last.into_iter().take(2));
+    first
+}
+
+/// All pulse trains in a piece of the band that starts at `start` seconds. `steady`: frequencies of signals that
+/// never stop.
+pub fn trains(iq: &[C32], rate: f64, reach: f64, start: f64, steady: &[f64]) -> Vec<Train> {
     let mut found: Vec<(f64, bool)> = Vec::new();
-    for offset in find(iq, rate, reach) {
+    for offset in choose(find(iq, rate, reach), steady) {
         // One look for two frequencies covers both of them.
         let wide = !found.iter().any(|f| f.1 && (f.0 - offset).abs() < APART_FSK);
         found.push((offset, wide));
@@ -236,7 +253,7 @@ pub fn trains(iq: &[C32], rate: f64, reach: f64, start: f64) -> Vec<Train> {
             .into_iter()
             .map(|(offset, wide)| {
                 s.spawn(move || {
-                    let mut out = vec![ook(band, offset, start)];
+                    let mut out = vec![ook(band, offset, start, NARROW), ook(band, offset, start, SLOW)];
                     if wide {
                         fsk(band, offset, start, &mut out);
                     }
@@ -249,8 +266,8 @@ pub fn trains(iq: &[C32], rate: f64, reach: f64, start: f64) -> Vec<Train> {
 }
 
 /// Carrier on and off
-fn ook(band: &Band, offset: f64, start: f64) -> Train {
-    let ch = Channel::new(band, offset, NARROW, 12);
+fn ook(band: &Band, offset: f64, start: f64, width: f64) -> Train {
+    let ch = Channel::new(band, offset, width, 12);
     let x: Vec<f32> = ch.size.iter().enumerate().map(|(k, s)| if ch.level(k) > 0.0 { s / ch.level(k) - 0.5 } else { -0.5 }).collect();
     let runs = Channel::runs(&x, 20e-6 * ch.rate as f32);
     let mut pulses = ch.pulses(&runs, 0, start);
