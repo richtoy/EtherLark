@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import java.io.DataInputStream
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -183,6 +184,8 @@ class TestRtltcpSource {
     @Test
     fun anUnknownHostIsReportedAtOnceNotAsATimeout() {
         val source = RtltcpSource("no-such-host.invalid", 1234)
+        // what a failed lookup gives; a real one can take over 10 s, depending on the PC's DNS
+        source.resolve = { host, port -> InetSocketAddress.createUnresolved(host, port) }
         val startMs = System.currentTimeMillis()
         source.open(mock(Context::class.java), callback)
         assertEquals("Unknown host: no-such-host.invalid", errors.poll(10, TimeUnit.SECONDS))
