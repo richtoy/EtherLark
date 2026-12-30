@@ -480,6 +480,7 @@ enum Msg {
     },
     Params(WirelessParams),
     Reset,
+    Jump,
 }
 
 /// Handle owned by the app. Dropping it ends the thread.
@@ -530,6 +531,11 @@ impl Worker {
     }
     pub fn reset(&self) {
         let _ = self.tx.send(Msg::Reset);
+    }
+    /// The next block doesn't follow on from the last one (a jump in a recording). The receivers
+    /// start afresh, so a place gives the same packets however one gets there; the tables stay.
+    pub fn jump(&self) {
+        let _ = self.tx.send(Msg::Jump);
     }
 }
 
@@ -665,11 +671,7 @@ impl Decoder {
                 }
                 Ok(Msg::Params(p)) => {
                     if p.mode != self.params.mode || p.threshold_db != self.params.threshold_db {
-                        self.wifi_rx = None;
-                        self.ble_rx = None;
-                        self.classic_rx = None;
-                        self.logitech_rx = None;
-                        self.link_rx = None;
+                        self.restart_receivers();
                     }
                     if p.mode != self.params.mode {
                         *self.dropped.lock() = 0;
@@ -677,6 +679,7 @@ impl Decoder {
                     self.set_params(p);
                 }
                 Ok(Msg::Reset) => self.reset(),
+                Ok(Msg::Jump) => self.restart_receivers(),
                 Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
                 Err(_) => return,
             }
@@ -684,6 +687,15 @@ impl Decoder {
                 self.publish();
             }
         }
+    }
+
+    /// The next block makes a new one of what the mode needs.
+    fn restart_receivers(&mut self) {
+        self.wifi_rx = None;
+        self.ble_rx = None;
+        self.classic_rx = None;
+        self.logitech_rx = None;
+        self.link_rx = None;
     }
 
     /// Changing the Wi-Fi band starts with empty tables, in either direction. Not with a recording:
@@ -731,11 +743,7 @@ impl Decoder {
             self.center = center;
             self.rate = rate;
             self.skip = if self.params.from_file { 0 } else { SETTLE_BLOCKS };
-            self.wifi_rx = None;
-            self.ble_rx = None;
-            self.classic_rx = None;
-            self.logitech_rx = None;
-            self.link_rx = None;
+            self.restart_receivers();
         }
         if rate != RATE {
             self.clock += dt;

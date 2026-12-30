@@ -361,7 +361,7 @@ const EARLY: usize = 3;
 const LTF_MIN: f32 = 0.2;
 
 /// What the decoder saw at each step, for the Windows app's Microscope: see [`ofdm_explain`].
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OfdmTrace {
     /// where the known pattern's first symbol starts, in samples of the burst (the packet starts
     /// 192 samples before it, the header 128 after it)
@@ -385,7 +385,7 @@ pub struct OfdmTrace {
 }
 
 /// The 48 data carriers of one symbol.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SymbolTrace {
     /// as received (frequency error already removed)
     pub raw: Vec<C32>,
