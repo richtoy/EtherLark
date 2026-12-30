@@ -2,7 +2,8 @@
 
 [Manual contents](./index.md)
 
-Each diagram shows, from top to bottom, how one mode gets its message out of the
+The Windows app has a few more modes, described
+[near the end](#aircraft-pagers-and-smart-home-radio) without diagrams. Each diagram shows, from top to bottom, how one mode gets its message out of the
 [I/Q data](./how-it-works.md#the-output-of-the-sdr-iq-data). The plots come from
 simulated signals; names and addresses in them are made up. Under **For the
 curious** you find the numbers, and links to the source code.
@@ -32,6 +33,7 @@ If words like *arrow* or *filter* are new to you, read
 | [Bluetooth](#bluetooth-low-energy) and [Logitech](#logitech-unifying) | the speed: a bit faster or slower |
 | [Cable TV](#cable-tv) | one of 256 positions |
 | [Test signals](#test-signals) | speed, length or on and off |
+| [Aircraft, pagers and smart home radio](#aircraft-pagers-and-smart-home-radio) | short pulses, or the speed |
 
 ---
 
@@ -535,6 +537,21 @@ one line.
   [lab.rs](https://github.com/richtoy/Etherlark/blob/master/windows/src/dsp/lab.rs)
 
 </details>
+
+---
+
+## Aircraft, Pagers and Smart Home Radio
+
+These modes are [only on the PC](./windows-modes.md).
+
+| Mode | How the message is sent | How the app knows that it read it right |
+|---|---|---|
+| [Aircraft (ADS-B)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ads-b-mode-aircraft) | Pulses at 1090 MHz. Each bit takes one microsecond, and a pulse in its first or second half tells 1 from 0. | A checksum of 24 bits |
+| [Pagers (FLEX, POCSAG)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#pager-mode-flex-and-pocsag) | The frequency jumps between two values, or four for the faster kinds of FLEX. | Spare bits in every word, which also repair errors |
+| [Smart home radio](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#home-mode-smart-home-radio-at-868-mhz) | The frequency jumps between two values, 20 to 29 kHz to either side. | A checksum in every message |
+
+The last two are read like the [test signals](#test-signals) above: follow the
+speed of the arrow, find the start of the message and decide each bit.
 
 ---
 

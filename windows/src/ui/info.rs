@@ -835,7 +835,8 @@ impl RfaApp {
                 // Cargo wants three numbers; 1.0.0 is shown as 1.0, like in the Android app
                 let version = env!("CARGO_PKG_VERSION");
                 ui.label(format!("Version {}", version.strip_suffix(".0").unwrap_or(version)));
-                ui.label("The desktop version of Etherlark, a fork of RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth and cable TV.");
+                ui.label("The desktop version of Etherlark, a fork of RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth, cable TV, aircraft (ADS-B), an airband list, pagers, smart home radio, a spectrum analyser and test signals.");
+                ui.hyperlink_to("User guide (opens in the browser)", crate::ui::GUIDE_URL);
                 ui.label("The original RF Analyzer for Android is by Dennis Mantz, who is not responsible for this version. Copyright (C) 2014-2026 Dennis Mantz.");
                 ui.hyperlink_to("Original: github.com/demantz/RFAnalyzer", "https://github.com/demantz/RFAnalyzer");
                 ui.hyperlink_to("Source code of this version: github.com/richtoy/Etherlark", "https://github.com/richtoy/Etherlark");
