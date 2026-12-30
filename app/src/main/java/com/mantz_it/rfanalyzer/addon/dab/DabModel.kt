@@ -144,8 +144,23 @@ data class DabState(
     val usedCu: Int get() = services.filter { it.subchId >= 0 }.distinctBy { it.subchId }.sumOf { it.lengthCu }
 }
 
-/** A scan's finding. */
-data class DabEnsembleEntry(val channel: String, val frequencyHz: Long, val label: String, val ensembleId: Long, val services: List<String>)
+/** A scan's finding. [missed]: the last scan didn't hear it; the entry is from an earlier one. */
+data class DabEnsembleEntry(
+    val channel: String, val frequencyHz: Long, val label: String, val ensembleId: Long, val services: List<String>,
+    val missed: Boolean = false,
+)
+
+/**
+ * The list after a scan: what the scan [found] replaces the entry of the same channel, and the other
+ * [saved] ones stay, as weak ensembles come and go from scan to scan. After a [complete] scan these are
+ * marked as missed; a stopped one may just not have reached them. In frequency order.
+ * (The Windows app does the same: merge_scan in windows/src/dab/model.rs.)
+ */
+fun mergeScan(saved: List<DabEnsembleEntry>, found: List<DabEnsembleEntry>, complete: Boolean): List<DabEnsembleEntry> {
+    val heard = found.map { it.channel }.toSet()
+    val kept = saved.filter { it.channel !in heard }.map { if (complete) it.copy(missed = true) else it }
+    return (found + kept).sortedBy { it.frequencyHz }
+}
 
 data class DabScanState(
     val running: Boolean = false,
