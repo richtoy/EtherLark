@@ -28,6 +28,10 @@ After a scan, the ensembles found are at the top of the channel menu, with the
 number of stations in each. The scan skips the channels 10N, 11N and 12N, which
 are rarely used and can only be chosen by hand.
 
+In the Windows app, an ensemble that a new scan doesn't hear stays in the menu,
+in grey, because weak ones come and go. **Forget the ones not heard** in the same
+menu removes them.
+
 ---
 
 ## What You See
