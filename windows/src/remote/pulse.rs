@@ -49,6 +49,8 @@ pub enum Last {
     Bit,
     /// it is a stop pulse, without meaning
     Stop,
+    /// a stop pulse, and the next frame can follow without a silence
+    StopThenNext,
 }
 
 /// A pulse width format.
@@ -170,9 +172,10 @@ impl Pwm {
         }
         // The frame must really end here: otherwise this is a piece of something longer.
         let mut after = p.get(end);
-        if self.order == Order::OnOff && self.last == Last::Stop {
+        if self.order == Order::OnOff && self.last != Last::Bit {
             after = p.get(end + 1);
-            if p.get(end).is_none_or(|q| !q.on) || after.is_some_and(|q| q.us < longest + tol) {
+            let least = if self.last == Last::Stop { longest + tol } else { short };
+            if p.get(end).is_none_or(|q| !q.on) || after.is_some_and(|q| q.us < least) {
                 return None;
             }
             end += 1;

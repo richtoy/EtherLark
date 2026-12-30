@@ -53,14 +53,16 @@ fn send(p: &Protocol, code: u128, n: usize, count: usize) -> Wave {
         // when only the off time tells 0 from 1, the next frame has to follow at once
         let at_once = w.lead[0].0 && w.zero.0 == w.one.0;
         if w.order == Order::OnOff && !at_once {
-            if w.last == pulse::Last::Stop {
+            if w.last != pulse::Last::Bit {
                 out.push((ON, w.zero.0.min(w.one.0)));
             } else {
                 // the off time of the last bit is part of the silence
                 out.pop();
             }
         }
-        if w.lead[0].2 != LONG && !at_once {
+        if w.last == pulse::Last::StopThenNext {
+            out.push((OFF, 690.0));
+        } else if w.lead[0].2 != LONG && !at_once {
             out.push((OFF, 10_000.0));
         }
     }
@@ -623,6 +625,13 @@ fn other_contents() {
     assert_eq!((i.button.as_str(), i.note.as_str()), ("3", "switches 10100101"));
     let i = info("BETT", 0b11_10_00_11_10_00_11_10_00, 18);
     assert_eq!(i.note, "switches +0−+0−+0−");
+    let philips = |d| info("Philips fan", d, 40);
+    let i = philips(0x12_3456_7E0E);
+    assert_eq!((i.serial, i.button.as_str(), i.sure), (Some(0x123456), "Light on", true));
+    // the next press: only the counter and the check differ
+    assert_eq!(philips(0x12_3456_7D0D).button, "Light on");
+    assert_eq!(philips(0x12_3456_AC_DC).button, "Fan 2");
+    assert!((table("Philips fan").read)(0x12_3456_7E0F, 40).is_none());
     let i = info("Magellan", (0x12_3456u128 << 8 | crc8_slow(&[0x12, 0x34, 0x56], 0x31, 0) as u128) & 0xFFFF_FFFF, 32);
     assert_eq!(i.serial, Some(0x2C48));
     assert!((PROTOCOLS.iter().find(|p| p.name == "Magellan").unwrap().read)(0x12345600, 32).is_none());
@@ -679,6 +688,22 @@ fn counts_presses_and_repeats() {
         assert!((m.freq_hz - 433.993e6).abs() < 3e3, "{}", m.freq_hz);
         assert!((m.level_db + 16.5).abs() < 1.5, "{}", m.level_db);
     }
+}
+
+/// Each press of the Philips remote has its own counter, so two quick ones are two lines. The frames
+/// follow each other without a silence, after an extra long start.
+#[test]
+fn philips_fan_presses() {
+    let mut iq = noise(3.0, 0.01, 1);
+    for (at, code) in [(0.3, 0x12_3456_7E0Eu128), (0.75, 0x12_3456_7D0D)] {
+        let mut w = send(table("Philips fan"), code, 40, 5);
+        w.truncate(w.len() - 3);
+        w.splice(..1, [(ON, 7750.0), (OFF, 2548.0)]);
+        transmit(&mut iq, at, &w, -1_000.0, 0.15, None);
+    }
+    let s = receive(&iq);
+    let got: Vec<_> = s.messages.iter().map(|m| (m.name, m.info.button.as_str(), m.code, m.frames)).collect();
+    assert_eq!(got, [("Philips fan", "Light on", 0x12_3456_7D0D, 5), ("Philips fan", "Light on", 0x12_3456_7E0E, 5)]);
 }
 
 /// Two remotes at the same moment on different frequencies, one a hundred times weaker, beside a

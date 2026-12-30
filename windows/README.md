@@ -646,7 +646,7 @@ does contain them.
 - **Blinds:** AOK, BelKorn, Dooya, Jarolift, Nero Radio, Nero Sketch, Power Smart, Somfy Telis and
   Keytis
 - **Sockets, lamps and switches:** Elplast, Feron, Intertechno V3, Legrand, Princeton (PT2262,
-  EV1527), Holtek, Holtek HT12X, Holtek HT6P20B, Dickert MAHS
+  EV1527), Philips fan, Holtek, Holtek HT12X, Holtek HT6P20B, Dickert MAHS
 - **Alarms, sensors and other:** Doorbell, Freezer, Gangqi, Hay21, Hollarm, Honeywell 5800, Honeywell
   doorbell, iDo 117/111, Keyfinder 1 and 2, Magellan, Nord Ice, Treadmill 37
 
@@ -663,7 +663,8 @@ Its tests make a signal for each type, with uneven pulses and noise, and with in
 about 50 types, real recordings from that project were decoded with the same result. The other types
 have only been tested with our own signals: Allstar, BelKorn, Beninca, Chamberlain, Ditec, Doorbell,
 FAAC TM, HCS362, Honeywell 5800, HT6P20B, Jarolift, Keyfinder 1 and 2, the rolling Nero Radio,
-Nord Ice, PPA, Prastel and Treadmill.
+Nord Ice, PPA, Prastel and Treadmill. *Philips fan* (a ceiling fan with light, not Hue) isn't in that
+project: it was measured from one remote.
 
 </details>
 
