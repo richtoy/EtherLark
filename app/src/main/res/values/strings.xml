@@ -9,9 +9,10 @@ Dennis Mantz is not responsible for this version: please don\'t report its probl
 
 <h1>About the App</h1>
 Etherlark is an open source spectrum analyzer that lets you use your
-SDR hardware together with an Android device. A detailed description
-can be found in the original app\'s <a href=https://demantz.github.io/RFAnalyzer/>
-manual</a>.
+SDR hardware together with an Android device. The manual, under
+<b>Manual</b> in the About tab, describes it, including the decoders that Etherlark adds.
+There is also a <a href=https://github.com/richtoy/Etherlark/blob/master/windows/README.md>
+Windows app</a>.
 
 Show the original app\'s <a href=https://raw.githubusercontent.com/demantz/RFAnalyzer/master/changelog.txt>
 changelog</a>.

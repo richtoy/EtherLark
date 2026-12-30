@@ -182,7 +182,7 @@ impl RfaApp {
         }
         if ui
             .button("🔬 Microscope")
-            .on_hover_text("Shows step by step how a Wi-Fi packet is decoded, with a built-in example")
+            .on_hover_text("Shows step by step how a Wi-Fi packet is decoded, with a built-in example or your own recording")
             .clicked()
         {
             self.microscope.open = true;
@@ -190,7 +190,7 @@ impl RfaApp {
         ui.add_space(4.0);
 
         // ---- occupancy
-        ui.label(RichText::new("Channel occupancy").strong()).on_hover_text("Share of time each channel carries packets, measured while listening on it. Scan to fill in every channel.");
+        ui.label(RichText::new("Channel occupancy").strong()).on_hover_text("Share of time each channel carries a signal, Wi-Fi or not, measured while listening on it. Scan to fill in every channel.");
         occupancy_chart(ui, &s, ch);
         ui.add_space(4.0);
 

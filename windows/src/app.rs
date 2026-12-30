@@ -1790,6 +1790,9 @@ impl RfaApp {
                     {
                         self.microscope.open = true;
                     }
+                    if ui.button("User guide").on_hover_text("Opens the guide on GitHub in the browser").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::ui::GUIDE_URL));
+                    }
                     if ui.button("Keyboard and mouse help").clicked() {
                         self.show_help = true;
                     }

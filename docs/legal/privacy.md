@@ -2,7 +2,7 @@
 
 [Manual contents](../index.md)
 
-*Last updated: December 27, 2026*
+*Last updated: December 30, 2026*
 
 This page is about Etherlark for Android and Windows, as built from
 [github.com/richtoy/Etherlark](https://github.com/richtoy/Etherlark). Etherlark is a hobby
@@ -43,14 +43,20 @@ you look at.
 - Settings, bookmarks, the FM and DAB+ stations it found, and log files about scans and errors, in
   `%APPDATA%\Etherlark`. If you used the app before it was called Etherlark, the old folder
   `%APPDATA%\RFAnalyzer` is still there too.
+- In the same settings, if you enter them: your own position (for the aircraft map and the airband
+  list), airband stations you add, and names you give to smart home devices.
+- When it last heard each airband station, and how strong.
 - Recordings, by default in `Etherlark recordings` in your user folder, and files you export.
+
+The aircraft, pager messages, smart home packets, and Wi-Fi and Bluetooth devices it receives are
+not saved.
 
 To remove all of it, delete those folders and your exported files.
 
 ## Recordings Can Contain Other People's Data
 
 A raw recording holds everything that was on the air. A recording of Wi-Fi or Bluetooth contains
-the names and addresses of devices nearby. Think about that before you share one.
+the names and addresses of devices nearby, and one of a pager network contains the messages. Think about that before you share one.
 
 ## Internet Connections
 
@@ -73,7 +79,7 @@ Each server below sees your IP address and what is requested, and has its own pr
 - An [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter on your own network, if you
   turn on that link in LAB mode
 
-Links that you open, such as the video or the donation pages, open in your browser. The manual
+Links that you open, such as the video, the Windows guide or the donation pages, open in your browser. The manual
 inside the Android app loads nothing from the internet.
 
 ## Changes
