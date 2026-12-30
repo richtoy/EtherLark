@@ -16,7 +16,7 @@
 //! `--list` then prints every packet, and `--headers` adds the first bytes of each frame, with
 //! addresses as they were sent.
 //!
-//! `slow` prints the strongest line within `--capture` (2) Hz of `--freq` + `--offset` every 10 s,
+//! `slow` prints the strongest line within `--capture` (5) Hz of `--freq` + `--offset` every 10 s,
 //! measured over `--time` (30) s, and the unrest of its phase in a `--width` (1) Hz filter over the
 //! last 5 minutes, with the drift taken out if `--track` is given. `--web` receives from a Web-888
 //! or KiwiSDR.
@@ -122,7 +122,7 @@ fn decode(args: &[String]) -> Result<(), String> {
             width: num("--width", 1.0)?.clamp(0.1, 50.0),
             track: flag("--track"),
             track_s: num("--time", 30.0)?.clamp(5.0, 300.0),
-            capture: num("--capture", 2.0)?.clamp(0.1, 50.0),
+            capture: num("--capture", 5.0)?.clamp(0.1, 50.0),
             ..Default::default()
         };
         Decoder::Slow { center: cfg.frequency as f64, rx: Box::new(slow::Receiver::new(rate, c)), next: 10 }

@@ -1,15 +1,14 @@
-//! The window with the public web receivers: pick one as the source.
+//! The window with the public Web-888 receivers: pick one as the source.
 
 use crate::adsb::cpr::distance_bearing;
 use crate::app::RfaApp;
-use crate::receivers::{Directory, Entry, List};
+use crate::receivers::{self, Directory, Entry};
 use eframe::egui::{self, RichText, vec2};
 
 #[derive(Default)]
 pub struct Window {
     pub open: bool,
-    list: usize,
-    lists: [Directory; 2],
+    list: Directory,
     search: String,
     /// also those without a free place
     full: bool,
@@ -37,16 +36,13 @@ impl RfaApp {
         ui.label("These belong to people who share them, with room for a few listeners each. Please stop when you are done, and prefer one with free places.");
         let w = &mut self.receivers;
         ui.horizontal_wrapped(|ui| {
-            for (i, l) in List::ALL.into_iter().enumerate() {
-                ui.selectable_value(&mut w.list, i, l.name());
-            }
             ui.add(egui::TextEdit::singleline(&mut w.search).hint_text("Search name, antenna or address").desired_width(230.0));
             ui.checkbox(&mut w.full, "Also full ones");
-            ui.hyperlink_to("List on the web", List::ALL[w.list].page());
+            ui.hyperlink_to("Web-888 page", receivers::WEB888_PAGE);
+            ui.hyperlink_to("KiwiSDR page", receivers::KIWI_PAGE).on_hover_text("More receivers. Copy the address of one there and paste it on the Source tab.");
         });
-        let list = List::ALL[w.list];
-        let dir = w.lists[w.list].clone();
-        dir.refresh(list, ui.ctx());
+        let dir = w.list.clone();
+        dir.refresh(ui.ctx());
         let state = dir.0.lock();
         if state.loading {
             ui.label(RichText::new("Getting the list…").weak());

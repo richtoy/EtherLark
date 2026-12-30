@@ -48,11 +48,12 @@ pub fn parse_address(s: &str) -> Result<(String, u16), String> {
     if s.to_ascii_lowercase().starts_with("https://") {
         return Err("this receiver only takes encrypted (https) connections, which the app can't make".into());
     }
-    let s = if s.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) { &s[7..] } else { s };
+    // a link without a port means that of the web
+    let (s, port) = if s.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) { (&s[7..], 80) } else { (s, DEFAULT_PORT) };
     let s = s.split(['/', '?', '#']).next().unwrap_or("");
     let (host, port) = match s.rsplit_once(':') {
         Some((h, p)) => (h, p.parse().map_err(|_| format!("\"{p}\" is not a port number"))?),
-        None => (s, DEFAULT_PORT),
+        None => (s, port),
     };
     // it goes into an HTTP request: letters, digits, dots and hyphens only
     if host.is_empty() || port == 0 || !host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
@@ -567,6 +568,7 @@ pub mod tests {
         let ok = |s, h: &str, p| assert_eq!(parse_address(s), Ok((h.to_string(), p)));
         ok("sdr.example.org", "sdr.example.org", 8073);
         ok(" http://sdr.example.org:8074/?f=77.5 ", "sdr.example.org", 8074);
+        ok("http://1234.proxy.example.org", "1234.proxy.example.org", 80);
         for bad in ["", "https://sdr.example.org", "a b:8073", "x\r\nHost: y", "sdr:0", "sdr:99999"] {
             assert!(parse_address(bad).is_err(), "{bad:?}");
         }

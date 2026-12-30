@@ -90,7 +90,7 @@ impl Default for SlowConfig {
             width: 1.0,
             track: false,
             track_s: 30.0,
-            capture: 2.0,
+            capture: 5.0,
             error_ppm: 0.0,
             plot_s: 300.0,
             unwrap: true,

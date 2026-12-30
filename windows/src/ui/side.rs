@@ -210,10 +210,10 @@ impl RfaApp {
                 ui.add_enabled_ui(!running, |ui| {
                     ui.horizontal(|ui| {
                         ui.label("Address");
-                        ui.add(egui::TextEdit::singleline(&mut src.kiwi_address).hint_text("host:8073").desired_width(200.0));
+                        ui.add(egui::TextEdit::singleline(&mut src.kiwi_address).hint_text("host:8073 or pasted link").desired_width(200.0));
                     });
                 });
-                if ui.button("Choose receiver…").on_hover_text("Public Web-888 and KiwiSDR receivers").clicked() {
+                if ui.button("Choose receiver…").on_hover_text("Public Web-888 receivers, and a link to the KiwiSDR ones").clicked() {
                     self.receivers.open = true;
                 }
                 ui.label(RichText::new("Somebody else's receiver, 0 to 30 or 60 MHz, 12 to 36 kHz at a time. It is told that Etherlark connects. Please stop when you are done.").weak().small());

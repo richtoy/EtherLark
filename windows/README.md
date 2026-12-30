@@ -756,9 +756,10 @@ partly. There, use tones at least 0.5 Hz apart for symbols that take longer.
 ### Web receivers (Web-888 and KiwiSDR)
 
 Hundreds of people share their shortwave receivers on the internet. Choose **Web receiver** on the
-**Source** tab, then **Choose receiver…** for the public lists of
-[Web-888](https://www.rx-888.com/web/rx.html) and [KiwiSDR](http://kiwisdr.com/public/). With
-your position set in the ADS-B mode, the nearest come first; the position isn't sent.
+**Source** tab, then **Choose receiver…** for the public list of
+[Web-888](https://www.rx-888.com/web/rx.html) receivers. With your position set in the ADS-B mode, the
+nearest come first; the position isn't sent. For a [KiwiSDR](http://kiwisdr.com/public/), open their list in
+the browser, copy the link of a receiver and paste it as **Address**.
 
 They send 12 to 36 kHz at a time, between 0 and 30 or 60 MHz: enough for AM, NFM, LSB, USB, CW and SLOW.
 The other modes need a receiver of your own.
