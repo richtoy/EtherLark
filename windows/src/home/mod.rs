@@ -59,6 +59,7 @@ impl System {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Device {
     pub system: System,
+    /// Z-Wave: the home ID. Tado: always 0, see [`tado`]
     pub network: u32,
     pub address: Address,
 }
@@ -79,7 +80,7 @@ impl Device {
     pub fn network_text(&self) -> String {
         match self.system {
             System::ZWave => format!("home ID {:08X}", self.network),
-            _ => format!("network {:04X}", self.network),
+            System::Tado => "all in range".into(),
         }
     }
 }
@@ -122,11 +123,15 @@ pub struct Packet {
     pub bytes: usize,
     /// kbit/s
     pub speed: f32,
+    /// the sender said how often it listens, seconds
+    pub listens: Option<f64>,
     /// frames in a row
     pub count: u32,
     /// begin of the first and end of the last, seconds of signal
     pub start: f64,
     pub end: f64,
+    /// seconds on the air, without the pauses in a row
+    pub airtime: f64,
     pub snr_db: f32,
     pub freq: f64,
     pub deviation: f32,
@@ -162,6 +167,8 @@ pub struct Seen {
     pub last: Option<f64>,
     /// last time it was spoken to
     pub called: Option<f64>,
+    /// sleeps, and listens this often, seconds
+    pub listens: Option<f64>,
 }
 
 /// One radio channel.
@@ -280,10 +287,43 @@ impl Receiver {
 
     fn add(&mut self, link: usize, mut p: Packet) {
         let st = &mut self.status;
-        let airtime = p.end - p.start;
+        let airtime = p.airtime;
         st.received += 1;
         st.channels[link].frames += 1;
         st.channels[link].airtime += airtime;
+
+        // ---- Tado: whose are the short addresses in the wake-up calls?
+        if p.system == System::Tado {
+            let long = |a: Address| match a {
+                Address::Long(n) => Some(n),
+                _ => None,
+            };
+            if let To::One(Address::Short(short)) = p.to {
+                let known = st.devices.iter().filter(|d| d.device.system == System::Tado).filter_map(|d| long(d.device.address));
+                if let Some(n) = { known }.find(|&n| tado::is_short_for(short, n)) {
+                    p.to = To::One(Address::Long(n));
+                }
+            }
+            // the call comes before the first message: complete it afterwards
+            if let (To::One(Address::Long(n)), Class::Message) = (p.to, p.class) {
+                let same = |a: Address| matches!(a, Address::Short(s) if tado::is_short_for(s, n));
+                st.devices.retain(|d| !(d.device.system == System::Tado && same(d.device.address)));
+                let mut slept = 0.0;
+                for o in st.packets.iter_mut().filter(|o| o.system == System::Tado && o.class == Class::WakeUp) {
+                    if matches!(o.to, To::One(a) if same(a)) {
+                        o.to = p.to;
+                    }
+                    // it doesn't name its sender, but the message has the same number
+                    if o.from.is_none() && o.to == p.to && o.sequence == p.sequence && p.start - o.end < 0.5 {
+                        o.from = p.from;
+                        slept = o.airtime;
+                    }
+                }
+                if let Some(d) = p.from.and_then(|a| entry(&mut st.devices, Device { system: p.system, network: p.network, address: a })) {
+                    d.airtime += slept;
+                }
+            }
+        }
 
         // ---- how it relates to the packets before it
         let recent = |o: &Packet, s: f64| o.system == p.system && p.start - o.end < s;
@@ -330,6 +370,7 @@ impl Receiver {
             d.airtime += airtime;
             d.snr_db = p.snr_db;
             d.last = Some(p.end);
+            d.listens = p.listens.or(d.listens);
             if p.class == Class::Message {
                 d.messages += 1;
                 d.repeats += p.repeat as u64;
@@ -347,6 +388,7 @@ impl Receiver {
             if p.class == Class::WakeUp && o.class == Class::WakeUp && recent_same(o, &p) {
                 o.count += 1;
                 o.end = p.end;
+                o.airtime += airtime;
                 o.snr_db = p.snr_db;
                 return;
             }
@@ -358,7 +400,7 @@ impl Receiver {
 }
 
 fn recent_same(o: &Packet, p: &Packet) -> bool {
-    p.start - o.end < TOGETHER_S && (o.system, o.network, o.from, o.to) == (p.system, p.network, p.from, p.to)
+    p.start - o.end < TOGETHER_S && (o.system, o.network, o.to, o.sequence) == (p.system, p.network, p.to, p.sequence)
 }
 
 /// The device's entry, made if needed. None when the list is full.
@@ -380,6 +422,7 @@ fn entry(list: &mut Vec<Seen>, device: Device) -> Option<&mut Seen> {
                     snr_db: 0.0,
                     last: None,
                     called: None,
+                    listens: None,
                 },
             );
             i
@@ -406,9 +449,11 @@ fn packet(f: &Frame, system: System, speed: f32) -> Packet {
         sequence: None,
         bytes: f.bytes.len(),
         speed,
+        listens: None,
         count: 1,
         start: f.start,
         end: f.end,
+        airtime: f.end - f.start,
         snr_db: f.snr_db,
         freq: f.freq,
         deviation: f.deviation,
@@ -417,17 +462,15 @@ fn packet(f: &Frame, system: System, speed: f32) -> Packet {
 
 fn tado_packet(f: &Frame) -> Option<Packet> {
     use ieee802154::Kind;
-    let h = ieee802154::parse(tado::payload(&f.bytes))?;
+    let h = tado::parse(&f.bytes)?;
     let (class, kind) = match h.kind {
         Kind::Beacon => (Class::Message, "Beacon"),
         Kind::Data => (Class::Message, "Message"),
         Kind::Ack => (Class::Confirmation, "Confirmation"),
         Kind::Command => (Class::Message, "Network management"),
         Kind::WakeUp => (Class::WakeUp, "Wake-up call"),
-        Kind::Other => (Class::Message, "Other"),
     };
     Some(Packet {
-        network: h.network.unwrap_or(0) as u32,
         from: h.from,
         to: match h.to {
             None => To::Unknown,
@@ -439,6 +482,7 @@ fn tado_packet(f: &Frame) -> Option<Packet> {
         secure: h.secure,
         ack_wanted: h.ack_wanted,
         sequence: h.sequence,
+        listens: h.listens,
         ..packet(f, System::Tado, 50.0)
     })
 }
@@ -549,12 +593,33 @@ pub mod tests {
         r.status
     }
 
-    fn data(seq: u8, from: u16, to: u16) -> Vec<u8> {
-        let mut b = vec![0x69, 0x98, seq, 0xCD, 0xAB];
-        b.extend(to.to_le_bytes());
-        b.extend(from.to_le_bytes());
-        b.extend((0..40).map(|k| (k * 91 + seq as usize) as u8));
-        b
+    /// A made-up Tado device.
+    fn eui(n: u8) -> [u8; 8] {
+        [n, 0xB0 + n, 0x5E, 0x34, 7, 0, 0, 2]
+    }
+
+    /// Row of wake-up calls (`calls`), the message and the confirmation, with the real pauses.
+    pub fn tado_talk(mut t: f64, seq: u8, from: u8, to: u8, calls: u16) -> Vec<Burst> {
+        let (a, b) = (eui(from), eui(to));
+        let mut out = Vec::new();
+        for k in (0..calls).rev() {
+            let n = (k as f64 * 12.4) as u16;
+            let f = [0x25, seq, 0xCD, 0xAB, b[1], b[0], 0x82, 0x0E, n as u8, 0, 0x80, 0x3F];
+            out.push(Burst::tado(t, &f));
+            t += 0.003967;
+        }
+        let mut m = vec![0x69, 0xEC, seq];
+        m.extend(b);
+        m.extend(&a[..5]);
+        m.extend((0..42).map(|k| (k * 91 + seq as usize * 57) as u8)); // scrambled
+        out.push(Burst::tado(t, &m));
+        t += out.last().unwrap().seconds() + 0.0011;
+        let mut ack = vec![0x42, 0xEE, seq];
+        ack.extend(a);
+        ack.extend(b);
+        ack.extend([0x04, 0x0D, 0xED, 0xC6, 0x35, 0x0C, 0x80, 0x3F, 0xFF, 0xFF]);
+        out.push(Burst::tado(t, &ack));
+        out
     }
 
     /// A message and its confirmation in each format, with a little of everything.
@@ -571,10 +636,8 @@ pub mod tests {
                     t += list.last().unwrap().seconds() + gap;
                 }
             }
-            list.push(Burst::tado(t, &data(k, 0x1111, 0x2222)));
-            t += list.last().unwrap().seconds() + gap;
-            list.push(Burst::tado(t, &[0x02, 0x00, k]));
-            t += list.last().unwrap().seconds() + gap;
+            list.extend(tado_talk(t, k, 1, 2, 0));
+            t = list.last().map(|b| b.at + b.seconds()).unwrap() + gap;
         }
         list
     }
@@ -599,7 +662,23 @@ pub mod tests {
         }
     }
 
-    /// A strong and a weak one at the same time on neighbouring channels, and a mistuned receiver.
+    #[test]
+    fn tado_wakes_a_valve() {
+        let mut list = tado_talk(0.1, 7, 1, 2, 21);
+        list.extend(tado_talk(0.4, 8, 2, 1, 0));
+        list.extend(tado_talk(0.7, 9, 1, 2, 21));
+        let s = receive(&transmit(&list, 2.4e6, 1.0, 20.0, 8), 2_400_000);
+        assert_eq!((s.received, s.packets.len(), s.devices.len()), (48, 8, 2), "{:#?}", s.packets);
+        let (hub, valve) = (u64::from_le_bytes(eui(1)), u64::from_le_bytes(eui(2)));
+        for call in [&s.packets[2], &s.packets[7]] {
+            assert_eq!((call.class, call.count, call.from), (Class::WakeUp, 21, Some(Address::Long(hub))));
+            assert_eq!(call.to, To::One(Address::Long(valve)));
+        }
+        let v = s.devices.iter().find(|d| d.device.address == Address::Long(valve)).unwrap();
+        assert_eq!((v.listens, v.messages, v.confirmed), (Some(1.0), 1, 1));
+    }
+
+    /// A transmitter with its frequencies swapped, and a receiver 9 kHz off.
     #[test]
     fn upside_down_and_off_frequency() {
         let mut list = conversation(0.004);
@@ -643,25 +722,31 @@ pub mod tests {
         for k in 0..24u8 {
             let mut t = 1.0 + k as f64 * 1.25 + rng.uniform() * 0.3;
             let amp = 0.35 + rng.uniform() * 0.65;
+            if k % 3 == 0 {
+                // the bridge calls a valve, or a valve reports
+                let valve = 2 + k / 3 % 4;
+                let (a, b, calls) = if k % 2 == 0 { (1, valve, 21) } else { (valve, 1, 0) };
+                for mut x in tado_talk(t, k, a, b, calls) {
+                    x.amp = amp;
+                    list.push(x);
+                }
+                continue;
+            }
             let mut say = |mut b: Burst, amp: f64| {
+                b.at = t;
                 b.amp = amp;
                 t += b.seconds() + 0.003;
                 list.push(b);
             };
-            if k % 3 == 0 {
-                let valve = 0x1A01 + (k as u16 % 4) * 0x11;
-                say(Burst::tado(t, &data(k, valve, 0x0001)), amp);
-                say(Burst::tado(t, &[0x02, 0x00, k]), 0.6);
-            } else {
-                let speed = [2, 1, 0][k as usize % 8 / 3];
-                let (node, what): (u8, &[u8]) = [(3, &[0x25, 3, 0xFF][..]), (5, &[0x31, 5, 1, 0x22, 0, 215]), (8, &[0x9F, 3, 1, 0, 5, 6, 7, 8, 9]), (12, &[0x80, 3, 90])][k as usize % 4];
-                let ask = zwave::tests::frame(0xC0DE_0001, node, [0x41, k & 15], 1, what, speed == 2);
-                say(Burst::zwave(t, &ask, speed), amp);
-                if k % 7 == 2 {
-                    say(Burst::zwave(t + 0.03, &ask, speed), amp);
-                }
-                say(Burst::zwave(t, &zwave::tests::frame(0xC0DE_0001, 1, [0x03, k & 15], node, &[], speed == 2), speed), 0.8);
+            let speed = [2, 1, 0][k as usize % 8 / 3];
+            let nodes: [(u8, &[u8]); 4] = [(3, &[0x25, 3, 0xFF]), (5, &[0x31, 5, 1, 0x22, 0, 215]), (8, &[0x9F, 3, 1, 0, 5, 6, 7, 8, 9]), (12, &[0x80, 3, 90])];
+            let (node, what) = nodes[k as usize % 4];
+            let ask = zwave::tests::frame(0xC0DE_0001, node, [0x41, k & 15], 1, what, speed == 2);
+            say(Burst::zwave(0.0, &ask, speed), amp);
+            if k % 7 == 2 {
+                say(Burst::zwave(0.0, &ask, speed), amp);
             }
+            say(Burst::zwave(0.0, &zwave::tests::frame(0xC0DE_0001, 1, [0x03, k & 15], node, &[], speed == 2), speed), 0.8);
         }
         let iq = transmit(&list, 2.4e6, 32.0, 26.0, 4);
         let raw: Vec<u8> = iq.iter().flat_map(|x| [x.re, x.im]).map(|v| (v * 40.0 + 127.5).round().clamp(0.0, 255.0) as u8).collect();

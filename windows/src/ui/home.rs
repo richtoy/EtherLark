@@ -263,7 +263,9 @@ fn devices(ui: &mut egui::Ui, s: &HomeStatus, names: &Names, selected: Option<De
                 ui.end_row();
             }
             let picked = selected == Some(d.device);
-            if ui.selectable_label(picked, mono(names.of(&d.device))).on_hover_text("Click to give it a name and to see only its packets").clicked() {
+            let sleeps = d.listens.map_or(String::new(), |t| format!("Sleeps to save its battery, and listens every {t:.1} s.\n"));
+            let about = sleeps + "Click to give it a name and to see only its packets";
+            if ui.selectable_label(picked, mono(names.of(&d.device))).on_hover_text(about).clicked() {
                 clicked = Some((!picked).then_some(d.device));
             }
             let Some(last) = d.last else {
@@ -330,7 +332,7 @@ fn packet(ui: &mut egui::Ui, p: &Packet, names: &Names) {
         }
     });
     ui.label(format!("{}", p.bytes));
-    ui.label(format!("{:.1} ms", (p.end - p.start) * 1e3));
+    ui.label(format!("{:.1} ms", p.airtime * 1e3));
     ui.label(signal(p.snr_db));
     ui.end_row();
 }

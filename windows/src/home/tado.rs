@@ -12,10 +12,16 @@
 //! AA AA AA AA │ D3 91 D3 91 │ length │ 802.15.4 header │ contents, encrypted … │ CRC (2)
 //! ```
 //!
-//! The radiator valves sleep and listen once a second. To reach one, the bridge sends a row of
-//! short wake-up frames that count down to the real message. Temperatures and heat demand are
+//! The radiator valves sleep and listen once a second. To reach one, the bridge sends a row of 21
+//! short wake-up frames, 4 ms apart, that count down to the real message.
+//!
+//! Two things are out of the ordinary. The wake-up frames name the valve by the last two bytes of
+//! its address, the wrong way round. And in a message the first three bytes of the sender's address
+//! are already scrambled; they are the maker's prefix, so those of the receiver do as well. All
+//! Tado homes seem to use the same network number (ABCD), so it doesn't tell neighbours apart. Temperatures and heat demand are
 //! encrypted, so all there is to see is who talks to whom, and when.
 
+use super::ieee802154::{Address, Header, Kind};
 use super::link::{Format, crc16, symbols};
 
 pub const FREQ: f64 = 868_330_000.0;
@@ -38,7 +44,17 @@ pub fn format() -> Vec<Format> {
     }]
 }
 
-/// The 802.15.4 frame inside.
-pub fn payload(b: &[u8]) -> &[u8] {
-    &b[1..b.len() - CRC]
+/// Reads the 802.15.4 header inside a frame.
+pub fn parse(b: &[u8]) -> Option<Header> {
+    let mut h = super::ieee802154::parse(&b[1..b.len() - CRC])?;
+    const LOW: u64 = 0xFF_FFFF_FFFF;
+    if let (Kind::Data, true, Some(Address::Long(from)), Some(Address::Long(to))) = (h.kind, h.secure, h.from, h.to) {
+        h.from = Some(Address::Long(to & !LOW | from & LOW));
+    }
+    Some(h)
+}
+
+/// Is `short`, from a wake-up frame, the device with this long address?
+pub fn is_short_for(short: u16, long: u64) -> bool {
+    short.swap_bytes() == long as u16
 }

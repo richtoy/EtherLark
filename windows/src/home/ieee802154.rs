@@ -26,7 +26,6 @@ pub enum Kind {
     Command,
     /// short frame of a row that wakes a sleeping receiver
     WakeUp,
-    Other,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +37,8 @@ pub struct Header {
     pub network: Option<u16>,
     pub to: Option<Address>,
     pub from: Option<Address>,
+    /// how often the sender listens for wake-up calls, seconds
+    pub listens: Option<f64>,
     /// bytes of the header up to here; what follows is security, information elements, contents
     pub len: usize,
 }
@@ -61,6 +62,9 @@ impl Reader<'_> {
 
 /// Reads the header of a frame without its checksum. None: not a frame of this standard.
 pub fn parse(b: &[u8]) -> Option<Header> {
+    if b.first()? & 0x0F == 5 {
+        return wake_up(b);
+    }
     let mut r = Reader(b, 0);
     let c = r.number(2)? as u16;
     let (to_mode, version, from_mode) = (c >> 10 & 3, c >> 12 & 3, c >> 14 & 3);
@@ -93,6 +97,8 @@ pub fn parse(b: &[u8]) -> Option<Header> {
     let to = r.address(to_mode)?;
     let net2 = if from_net { Some(r.number(2)? as u16) } else { None };
     let from = r.address(from_mode)?;
+    // the information elements come after the security header, which only some frames have
+    let listens = if version == 2 && c & 0x208 == 0x200 { listens(&b[r.1..]) } else { None };
     Some(Header {
         kind,
         secure: c & 8 != 0,
@@ -101,8 +107,43 @@ pub fn parse(b: &[u8]) -> Option<Header> {
         network: net2.or(net),
         to,
         from,
+        listens,
         len: r.1,
     })
+}
+
+/// The "multipurpose" frame with its short control field of one byte, as Tado uses it for waking
+/// up: control, sequence, network, to.
+fn wake_up(b: &[u8]) -> Option<Header> {
+    let mut r = Reader(b, 1);
+    if b[0] >> 4 != 2 {
+        return None; // other addresses than a short one of the receiver
+    }
+    Some(Header {
+        kind: Kind::WakeUp,
+        secure: false,
+        ack_wanted: false,
+        sequence: Some(r.number(1)? as u8),
+        network: Some(r.number(2)? as u16),
+        to: r.address(2)?,
+        from: None,
+        listens: None,
+        len: r.1,
+    })
+}
+
+/// Looks through the information elements for "coordinated sampled listening": the period, in
+/// units of 320 µs. An element is a number (length in bits 0-6, kind in bits 7-14) and its data.
+fn listens(b: &[u8]) -> Option<f64> {
+    let mut r = Reader(b, 0);
+    loop {
+        let x = r.number(2)? as usize;
+        match (x >> 7 & 0xFF, x & 0x7F, x >> 15) {
+            (0x1A, 4.., 0) => return Some((r.number(4)? >> 16) as f64 * 320e-6).filter(|&s| s > 0.0),
+            (0x7E | 0x7F, ..) | (_, _, 1) => return None,
+            (_, len, _) => r.number(0).map(|_| r.1 += len)?,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +166,15 @@ mod tests {
         b.extend([1; 8]);
         let h = parse(&b).unwrap();
         assert_eq!((h.to, h.len), (Some(Address::Long(0x0102030405060708)), 21));
+        // an ack that tells how often its sender listens: 3125 * 320 µs
+        let mut a = vec![0x42, 0xEE, 1];
+        a.extend([9; 16]);
+        a.extend([0x04, 0x0D, 0xED, 0xC6, 0x35, 0x0C, 0x80, 0x3F]);
+        let h = parse(&a).unwrap();
+        assert_eq!((h.kind, h.listens, h.network), (Kind::Ack, Some(1.0), None));
+        // wake-up call to 0x04B3, with a countdown
+        let h = parse(&[0x25, 7, 0xCD, 0xAB, 0xB3, 0x04, 0x82, 0x0E, 0xF8, 0, 0x80, 0x3F]).unwrap();
+        assert_eq!((h.kind, h.to, h.sequence), (Kind::WakeUp, Some(Address::Short(0x04B3)), Some(7)));
         for n in 0..b.len() {
             assert_eq!(parse(&b[..n]), None);
         }

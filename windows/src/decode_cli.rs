@@ -247,7 +247,11 @@ fn home_report(s: &home::HomeStatus, list: bool, show: bool) {
             d.confirmed,
             d.asked,
             d.snr_db,
-            if d.last.is_none() { "  never heard, only spoken to" } else { "" }
+            match (d.last, d.listens) {
+                (None, _) => "  never heard, only spoken to".into(),
+                (_, Some(s)) => format!("  listens every {s:.2} s"),
+                _ => String::new(),
+            }
         );
     }
     if list {
@@ -259,7 +263,7 @@ fn home_report(s: &home::HomeStatus, list: bool, show: bool) {
             println!(
                 "{:9.4} s {:6.1} ms  {:6} {:5.1} kbit/s  {} -> {to}  {}{}{}{}{} {} bytes, {:.0} dB, {:+.1} kHz, dev {:.1} kHz",
                 p.start,
-                (p.end - p.start) * 1e3,
+                p.airtime * 1e3,
                 p.system.name(),
                 p.speed,
                 p.from.map_or("unknown".into(), |a| name(p.system, p.network, a)),
