@@ -42,6 +42,7 @@ mod pager;
 mod rds;
 mod remote;
 mod sa;
+mod sensor;
 mod settings;
 mod source;
 mod ui;
