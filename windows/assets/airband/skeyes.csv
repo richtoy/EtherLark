@@ -1,0 +1,12 @@
+# Three Maastricht Radar sectors over Belgium: names and frequencies only, typed in as facts.
+# Source: AIP Belgium and Luxembourg, ENR 2.1 section 3, valid from 24 DEC 2026, published by skeyes,
+# https://ops.skeyes.be . Skeyes holds the copyright on its guide and does not endorse this program;
+# no text, maps or tables are copied. Don't add larger parts of that guide without its permission.
+# The positions are our own rough circles. Columns: see lvnl.csv.
+@ skeyes 2026-12-24
+UTA|Olno low, FL 245-355|50.6|5.8|60|Radar||Maastricht Radar|132.855 338.875
+UTA|Olno high, above FL 355|50.6|5.8|60|Radar||Maastricht Radar|125.980 338.875
+UTA|Nicky low, FL 245-355|51.1|4.4|60|Radar||Maastricht Radar|135.980 336.350
+UTA|Nicky high, above FL 355|51.1|4.4|60|Radar||Maastricht Radar|132.755 336.350
+UTA|Koksy low, FL 245-355|51.1|2.9|60|Radar||Maastricht Radar|132.205 336.350
+UTA|Koksy high, above FL 355|51.1|2.9|60|Radar||Maastricht Radar|132.755 336.350

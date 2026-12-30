@@ -122,6 +122,8 @@ pub struct ViewParams {
     pub split: f32,
     pub squelch_db: Option<f32>,
     pub dab_label: Option<String>,
+    /// names of stations: (Hz, text, on the air now)
+    pub labels: Vec<(f64, String, bool)>,
     pub sa: Option<SaView>,
 }
 
@@ -814,6 +816,24 @@ impl SpectrumView {
                     Color32::from_rgb(240, 240, 240),
                 );
             }
+        }
+
+        // station names, in up to five rows; the ones on the air first, then as many as fit
+        let mut order: Vec<&(f64, String, bool)> = p.labels.iter().filter(|l| l.0 >= f_lo && l.0 <= f_lo + span).collect();
+        order.sort_by_key(|l| !l.2);
+        let mut taken: Vec<Rect> = Vec::new();
+        for (f, text, on) in order {
+            let col = if *on { Color32::from_rgb(90, 220, 120) } else { text_col.gamma_multiply(0.75) };
+            let galley = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(12.0), col);
+            let x = x_of(*f);
+            // (the top 50 pixels are for the zoom indicator and the readout under the mouse)
+            let free = (0..5).map(|row| Rect::from_min_size(pos2(x + 3.0, spec.top() + 50.0 + 16.0 * row as f32), galley.size()))
+                .find(|r| r.right() < spec.right() && r.bottom() < spec.bottom() && !taken.iter().any(|t| t.expand(2.0).intersects(*r)));
+            let Some(r) = free else { continue };
+            painter.line_segment([pos2(x, r.top()), pos2(x, spec.bottom())], Stroke::new(1.0, col.gamma_multiply(0.35)));
+            painter.rect_filled(r.expand(1.0), 2.0, if dark { Color32::from_black_alpha(150) } else { Color32::from_white_alpha(170) });
+            painter.galley(r.min, galley, col);
+            taken.push(r);
         }
 
         // hover readout

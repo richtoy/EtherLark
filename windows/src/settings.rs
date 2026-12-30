@@ -472,6 +472,8 @@ pub struct Settings {
     pub adsb: AdsbConfig,
     /// PAGER mode
     pub pager: PagerConfig,
+    /// The airband window
+    pub airband: crate::airband::AirbandConfig,
 }
 
 /// Settings of the source that a mode replaces while it is on.
@@ -882,6 +884,7 @@ impl Default for Settings {
             catv: CatvConfig::default(),
             adsb: AdsbConfig::default(),
             pager: PagerConfig::default(),
+            airband: Default::default(),
             sa: SaConfig::default(),
         }
     }

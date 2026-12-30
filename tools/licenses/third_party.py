@@ -55,6 +55,15 @@ COMPONENTS = [
     ("dump1090-mutability (list of aircraft address blocks per country)",
      "Copyright (C) 2014, 2015 Oliver Jowett and others\n"
      "https://github.com/mutability/dump1090\n" + GPL2, "W"),
+    ("Air station lists (windows/assets/airband)",
+     "ourairports.txt.gz: OurAirports, https://ourairports.com/data/, public domain\n"
+     "lvnl.csv: Luchtverkeersleiding Nederland (LVNL), AIP Netherlands, https://eaip.lvnl.nl, not copyright\n"
+     "protected; LVNL is named as the source and does not endorse this program\n"
+     "milaip.csv: Netherlands Ministry of Defence, MilAIP Netherlands, https://www.ministryofdefence.nl\n"
+     "Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/\n"
+     "Rearranged and shortened. That file stays under this licence.\n"
+     "skeyes.csv: names and frequencies of three sectors, facts from the AIP Belgium and Luxembourg published\n"
+     "by skeyes, https://ops.skeyes.be, which does not endorse this program", "W"),
     ("MinGW-w64 runtime and winpthreads",
      "The MinGW-w64 runtime is in the public domain or under permissive licences.\n"
      "winpthreads: Copyright (c) 2011-2016 mingw-w64 project, MIT License (text as for the crates below);\n"
