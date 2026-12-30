@@ -145,6 +145,7 @@ class RtltcpSource(val ipAddress: String, val port: Int) : ConverterOffsetSource
     private var directSamplingMode = 0     // 0 = off; 1 = I; 2 = Q
     private val iqConverter: IQConverter = Unsigned8BitIQConverter()
     internal var headerTimeoutMs = HEADER_TIMEOUT_MS // tests shorten it
+    internal var resolve: (String, Int) -> InetSocketAddress = { host, port -> InetSocketAddress(host, port) } // tests do without DNS
 
     /** Forwards an error message to the callback. */
     private fun reportError(msg: String) {
@@ -484,7 +485,7 @@ class RtltcpSource(val ipAddress: String, val port: Int) : ConverterOffsetSource
                 while (!stopRequested && socket == null && System.currentTimeMillis() < timeoutTime) {
                     try {
                         val s = Socket()
-                        val sockAddr = InetSocketAddress(ipAddress, port) // resolves the name
+                        val sockAddr = resolve(ipAddress, port)
                         attempts++
                         s.connect(sockAddr, 500)
                         socket = s
