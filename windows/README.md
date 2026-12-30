@@ -39,7 +39,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: HOME mode, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, HOME mode, the airband list,
 opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -614,6 +614,10 @@ number and the code. It only receives; it can't send or copy a remote.
 3. If nothing appears, look at the spectrum: a remote close by can overload the receiver. Turn the
    gain down, or go a few metres away.
 4. **Cover codes** hides codes and serial numbers, for example in a screenshot.
+
+[![REMOTE mode with made-up codes](../docs/assets/windows/rfa-remote.jpg)](../docs/assets/windows/rfa-remote.jpg)
+
+*(The codes in this picture are made up.)*
 
 **One signal, several names.** Many remotes use nearly the same pulses and have no checksum. The app
 shows the type that fits best, and the others behind *Could also be*. Signals that it does not

@@ -15,6 +15,7 @@ below, and each section links to the full description on GitHub.
 | [Aircraft](#aircraft) | Aircraft on a map |
 | [Airband List](#airband-list) | Air stations around you by name |
 | [Pagers](#pagers) | Pager messages |
+| [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
 | [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
 | [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
@@ -66,6 +67,21 @@ network.
 [![Pager messages, with the texts covered](assets/windows/rfa-pager.jpg)](assets/windows/rfa-pager.jpg)
 
 *The messages in this picture are made up, and covered.*
+
+---
+
+## Remote Controls
+
+Press a button on a remote control and see its type, button, serial number and code.
+It knows about 70 types, for gates, garage doors, blinds, sockets, doorbells and
+alarms, at 433, 868, 315 and 390 MHz. It only receives, and it doesn't decrypt rolling
+codes.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-mode-433-mhz-remote-controls)
+
+[![The spectrum, and a list of button presses with type, button and code](assets/windows/rfa-remote.jpg)](assets/windows/rfa-remote.jpg)
+
+*The codes in this picture are made up.*
 
 ---
 
