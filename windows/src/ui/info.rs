@@ -416,6 +416,7 @@ impl RfaApp {
         ui.horizontal(|ui| {
             let cur = self.s.dab_channel.clone();
             let mut pick = None;
+            let mut forget = false;
             egui::ComboBox::from_id_salt("dabch")
                 .selected_text(
                     RichText::new(format!(
@@ -432,15 +433,29 @@ impl RfaApp {
                     if !self.s.dab_ensembles.is_empty() {
                         ui.label(RichText::new("Found ensembles").small().weak());
                         for e in &self.s.dab_ensembles {
-                            if ui
-                                .selectable_label(
-                                    e.channel == cur,
-                                    format!("{} · {} ({})", e.channel, e.label, e.services.len()),
-                                )
-                                .clicked()
-                            {
+                            let name =
+                                format!("{} · {} ({})", e.channel, e.label, e.services.len());
+                            let mut r = if e.missed {
+                                ui.selectable_label(e.channel == cur, RichText::new(name).weak())
+                            } else {
+                                ui.selectable_label(e.channel == cur, name)
+                            };
+                            if e.missed {
+                                r = r.on_hover_text(
+                                    "Found by an earlier scan, but not heard by the last one",
+                                );
+                            }
+                            if r.clicked() {
                                 pick = Some(e.channel.clone());
                             }
+                        }
+                        if self.s.dab_ensembles.iter().any(|e| e.missed) {
+                            forget = ui
+                                .button("Forget the ones not heard")
+                                .on_hover_text(
+                                    "Remove the grey ensembles, which the last scan didn't hear",
+                                )
+                                .clicked();
                         }
                         ui.separator();
                     }
@@ -461,6 +476,9 @@ impl RfaApp {
                         }
                     }
                 });
+            if forget {
+                self.s.dab_ensembles.retain(|e| !e.missed);
+            }
             if let Some(p) = pick {
                 self.stop_scan();
                 self.set_dab_channel(p);
@@ -471,7 +489,7 @@ impl RfaApp {
                 }
             } else if ui
                 .button("Scan")
-                .on_hover_text("Tune through Band III and list the ensembles")
+                .on_hover_text("Tune through Band III and list the ensembles. Those found earlier stay in the list.")
                 .clicked()
             {
                 self.start_scan();
