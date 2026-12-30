@@ -3,9 +3,12 @@
 //!
 //! All structs derive serde's Serialize/Deserialize and most carry `#[serde(default)]`: a
 //! field missing from an older settings file takes its `Default` value instead of failing the
-//! whole load, so new options can be added freely. The enums are stored by variant name.
+//! whole load, so new options can be added freely. The enums are stored by variant name. A value
+//! that this version can't read, such as a mode of a newer one, costs only itself: see
+//! [`Settings::read`].
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Demodulation mode. Each mode's fixed parameters (rate, width limits, tuning steps) are
 /// methods here, so adding a mode means adding a variant and filling in each `match`.
@@ -890,6 +893,45 @@ impl Default for LabConfig {
     }
 }
 
+/// Puts `new` into `all` at `path`, or as much of it as can be read as [`Settings`].
+fn take_over(all: &mut Value, path: &mut Vec<String>, new: &Value) {
+    fn at<'a>(all: &'a mut Value, path: &[String]) -> &'a mut Value {
+        // indexing makes a missing entry of an object
+        path.iter().fold(all, |v, k| &mut v[k.as_str()])
+    }
+    let readable = |all: &Value| Settings::deserialize(all).is_ok();
+    let old = all.clone();
+    *at(all, path) = new.clone();
+    if readable(all) {
+        return;
+    }
+    *all = old;
+    match new {
+        // a section: its values one by one
+        Value::Object(map) if at(&mut all.clone(), path).is_object() => {
+            for (k, v) in map {
+                path.push(k.clone());
+                take_over(all, path, v);
+                path.pop();
+            }
+        }
+        // a list, such as the bookmarks: without the entries that can't be read
+        Value::Array(list) => {
+            let mut good = Vec::new();
+            for v in list {
+                let old = all.clone();
+                good.push(v.clone());
+                *at(all, path) = Value::Array(good.clone());
+                if !readable(all) {
+                    good.pop();
+                    *all = old;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -933,6 +975,23 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Reads the settings file. What can't be read keeps its default, and the second value is
+    /// false. None: the text isn't JSON.
+    pub fn read(js: &str) -> Option<(Self, bool)> {
+        if let Ok(s) = serde_json::from_str(js) {
+            return Some((s, true));
+        }
+        let file: Value = serde_json::from_str(js).ok()?;
+        if !file.is_object() {
+            return None;
+        }
+        // Start with the defaults and put in the values one by one, each only if all of it can
+        // still be read then.
+        let mut all = serde_json::to_value(Self::default()).ok()?;
+        take_over(&mut all, &mut Vec::new(), &file);
+        Some((serde_json::from_value(all).ok()?, false))
+    }
+
     pub fn width(&self, mode: Mode) -> u32 {
         let (lo, hi) = mode.width_range();
         self.widths
@@ -953,5 +1012,38 @@ impl Settings {
     }
     pub fn set_step(&mut self, mode: Mode, s: u32) {
         self.steps.insert(mode.name().into(), s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file saved by a version with modes and values that this one doesn't know.
+    #[test]
+    fn unknown_values_cost_only_themselves() {
+        let mut s = Settings { mode: Mode::Pager, muted: true, dab_channel: "5A".into(), ..Default::default() };
+        s.source.hackrf_lna = 16;
+        s.adsb.home = Some((52.5, 4.5));
+        s.set_width(Mode::Nfm, 8_000);
+        s.bookmarks = vec![
+            Bookmark { name: "one".into(), frequency: 100_000_000, mode: Mode::Wfm, width: 95_000, notes: String::new() },
+            Bookmark { name: "two".into(), frequency: 433_920_000, mode: Mode::Nfm, width: 8_000, notes: String::new() },
+        ];
+        let mut v = serde_json::to_value(&s).unwrap();
+        assert_eq!(Settings::read(&v.to_string()), Some((s.clone(), true)));
+
+        v["mode"] = "Hologram".into();
+        v["bookmarks"][1]["mode"] = "Hologram".into();
+        v["source"]["kind"] = "Crystal".into();
+        v["hologram"] = serde_json::json!({ "depth": 3 });
+        let (read, complete) = Settings::read(&v.to_string()).unwrap();
+        s.mode = Settings::default().mode;
+        s.source.kind = Settings::default().source.kind;
+        s.bookmarks.pop();
+        assert_eq!((read, complete), (s, false));
+
+        assert_eq!(Settings::read("{ half a file"), None);
+        assert_eq!(Settings::read("[1, 2]"), None);
     }
 }

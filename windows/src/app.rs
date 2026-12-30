@@ -214,11 +214,18 @@ pub fn icon() -> egui::IconData {
 impl RfaApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // settings.json (written on every change) wins over eframe's store
-        // Option chain: each step yields None on failure (no dir, no file, bad JSON), falling
-        // through to eframe's stored copy and finally to the defaults.
+        // Option chain: each step yields None on failure (no dir, no file, not JSON at all),
+        // falling through to eframe's stored copy and finally to the defaults.
         let mut s: Settings = crate::config_dir()
-            .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
-            .and_then(|js| serde_json::from_str(&js).ok())
+            .and_then(|d| {
+                let js = std::fs::read_to_string(d.join("settings.json")).ok()?;
+                let (s, complete) = Settings::read(&js)?;
+                if !complete {
+                    // the next save drops what this version doesn't know: keep it for the other one
+                    let _ = std::fs::write(d.join("settings-other-version.json"), &js);
+                }
+                Some(s)
+            })
             .or_else(|| cc.storage.and_then(|st| eframe::get_value(st, "settings")))
             .unwrap_or_default();
         crate::folders::move_old_recordings(&mut [&mut s.source.file_path, &mut s.record_dir]);
