@@ -54,8 +54,8 @@ listed as **(hidden)**.
 | **Channels** | Channel use, a table with the noise and the packets of each channel, the packets of the last moments on a time line, the generations of Wi-Fi in use, and the reception settings. |
 | **Packets** | The latest packets with their kind, speed and length. |
 
-After a change of band, networks from the other band stay in the list. **Clear**
-in **Details** empties it.
+A change of band starts with empty lists. **Clear** in **Details** empties them at
+any other time.
 
 ---
 

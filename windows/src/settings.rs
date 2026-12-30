@@ -461,7 +461,7 @@ pub struct Settings {
     pub dab_channel: String,
     /// Ensemble key ("e<id>" / "f<kHz>") → last service played there.
     pub dab_last_service: std::collections::HashMap<String, u32>,
-    /// Ensembles found by the last DAB scan.
+    /// Ensembles found by DAB scans; those that the last scan missed are marked.
     pub dab_ensembles: Vec<crate::dab::model::SavedEnsemble>,
     /// DAB scan: seconds to wait for sync on each channel before "no signal" (2–20).
     pub dab_scan_dwell_s: f32,

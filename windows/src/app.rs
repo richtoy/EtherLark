@@ -1440,6 +1440,7 @@ impl RfaApp {
                         label: label.clone(),
                         ensemble_id: st.ensemble_id,
                         services: st.services.iter().map(|s| s.label.clone()).collect(),
+                        missed: false,
                     });
                     note = Some(format!(
                         "{}: {}, {} services (SNR {} dB)",
@@ -1483,9 +1484,17 @@ impl RfaApp {
                     self.auto_next_at = -1.0;
                 }
                 if !found.is_empty() {
-                    self.s.dab_ensembles = found.clone();
+                    self.s.dab_ensembles = model::merge_scan(&self.s.dab_ensembles, &found);
                     self.set_dab_channel(found[0].channel.clone());
-                    self.toast(format!("Scan finished: {} ensembles found", found.len()));
+                    let kept = self.s.dab_ensembles.len() - found.len();
+                    self.toast(if kept == 0 {
+                        format!("Scan finished: {} ensembles found", found.len())
+                    } else {
+                        format!(
+                            "Scan finished: {} ensembles found, {kept} kept from earlier scans",
+                            found.len()
+                        )
+                    });
                 } else {
                     self.scan_state.found = self.s.dab_ensembles.clone();
                     self.toast("Scan finished: nothing found. Check the antenna and gain.");

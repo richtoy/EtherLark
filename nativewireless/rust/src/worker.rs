@@ -674,7 +674,7 @@ impl Decoder {
                     if p.mode != self.params.mode {
                         *self.dropped.lock() = 0;
                     }
-                    self.params = p;
+                    self.set_params(p);
                 }
                 Ok(Msg::Reset) => self.reset(),
                 Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
@@ -686,7 +686,31 @@ impl Decoder {
         }
     }
 
+    /// Changing the Wi-Fi band starts with empty tables, in either direction. Not with a recording:
+    /// that stays on the band it was made on.
+    fn set_params(&mut self, p: WirelessParams) {
+        let band_changed = p.wifi_band5 != self.params.wifi_band5;
+        self.params = p;
+        if band_changed && self.params.mode == Mode::Wifi && !self.params.from_file {
+            self.reset_wifi();
+            *self.dropped.lock() = 0;
+        }
+    }
+
     fn reset(&mut self) {
+        self.reset_wifi();
+        self.devices.clear();
+        self.ble_rows.clear();
+        self.ble_per_ch = [(0, 0, 0.0); 3];
+        self.ble_timeline.clear();
+        self.classic.clear();
+        self.classic_s = 0.0;
+        self.logitech.clear();
+        self.links = Default::default();
+        *self.dropped.lock() = 0;
+    }
+
+    fn reset_wifi(&mut self) {
         self.networks.clear();
         self.clients.clear();
         self.stations.clear();
@@ -698,15 +722,7 @@ impl Decoder {
         self.frames.clear();
         self.frames_ok = 0;
         self.fcs_bad = 0;
-        self.devices.clear();
-        self.ble_rows.clear();
-        self.ble_per_ch = [(0, 0, 0.0); 3];
-        self.ble_timeline.clear();
-        self.classic.clear();
-        self.classic_s = 0.0;
-        self.logitech.clear();
-        self.links = Default::default();
-        *self.dropped.lock() = 0;
+        self.burst_count_window.clear();
     }
 
     fn block(&mut self, x: &[C32], center: u64, rate: u32) {
@@ -742,6 +758,11 @@ impl Decoder {
     fn wifi_block(&mut self, x: &[C32], center: u64) {
         // channel from the centre frequency (0 = not a standard channel)
         let ch = wifi::channel_of(center);
+        // just after a change of band, blocks of the old one are still on their way: they must not
+        // fill the emptied tables again
+        if !self.params.from_file && ch > 0 && (ch > 14) != self.params.wifi_band5 {
+            return;
+        }
         self.channel = ch;
         let thr = self.params.threshold_db;
         let rx = self.wifi_rx.get_or_insert_with(|| WifiReceiver::new(thr));
@@ -1464,6 +1485,46 @@ mod tests {
             c6.busy_pct()
         );
         assert_eq!(c6.dsss, 6);
+    }
+
+    /// Changing the band empties the tables both ways, also with old blocks still on their way.
+    #[test]
+    fn band_change_clears_tables() {
+        for to_5 in [true, false] {
+            let status: Shared = Arc::new(Mutex::new(Snapshot::default()));
+            let mut p = params(Mode::Wifi);
+            p.wifi_band5 = !to_5;
+            p.wifi_channel = if to_5 { 6 } else { 44 };
+            let old = crate::wifi::channel_freq(p.wifi_channel);
+            let mut d = Decoder::new(status.clone(), p.clone(), Arc::new(Mutex::new(0)));
+            let pk = if to_5 {
+                dsss_packet(&beacon_psdu("Old", [2; 6], 6), false, 0.0, 15.0, 0.0, 1)
+            } else {
+                use crate::ofdm::tests::{channel, ofdm_packet};
+                channel(&ofdm_packet(&beacon_psdu("Old", [2; 6], 44), 6), 0.0, 22.0, 1)
+            };
+            let mut x = pk.clone();
+            let tail = pk[pk.len() - 800..].to_vec();
+            x.extend((0..524_288 - pk.len()).map(|i| tail[i % 800]));
+            let feed = |d: &mut Decoder| x.chunks(131_072).for_each(|b| d.block(b, old, RATE));
+            let networks = |d: &mut Decoder| {
+                d.publish();
+                status.lock().wifi.as_ref().unwrap().networks.len()
+            };
+            settle(&mut d, old);
+            feed(&mut d);
+            assert_eq!(networks(&mut d), 1);
+            // another channel of the same band: the table stays
+            p.wifi_channel = if to_5 { 11 } else { 48 };
+            d.set_params(p.clone());
+            assert_eq!(networks(&mut d), 1);
+            p.wifi_band5 = to_5;
+            p.wifi_channel = if to_5 { 44 } else { 6 };
+            d.set_params(p);
+            assert_eq!(networks(&mut d), 0);
+            feed(&mut d);
+            assert_eq!(networks(&mut d), 0, "old blocks filled the table");
+        }
     }
 
     #[test]
