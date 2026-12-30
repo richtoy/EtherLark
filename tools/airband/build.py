@@ -4,8 +4,8 @@
     python3 tools/airband/build.py            downloads the two tables from OurAirports
     python3 tools/airband/build.py <folder>   uses airports.csv and airport-frequencies.csv there
 
-OurAirports (https://ourairports.com/data/) is in the public domain. lvnl.csv and milaip.csv beside
-the result are kept by hand from the Dutch guides: see the head of each file.
+OurAirports (https://ourairports.com/data/) is in the public domain. lvnl.csv, milaip.csv and skeyes.csv beside
+the result are kept by hand from the national guides: see the head of each file.
 
 Lines of the result: "@ source date", then per airfield
     A|code|name|lat|lon|m            m = military, else empty

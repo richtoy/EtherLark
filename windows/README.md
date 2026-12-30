@@ -536,9 +536,10 @@ area control such as Maastricht Radar is listed as *Aircraft only*.
 control sectors come from the official guide of [LVNL](https://eaip.lvnl.nl), and Dutch air bases,
 with their UHF channels, from the
 [MilAIP](https://www.ministryofdefence.nl/topics/m/milaip-military-aeronautical-information-publication)
-of the Netherlands Ministry of Defence (CC BY-SA 4.0). Neither endorses this app. Belgian and German
-military UHF and some Belgian sectors are missing, because their guides may not be copied freely; add
-the ones you know under **Add or restore stations**. The list is part of the app, and is refreshed
+of the Netherlands Ministry of Defence (CC BY-SA 4.0). The names and frequencies of three sectors over
+Belgium (Olno, Nicky, Koksy) are from the guide of [skeyes](https://ops.skeyes.be). None of them
+endorses this app. Belgian and German military UHF is missing, because those guides may not be copied
+freely; add the stations you know under **Add or restore stations**. The list is part of the app, and is refreshed
 with a new version.
 
 **Not for navigation.** Frequencies change every few weeks. In some countries listening to air traffic

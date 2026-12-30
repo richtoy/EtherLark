@@ -162,6 +162,7 @@ pub fn all() -> &'static List {
             &[
                 include_str!("../assets/airband/lvnl.csv"),
                 include_str!("../assets/airband/milaip.csv"),
+                include_str!("../assets/airband/skeyes.csv"),
             ],
         )
     })
@@ -907,9 +908,13 @@ mod tests {
     #[test]
     fn tables_are_complete() {
         let l = all();
-        assert_eq!(l.sources.len(), 3);
+        assert_eq!(l.sources.len(), 4);
         assert!(l.stations.len() > 25_000, "{}", l.stations.len());
-        for t in [include_str!("../assets/airband/lvnl.csv"), include_str!("../assets/airband/milaip.csv")] {
+        for t in [
+            include_str!("../assets/airband/lvnl.csv"),
+            include_str!("../assets/airband/milaip.csv"),
+            include_str!("../assets/airband/skeyes.csv"),
+        ] {
             for line in t.lines().filter(|x| !x.starts_with(['#', '@'])) {
                 let c: Vec<&str> = line.split('|').collect();
                 assert_eq!(c.len(), 9, "{line}");
@@ -940,6 +945,8 @@ mod tests {
         assert!(v.station.military && v.expect == Expect::Aircraft);
         // the sector over the southeast of the Netherlands
         assert!(find("Maastricht Radar", 128_790).is_some());
+        // and the one straight overhead, from the Belgian guide
+        assert!(find("Maastricht Radar", 132_855).is_some_and(|r| r.expect == Expect::Aircraft));
         // a ground controller 80 km away can't be heard
         assert!(find("Volkel Ground", 386_775).is_none());
         // many military towers share 122.100
