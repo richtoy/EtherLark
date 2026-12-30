@@ -784,8 +784,10 @@ impl SpectrumView {
                 }
                 painter.rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(255, 255, 255, if dark { 22 } else { 40 }));
                 // the first two overlap, so each name has a line of its own
-                let at = pos2(band.center().x + 4.0, spec.top() + 40.0 + 16.0 * k as f32);
-                painter.text(at, egui::Align2::LEFT_TOP, name, egui::FontId::proportional(13.0), text_col);
+                let (y, x) = (spec.top() + 40.0 + 16.0 * k as f32, band.center().x);
+                // to the left of the line where there is no room on the right
+                let (x, side) = if x + 80.0 < plot.right() { (x + 4.0, egui::Align2::LEFT_TOP) } else { (x - 4.0, egui::Align2::RIGHT_TOP) };
+                painter.text(pos2(x, y), side, name, egui::FontId::proportional(13.0), text_col);
                 let line = Stroke::new(1.0, Color32::from_rgba_unmultiplied(230, 60, 60, 150));
                 painter.vline(band.center().x, spec.top()..=spec.bottom(), line);
             }
