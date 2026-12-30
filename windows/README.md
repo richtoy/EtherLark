@@ -47,6 +47,8 @@ environment variable `WGPU_BACKEND` to `gl` (OpenGL) or `vulkan` before starting
 - **rtl_tcp**: any rtl_tcp server, host:port in the Source tab.
 - **File**: cu8 / cs8 / cs16 / cf32 IQ files; frequency and rate are read from names like
   `..._97000000Hz_2304000sps.cu8`.
+  While a file plays, the bar at the bottom pauses it and jumps to where you click. Drag with the
+  right mouse button to loop a piece.
 
 ## Modes
 
@@ -248,6 +250,22 @@ a radio: the packet is a simulated one with a made-up name, decoded by the decod
 2. **Back** and **Next**, or the left and right arrow keys, go through the steps. A click on a part
    of the packet at the top jumps to it.
 3. **For the curious** opens the numbers behind a step.
+
+**Your own recordings.** **Open a recording…** lists every packet of a Wi-Fi recording, made in the
+WIFI mode with one channel chosen (HackRF, 20 million samples a second).
+
+[![Microscope with a recording: the bar with all packets, and what is in one of them](docs/rfa-microscope-recording.jpg)](docs/rfa-microscope-recording.jpg)
+
+- Click a packet, in the list or on the bar, to take it apart. The mouse wheel zooms the bar in, down
+  to single packets.
+- 802.11a/g packets (blue) open in all eight steps. Newer ones (802.11n, ac, ax; yellow) stop after
+  their first header, because the app reads no more of them. 802.11b can't be opened yet.
+- **Save this packet…** makes a small recording of one packet.
+- Contents show only where the WIFI mode shows them too: what networks announce and what devices ask
+  for. Of data packets you see who sends to whom, and "not shown" for the rest. **Hide names and
+  addresses** is for screenshots.
+- Recordings can be large (40 MB a second). The app reads only the piece it needs, so that is no
+  problem.
 
 ### BT mode (HackRF)
 [![BT mode on advertising channel 37](docs/rfa-ble.jpg)](docs/rfa-ble.jpg)
@@ -576,7 +594,7 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 </details>
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
 

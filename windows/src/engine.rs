@@ -29,7 +29,7 @@ use crate::dsp::resampler::Channelizer;
 use crate::dsp::spectrum::SpectrumProcessor;
 use crate::rds::{RdsDecoder, RdsStation};
 use crate::settings::{FileFormat, Mode, SourceConfig};
-use crate::source::{self, IqBlock, Source};
+use crate::source::{self, IqBlock, Source, file::Playback};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
@@ -167,6 +167,8 @@ pub struct Status {
     pub hw_frequency: u64,
     /// Some((freq, rate)) for sources that can't retune (IQ files).
     pub fixed_tuning: Option<(u64, u32)>,
+    /// Pause, jump and loop, while an IQ file plays.
+    pub playback: Option<Arc<Playback>>,
     pub fm: FmStats,
     pub mpx_spectrum: Vec<f32>,
     /// LAB mode analysis, refreshed about 10 times a second while LAB is on.
@@ -448,6 +450,7 @@ impl Worker {
                                 st.description = src.description();
                                 st.gains = src.gains();
                                 st.fixed_tuning = src.fixed_tuning();
+                                st.playback = src.playback();
                                 drop(st);
                                 self.source = Some(src);
                                 self.iq_rx = Some(rx);
@@ -662,6 +665,7 @@ impl Worker {
         self.rds = None;
         let mut st = self.status.lock();
         st.running = false;
+        st.playback = None;
         st.frames.clear();
         st.dab = None;
         st.rds = None;
@@ -834,6 +838,9 @@ impl Worker {
                         status.lock().wireless = tables.clone();
                         crate::wireless::Worker::spawn(tables, wp.clone())
                     });
+                    if blk.jumped {
+                        w.jump();
+                    }
                     w.block(std::mem::take(&mut blk.samples), center as u64, blk.rate);
                 }
             }
@@ -1274,7 +1281,7 @@ mod tests {
             for _ in 0..blocks {
                 let samples = (0..131_072).map(|i| C32::new(0.01, (i % 7) as f32 * 0.001)).collect();
                 let frequency = *self.tuned.lock();
-                self.w.process(IqBlock { samples, raw: Vec::new(), frequency, rate: RATE });
+                self.w.process(IqBlock { samples, raw: Vec::new(), frequency, rate: RATE, jumped: false });
                 if let Some(f) = self.w.status.lock().frames.drain(..).last() {
                     last = Some(((f.center - f.rate / 2.0) / 1e6, (f.center + f.rate / 2.0) / 1e6));
                 }

@@ -23,6 +23,8 @@ pub struct IqBlock {
     /// Hardware centre frequency the block was received at (Hz, without converter offset)
     pub frequency: u64,
     pub rate: u32,
+    /// The samples don't follow on from the block before: somebody jumped in a recording.
+    pub jumped: bool,
 }
 
 /// Common interface of all IQ sources. `Send` because the engine thread owns the boxed source.
@@ -40,6 +42,10 @@ pub trait Source: Send {
     }
     /// For files: the frequency and rate are given by the file.
     fn fixed_tuning(&self) -> Option<(u64, u32)> {
+        None
+    }
+    /// For files: pause, jump and loop.
+    fn playback(&self) -> Option<std::sync::Arc<file::Playback>> {
         None
     }
 }
