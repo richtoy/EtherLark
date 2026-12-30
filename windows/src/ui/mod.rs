@@ -12,6 +12,7 @@ pub mod packet_list;
 pub mod pager;
 pub mod playback;
 pub mod remote;
+pub mod sensor;
 pub mod side;
 pub mod spectrum;
 pub mod stations;

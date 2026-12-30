@@ -188,6 +188,7 @@ pub struct Status {
     pub pager: Option<crate::pager::PagerStatus>,
     /// REMOTE mode: the presses
     pub remote: Option<crate::remote::RemoteStatus>,
+    pub sensor: Option<crate::sensor::SensorStatus>,
     /// HOME mode: devices and packets
     pub home: Option<crate::home::HomeStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
@@ -281,7 +282,8 @@ struct Worker {
     adsb_home: Option<(f64, f64)>,
     pager: Option<crate::pager::Receiver>,
     remote: Option<crate::remote::Receiver>,
-    /// sample rate that `remote` was made for
+    sensor: Option<crate::sensor::Receiver>,
+    /// sample rate that `remote` and `sensor` were made for
     remote_rate: u32,
     home: Option<crate::home::Receiver>,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
@@ -361,6 +363,7 @@ impl Worker {
             adsb_home: None,
             pager: None,
             remote: None,
+            sensor: None,
             remote_rate: 0,
             home: None,
             rds: None,
@@ -517,11 +520,13 @@ impl Worker {
                     self.adsb = None;
                     self.pager = None;
                     self.remote = None;
+                    self.sensor = None;
                     self.home = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
                     st.remote = None;
+                    st.sensor = None;
                     st.home = None;
                     st.rds = None;
                     st.fm = FmStats::default();
@@ -641,11 +646,13 @@ impl Worker {
                 self.adsb = None;
                 self.pager = None;
                 self.remote = None;
+                self.sensor = None;
                 self.home = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
                 st.remote = None;
+                st.sensor = None;
                 st.home = None;
             }
             Cmd::Analyzer(p) => {
@@ -911,11 +918,27 @@ impl Worker {
                 if offset.abs() < rate / 2.0 {
                     if self.remote_rate != blk.rate {
                         self.remote = None;
+                        self.sensor = None;
                         self.remote_rate = blk.rate;
                     }
                     let rx = self.remote.get_or_insert_with(Default::default);
                     if let Some(s) = rx.process(&blk.samples, rate, p.channel_freq as f64, offset) {
                         self.status.lock().remote = Some(s);
+                        (self.repaint)();
+                    }
+                }
+            }
+            Mode::Sensor => {
+                let offset = p.channel_freq as f64 - center;
+                if offset.abs() < rate / 2.0 {
+                    if self.remote_rate != blk.rate {
+                        self.remote = None;
+                        self.sensor = None;
+                        self.remote_rate = blk.rate;
+                    }
+                    let rx = self.sensor.get_or_insert_with(Default::default);
+                    if let Some(s) = rx.process(&blk.samples, rate, p.channel_freq as f64, offset) {
+                        self.status.lock().sensor = Some(s);
                         (self.repaint)();
                     }
                 }
