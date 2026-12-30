@@ -384,6 +384,26 @@ pub struct SavedEnsemble {
     pub label: String,
     pub ensemble_id: i64,
     pub services: Vec<String>,
+    /// The last scan didn't hear it; the entry is from an earlier one.
+    #[serde(default)]
+    pub missed: bool,
+}
+
+/// The saved list after a full scan: what the scan `found` replaces the entry of the same
+/// channel, and an ensemble the scan didn't hear stays, marked `missed`. Weak ensembles come and
+/// go from scan to scan, so one miss doesn't mean that an ensemble is gone. In frequency order.
+pub fn merge_scan(saved: &[SavedEnsemble], found: &[SavedEnsemble]) -> Vec<SavedEnsemble> {
+    let mut all = found.to_vec();
+    for old in saved {
+        if !found.iter().any(|n| n.channel == old.channel) {
+            all.push(SavedEnsemble {
+                missed: true,
+                ..old.clone()
+            });
+        }
+    }
+    all.sort_by_key(|e| e.frequency);
+    all
 }
 
 /// Progress of a Band III scan, for the UI. `index` of `count` channels done.
@@ -468,6 +488,42 @@ pub fn language_name(code: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_keeps_missed_ensembles() {
+        let ens = |channel: &str, frequency, services: usize| SavedEnsemble {
+            channel: channel.into(),
+            frequency,
+            label: format!("Ensemble {channel}"),
+            ensemble_id: 1,
+            services: vec!["Station".into(); services],
+            missed: false,
+        };
+        let show = |l: &[SavedEnsemble]| -> Vec<(String, usize, bool)> {
+            l.iter()
+                .map(|e| (e.channel.clone(), e.services.len(), e.missed))
+                .collect()
+        };
+        let row = |c: &str, n, missed| (c.to_string(), n, missed);
+        let first = [ens("7D", 194_064_000, 16), ens("12C", 227_360_000, 12)];
+        // 7D missed, 12C heard with one station more, 5A new
+        let second = [ens("5A", 174_928_000, 9), ens("12C", 227_360_000, 13)];
+        let l = merge_scan(&first, &second);
+        assert_eq!(
+            show(&l),
+            [row("5A", 9, false), row("7D", 16, true), row("12C", 13, false)]
+        );
+        // heard again: no longer marked
+        let l = merge_scan(&l, &first);
+        assert_eq!(
+            show(&l),
+            [row("5A", 9, true), row("7D", 16, false), row("12C", 12, false)]
+        );
+        // a list saved by an older version has no mark
+        let old = r#"{"channel":"7D","frequency":1,"label":"x","ensemble_id":1,"services":[]}"#;
+        assert!(!serde_json::from_str::<SavedEnsemble>(old).unwrap().missed);
+    }
+
     #[test]
     fn events_build_state() {
         let mut s = DabState::default();
