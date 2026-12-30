@@ -94,7 +94,9 @@ pub enum Cmd {
     Catv(crate::catv::Action),
     /// ADS-B mode: where the antenna is (degrees), if known.
     AdsbHome(Option<(f64, f64)>),
-    /// ADS-B / PAGER / HOME / REMOTE: forget everything received.
+    /// SLOW mode settings.
+    Slow(crate::slow::SlowConfig),
+    /// ADS-B / PAGER / HOME / REMOTE / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -190,6 +192,8 @@ pub struct Status {
     pub remote: Option<crate::remote::RemoteStatus>,
     /// HOME mode: devices and packets
     pub home: Option<crate::home::HomeStatus>,
+    /// SLOW mode: waterfall, line and phase
+    pub slow: Option<crate::slow::SlowStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
     pub rds: Option<RdsStation>,
     pub rds_stats: RdsStats,
@@ -284,6 +288,8 @@ struct Worker {
     /// sample rate that `remote` was made for
     remote_rate: u32,
     home: Option<crate::home::Receiver>,
+    slow: Option<crate::slow::Receiver>,
+    slow_cfg: crate::slow::SlowConfig,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
     rds: Option<RdsDecoder>,
     dab: DabReceiver,
@@ -363,6 +369,8 @@ impl Worker {
             remote: None,
             remote_rate: 0,
             home: None,
+            slow: None,
+            slow_cfg: Default::default(),
             rds: None,
             dab: DabReceiver::new(),
             spectrum: SpectrumProcessor::new(8192, 3),
@@ -518,11 +526,13 @@ impl Worker {
                     self.pager = None;
                     self.remote = None;
                     self.home = None;
+                    self.slow = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
                     st.remote = None;
                     st.home = None;
+                    st.slow = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -642,11 +652,19 @@ impl Worker {
                 self.pager = None;
                 self.remote = None;
                 self.home = None;
+                self.slow = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
                 st.remote = None;
                 st.home = None;
+                st.slow = None;
+            }
+            Cmd::Slow(c) => {
+                if let Some(s) = &mut self.slow {
+                    s.set(&c);
+                }
+                self.slow_cfg = c;
             }
             Cmd::Analyzer(p) => {
                 if let Some(a) = self.sa.as_mut() {
@@ -884,6 +902,20 @@ impl Worker {
                 if let Some(s) = rx.process(&blk.samples, center) {
                     self.status.lock().home = Some(s);
                     (self.repaint)();
+                }
+            }
+            Mode::Slow => {
+                // another place in a recording: the phase doesn't go on
+                if blk.jumped {
+                    self.slow = None;
+                }
+                let cfg = &self.slow_cfg;
+                if (cfg.freq as f64 - center).abs() + crate::slow::HALF_BAND < rate / 2.0 {
+                    let rx = self.slow.get_or_insert_with(|| crate::slow::Receiver::new(blk.rate, cfg.clone()));
+                    if let Some(s) = rx.process(&blk.samples, blk.rate, center) {
+                        self.status.lock().slow = Some(s);
+                        (self.repaint)();
+                    }
                 }
             }
             Mode::Pager => {

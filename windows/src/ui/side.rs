@@ -49,11 +49,14 @@ impl RfaApp {
                 .selected_text(self.s.source.kind.name())
                 .show_ui(ui, |ui| {
                     for k in SourceKind::ALL {
-                        if ui
-                            .selectable_value(&mut self.s.source.kind, k, k.name())
-                            .clicked()
-                            && !k.sample_rates().is_empty()
-                        {
+                        if ui.selectable_label(self.s.source.kind == k, k.name()).clicked() {
+                            if k == SourceKind::Kiwi && !self.s.mode.narrow() {
+                                self.set_mode(Mode::Am);
+                            }
+                            self.s.source.kind = k;
+                            if k.sample_rates().is_empty() {
+                                continue;
+                            }
                             if !k.sample_rates().contains(&self.s.source.sample_rate) {
                                 self.s.source.sample_rate = if self.s.mode == Mode::Dab {
                                     2_048_000
@@ -203,6 +206,23 @@ impl RfaApp {
                 );
                 ui.checkbox(&mut src.hackrf_bias_tee, "Antenna port power (bias tee)");
             }
+            SourceKind::Kiwi => {
+                ui.add_enabled_ui(!running, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Address");
+                        ui.add(egui::TextEdit::singleline(&mut src.kiwi_address).hint_text("host:8073").desired_width(200.0));
+                    });
+                });
+                if ui.button("Choose receiver…").on_hover_text("Public Web-888 and KiwiSDR receivers").clicked() {
+                    self.receivers.open = true;
+                }
+                ui.label(RichText::new("Somebody else's receiver, 0 to 30 or 60 MHz, 12 to 36 kHz at a time. It is told that Etherlark connects. Please stop when you are done.").weak().small());
+                ui.add_space(6.0);
+                ui.checkbox(&mut src.kiwi_agc, "Automatic gain").on_hover_text("Off for measuring levels, and for signals in the level such as DCF77's");
+                if !src.kiwi_agc {
+                    ui.add(egui::Slider::new(&mut src.kiwi_gain, 0..=120).text("Gain, dB"));
+                }
+            }
             SourceKind::File => {
                 ui.add_enabled_ui(!running, |ui| {
                     ui.horizontal(|ui| {
@@ -302,6 +322,7 @@ impl RfaApp {
             ui.label("RTL-SDR: install the WinUSB driver once with Zadig (Options > List all devices, pick 'Bulk-In, Interface (Interface 0)', WinUSB, Replace driver). rtlsdr.dll comes with this app.");
             ui.label("HackRF: recent firmware installs its WinUSB driver by itself. If Windows shows it without a driver, use Zadig the same way. hackrf.dll comes with this app.");
             ui.label("rtl_tcp: run rtl_tcp on another PC or phone and enter its address.");
+            ui.label("Web receiver: nothing to install, only the internet.");
         });
     }
 

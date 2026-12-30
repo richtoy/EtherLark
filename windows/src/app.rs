@@ -151,6 +151,12 @@ pub struct RfaApp {
     /// HOME mode, like the two above
     pub home: Option<crate::home::HomeStatus>,
     pub home_selected: Option<crate::home::Device>,
+    /// SLOW mode: what the engine worked out, its waterfall as a picture, the true frequency typed
+    pub slow: Option<crate::slow::SlowStatus>,
+    pub slow_view: crate::ui::slow::View,
+    last_slow: Option<crate::slow::SlowConfig>,
+    /// the public lists of web receivers, and their window
+    pub receivers: crate::ui::receivers::Window,
     last_adsb_home: Option<(f64, f64)>,
     last_sa: Option<crate::sa::SaParams>,
     last_wireless: Option<crate::wireless::WirelessParams>,
@@ -319,6 +325,10 @@ impl RfaApp {
             remote_search: String::new(),
             home: None,
             home_selected: None,
+            slow: None,
+            slow_view: Default::default(),
+            last_slow: None,
+            receivers: Default::default(),
             last_adsb_home: None,
             last_sa: None,
             last_wireless: None,
@@ -364,7 +374,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|home|remote|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|home|remote|slow|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -396,6 +406,7 @@ impl RfaApp {
                 "--freq" => {
                     if let Some(f) = next.as_deref().and_then(parse_frequency) {
                         self.s.channel_freq = f;
+                        self.s.slow.freq = f;
                         i += 1;
                     }
                 }
@@ -558,6 +569,7 @@ impl RfaApp {
             Mode::Pager => self.s.pager.freq,
             Mode::Remote => self.s.remote.freq,
             Mode::Home => crate::home::FREQ,
+            Mode::Slow => self.s.slow.freq,
             _ => self.s.channel_freq,
         }
     }
@@ -711,6 +723,10 @@ impl RfaApp {
                 self.last_wireless = Some(wp);
             }
         }
+        if force || self.last_slow.as_ref() != Some(&self.s.slow) {
+            self.engine.send(Cmd::Slow(self.s.slow.clone()));
+            self.last_slow = Some(self.s.slow.clone());
+        }
         if force || self.last_adsb_home != self.s.adsb.home {
             self.engine.send(Cmd::AdsbHome(self.s.adsb.home));
             self.last_adsb_home = self.s.adsb.home;
@@ -722,6 +738,10 @@ impl RfaApp {
     }
 
     pub fn start(&mut self) {
+        if self.s.source.kind == SourceKind::Kiwi && !self.s.mode.narrow() {
+            self.toast(format!("{} needs more bandwidth than a web receiver sends. Choose another mode.", self.s.mode.name()));
+            return;
+        }
         if self.s.source.kind == SourceKind::File {
             let (f, r, fmt) = crate::source::file::parse_file_name(&self.s.source.file_path);
             if let Some(f) = f {
@@ -735,6 +755,9 @@ impl RfaApp {
             }
             self.s.source.frequency = self.s.source.file_frequency;
             self.s.source.sample_rate = self.s.source.file_rate;
+        }
+        if self.s.source.kind == SourceKind::Kiwi && !self.s.source.kind.sample_rates().contains(&self.s.source.sample_rate) {
+            self.s.source.sample_rate = self.s.source.kind.default_rate();
         }
         if self.s.mode == Mode::Dab {
             self.prepare_dab_tuning();
@@ -793,6 +816,7 @@ impl RfaApp {
         // take ownership of the queued frames, leaving the engine's queue empty
         let frames: Vec<_> = st.frames.drain(..).collect();
         let was_running = self.running;
+        let mut retune = false;
         if self.stop_pending {
             // the user stopped the source: stay stopped whatever the stale status says, and
             // ignore the "source stopped" error the driver thread may raise while shutting down
@@ -813,11 +837,15 @@ impl RfaApp {
                 crate::log_line(&format!("source error: {e}"));
             }
             // a live SDR that stops by itself (USB reset on sleep/wake, brief unplug): keep retrying
+            let web = self.s.source.kind == SourceKind::Kiwi;
+            // somebody else's receiver: only when it had been sending, and not for ever
+            let again = !web || st.error.as_deref().is_some_and(|e| e.starts_with("The source stopped")) && self.reconnect_tries < 3;
             if (was_running || self.reconnect_at.is_some())
                 && self.s.source.kind != SourceKind::File
+                && again
             {
                 self.reconnect_tries += 1;
-                let delay = if self.reconnect_tries <= 5 { 2.0 } else { 5.0 };
+                let delay = if web { 15.0 * self.reconnect_tries as f64 } else if self.reconnect_tries <= 5 { 2.0 } else { 5.0 };
                 self.reconnect_at = Some(self.start_time.elapsed().as_secs_f64() + delay);
             }
         } else if st.running
@@ -898,6 +926,18 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.home = st.home.clone(),
         }
+        match (&st.slow, &self.slow) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.slow = st.slow.clone(),
+        }
+        // a web receiver decides its own rate: take it over
+        if self.s.source.kind == SourceKind::Kiwi && st.running && !frames.is_empty() {
+            let r = st.sample_rate;
+            if r != self.s.source.sample_rate {
+                self.s.source.sample_rate = r;
+                retune = true;
+            }
+        }
         let cal = self.sa_cal();
         match (&st.sa_time, &self.sa_time) {
             (Some(n), Some(o)) if n.serial == o.serial => {}
@@ -915,6 +955,9 @@ impl RfaApp {
         }
         // release the lock before the (slower) texture uploads below
         drop(st);
+        if retune {
+            self.ensure_channel_in_band();
+        }
         if self.fm_scan.is_some() {
             self.fm_scan_frames(&frames);
         }
@@ -1023,6 +1066,11 @@ impl RfaApp {
             Mode::Adsb | Mode::Home => return, // always the same frequencies
             Mode::Pager => {
                 self.s.pager.freq = f;
+                self.ensure_channel_in_band();
+                return;
+            }
+            Mode::Slow => {
+                self.s.slow.freq = f;
                 self.ensure_channel_in_band();
                 return;
             }
@@ -1176,6 +1224,22 @@ impl RfaApp {
             }
             return;
         }
+        if self.s.mode == Mode::Slow {
+            // beside the receiver's own carrier in the middle, which is stronger than many a slow signal
+            let near = (ch - center).abs();
+            if near < (rate / 16.0).min(5_000.0) || near + hi > margin {
+                let nf = if ch > rate / 4.0 { ch - rate / 4.0 } else { ch + rate / 4.0 };
+                self.s.source.frequency = ((nf / 1000.0).round() * 1000.0) as u64;
+            }
+            return;
+        }
+        if self.s.source.kind == SourceKind::Kiwi {
+            // so narrow that the channel gets the middle
+            if ch + lo < center - margin || ch + hi > center + margin {
+                self.s.source.frequency = (ch + (lo + hi) / 2.0).max(0.0) as u64;
+            }
+            return;
+        }
         if ch + lo < center - margin || ch + hi > center + margin {
             // put the channel a quarter of the band away from the centre (off the DC spike)
             let nf = (ch - rate / 4.0).max(0.0);
@@ -1238,6 +1302,7 @@ impl RfaApp {
         let now = match self.s.mode {
             Mode::Pager => self.s.pager.freq,
             Mode::Remote => self.s.remote.freq,
+            Mode::Slow => self.s.slow.freq,
             _ => self.s.channel_freq,
         };
         let f = (now as i64 / step + n as i64) * step;
@@ -1246,6 +1311,10 @@ impl RfaApp {
 
     pub fn set_mode(&mut self, m: Mode) {
         if m == self.s.mode {
+            return;
+        }
+        if self.s.source.kind == SourceKind::Kiwi && !m.narrow() {
+            self.toast(format!("{} needs more bandwidth than a web receiver sends. Choose another source.", m.name()));
             return;
         }
         let was_sa = self.s.mode == Mode::Sa;
@@ -1847,8 +1916,10 @@ impl RfaApp {
             for &m in modes {
                 let sel = self.s.mode == m;
                 let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
-                let ok = wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv) || sel;
-                let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab.", m.description()));
+                let web = self.s.source.kind == SourceKind::Kiwi && !m.narrow();
+                let ok = !web && (wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv)) || sel;
+                let needs = if web { "More bandwidth than a web receiver sends: choose another source" } else { "Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab" };
+                let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. {needs}.", m.description()));
                 if r.clicked() {
                     self.set_mode(m);
                 }
@@ -2136,7 +2207,7 @@ impl eframe::App for RfaApp {
             && matches!(
                 self.s.mode,
                 Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv
-                    | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote
+                    | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Slow
             );
         self.lab_follow();
         if info_wanted {
@@ -2160,6 +2231,11 @@ impl eframe::App for RfaApp {
                 egui::Panel::right("info-remote")
                     .default_size(560.0)
                     .min_size(340.0)
+                    .show(ui, |ui| self.info_panel(ui));
+            } else if self.s.mode == Mode::Slow {
+                egui::Panel::right("info-slow")
+                    .default_size(760.0)
+                    .min_size(420.0)
                     .show(ui, |ui| self.info_panel(ui));
             } else if self.s.mode == Mode::Home {
                 egui::Panel::right("info-home")
