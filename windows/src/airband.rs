@@ -405,6 +405,9 @@ pub struct Heard {
     /// signal to noise of the last and of the strongest time, dB
     pub snr: f32,
     pub best_snr: f32,
+    /// On nearly every time we listened. People don't talk like that: it is recorded information
+    /// or interference.
+    pub constant: bool,
 }
 
 /// The state of one carrier while listening.
@@ -417,9 +420,33 @@ struct Ear {
     /// counted as heard
     on: bool,
     last_frame: f64,
-    /// seconds listened to and seconds with a signal
+    /// this look: seconds listened to, and seconds with a signal
     listened: f64,
     busy: f64,
+    /// the latest looks, newest in the lowest bit: was there a signal nearly all the time?
+    looks: u16,
+    n_looks: u32,
+}
+
+/// A look is one pass of the watch, or this long when the radio stays on the channel.
+const LOOK_S: f64 = 6.0;
+/// Shorter ones say too little.
+const LOOK_MIN_S: f64 = 0.4;
+/// So many looks are needed for an opinion: a busy controller can fill a few in a row.
+const LOOKS: u32 = 10;
+
+impl Ear {
+    /// Ends a look. Returns whether the signal is a constant one, once that can be told.
+    fn close_look(&mut self) -> Option<bool> {
+        let (listened, busy) = (std::mem::take(&mut self.listened), std::mem::take(&mut self.busy));
+        if listened < LOOK_MIN_S {
+            return None;
+        }
+        self.looks = self.looks << 1 | (busy > 0.8 * listened) as u16;
+        self.n_looks = (self.n_looks + 1).min(16);
+        // 14 of 16: a weak carrier drops below the threshold now and then
+        (self.n_looks >= LOOKS).then(|| self.looks.count_ones() as f32 >= 0.85 * self.n_looks as f32)
+    }
 }
 
 /// Looks for signals on the listed carriers in the spectrum frames.
@@ -509,7 +536,14 @@ impl Listener {
             let e = self.ears.entry(f).or_default();
             let gap = now - e.last_frame;
             e.last_frame = now;
-            if gap > GAP_S || gap < 0.0 {
+            let away = gap > GAP_S || gap < 0.0;
+            if away || e.listened >= LOOK_S {
+                if let (Some(c), Some(h)) = (e.close_look(), self.heard.get_mut(&f)) {
+                    self.dirty |= h.constant != c;
+                    h.constant = c;
+                }
+            }
+            if away {
                 e.run = 0;
                 e.on = false;
             } else {
@@ -548,10 +582,15 @@ impl Listener {
         self.ears.get(&f).is_some_and(|e| e.on && now - e.last_frame < GAP_S)
     }
 
-    /// On nearly all the time for at least a minute of listening. People don't talk like that:
-    /// it is recorded information or interference.
+    /// Probably interference: see `Heard::constant`. Recorded information (ATIS) is constant too,
+    /// so the caller leaves that out.
     pub fn constant(&self, f: u64) -> bool {
-        self.ears.get(&f).is_some_and(|e| e.listened > 60.0 && e.busy > 0.95 * e.listened)
+        self.heard.get(&f).is_some_and(|h| h.constant)
+    }
+
+    /// Was this station heard, as far as we can tell?
+    pub fn heard_station(&self, s: &Station) -> bool {
+        self.heard.get(&s.carrier()).is_some_and(|h| h.count > 0 && (!h.constant || s.service == Service::Atis))
     }
 }
 
@@ -879,7 +918,8 @@ impl RfaApp {
                 continue; // the nearest station on a carrier gives it its name
             }
             let more = if r.shared.is_empty() { String::new() } else { format!(" +{}", r.shared.len()) };
-            out.push((f as f64, label(&r.station) + &more, self.airband.on_air(f, now)));
+            let on = self.airband.on_air(f, now) && self.airband.heard_station(&r.station);
+            out.push((f as f64, label(&r.station) + &more, on));
         }
         out
     }
@@ -1056,6 +1096,27 @@ mod tests {
         }
         assert!(l.heard.contains_key(&beside) && !l.heard.contains_key(&listed));
         assert!(l.constant(beside));
+        // a watch passes by for 0.85 s every 20 s: a carrier, a weak one that is sometimes missed,
+        // and a busy controller who talks six passes in ten
+        let ch: Vec<(u64, bool)> = [119_005, 120_005, 121_005].map(|k| (carrier(k), true)).to_vec();
+        let mut l = Listener::default();
+        for pass in 0..17 {
+            for i in 0..25 {
+                let mut c = vec![(ch[0].0 as f64 - center, 25.0)];
+                if pass % 8 != 3 {
+                    c.push((ch[1].0 as f64 - center, 16.0));
+                }
+                if pass % 5 < 3 {
+                    c.push((ch[2].0 as f64 - center, 25.0));
+                }
+                l.frame(pass as f64 * 20.0 + i as f64 / 30.0, 0, &frame(&mut seed, &c), center, 10e6, &ch, 10.0);
+            }
+            if pass == 9 {
+                assert!(!l.constant(ch[0].0), "too early to tell");
+            }
+        }
+        assert!(l.constant(ch[0].0) && l.constant(ch[1].0) && !l.constant(ch[2].0));
+        assert_eq!(l.heard.len(), 3);
         // out of the trusted part of the frame: no opinion
         assert!(snr_at(&frame(&mut seed, &[]), center, 10e6, center, true, 2e5, 3.6e6).is_none());
     }

@@ -523,8 +523,9 @@ from where you are, by name, and marks the ones on which there was a signal.
 *(The list in this picture is real, the signals are test signals.)*
 
 **What "heard" means.** There was a signal on that frequency, for at least a quarter of a second and
-at least 10 dB (adjustable) above the noise around it. Another station on the same frequency, or
-interference, gives the same mark. Stations speak only now and then, so one that isn't marked may
+at least 10 dB (adjustable) above the noise around it. Another station on the same frequency gives
+the same mark. A signal that is there nearly every time the app listens is probably interference: after
+ten passes of the watch (three to six minutes) it is marked *constant* and no longer counts as heard. Stations speak only now and then, so one that isn't marked may
 simply have been silent.
 
 **What you can expect.** These frequencies travel by line of sight. A tower 30 km away is often out

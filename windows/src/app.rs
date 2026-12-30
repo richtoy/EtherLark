@@ -172,6 +172,8 @@ pub struct RfaApp {
     pub show_airband: bool,
     /// --airband-watch: start the watch at the first frame
     pub auto_airband: bool,
+    /// the window is minimised or covered
+    hidden: bool,
     pub airband_code: String,
     pub airband_own: (String, String),
     auto_fm_scan: bool,
@@ -322,6 +324,7 @@ impl RfaApp {
             airband_watch: None,
             show_airband: false,
             auto_airband: false,
+            hidden: false,
             airband_code: String::new(),
             airband_own: Default::default(),
             auto_fm_scan: false,
@@ -921,6 +924,10 @@ impl RfaApp {
                     self.meas = crate::measure::analyse(&f.db, f.center, f.rate, dc);
                 }
             }
+        }
+        // no waterfall while hidden: egui would keep every row in memory until the next drawing
+        if self.hidden {
+            return;
         }
         let d = &self.s.display;
         if self.s.mode == Mode::Sa {
@@ -1967,6 +1974,18 @@ pub fn fmt_hz(f: f64) -> String {
 }
 
 impl eframe::App for RfaApp {
+    /// Runs before every `ui`, and instead of it while the window is minimised or covered: eframe
+    /// draws nothing then. The airband watch must go on, so do its share of the work here.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        if self.hidden && (self.airband_watch.is_some() || self.auto_airband) {
+            self.poll_status(ctx);
+            self.airband_step();
+            self.sync_engine(false);
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_look(&ctx, frame);
@@ -2012,6 +2031,7 @@ impl eframe::App for RfaApp {
         // minimized (0x0): keep the radio running but don't lay out panels in no space
         let r = ctx.content_rect();
         if r.width() < 200.0 || r.height() < 150.0 {
+            self.sync_engine(false);
             return;
         }
         egui::Panel::top("top")

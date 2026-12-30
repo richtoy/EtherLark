@@ -166,13 +166,15 @@ impl RfaApp {
         let silent = Heard::default();
         let heard = |f: u64| l.heard.get(&f).unwrap_or(&silent);
         let all = &self.airband_rows.rows;
-        let n_heard = all.iter().filter(|r| heard(r.station.carrier()).count > 0).count();
+        let n_heard = all.iter().filter(|r| l.heard_station(&r.station)).count();
+        let n_odd = all.iter().filter(|r| l.constant(r.station.carrier()) && !l.heard_station(&r.station)).count();
         let rows: Vec<(usize, &airband::Row)> = all
             .iter()
             .enumerate()
-            .filter(|(_, r)| !self.s.airband.heard_only || heard(r.station.carrier()).count > 0)
+            .filter(|(_, r)| !self.s.airband.heard_only || l.heard_station(&r.station))
             .collect();
-        ui.label(RichText::new(format!("{} channels, a signal on {n_heard} of them", all.len())).strong());
+        let odd = if n_odd > 0 { format!(", and a constant one (probably interference) on {n_odd}") } else { String::new() };
+        ui.label(RichText::new(format!("{} channels, a signal on {n_heard} of them{odd}", all.len())).strong());
         let mut act = None;
         let height = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
         // the sources stay visible below the table
@@ -202,11 +204,11 @@ impl RfaApp {
                         ui.label("");
                     } else {
                         // recorded information is meant to be there all the time
-                        let odd = l.constant(f) && s.service != Service::Atis;
+                        let odd = !l.heard_station(s);
                         let text = if l.on_air(f, t) { "on the air".to_string() } else { when(h.last, now) };
                         let color = if odd { WARN } else { GOOD };
                         ui.label(RichText::new(if odd { "constant" } else { &text }).color(color)).on_hover_text(if odd {
-                            "On without a pause: probably interference, not people talking".to_string()
+                            "On nearly every time the app listened: probably interference, not people talking".to_string()
                         } else if r.shared.is_empty() {
                             format!("A signal {} times", h.count)
                         } else {
