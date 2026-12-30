@@ -235,6 +235,11 @@ impl WifiReceiver {
         10.0 * self.noise.max(1e-20).log10()
     }
 
+    /// What was taken off the samples of the last block (the radio's own constant offset).
+    pub fn dc(&self) -> C32 {
+        self.dc
+    }
+
     /// Processes one block; completed bursts are appended to `out`.
     pub fn process(&mut self, x: &[C32], out: &mut Vec<Burst>) {
         let on = 10f32.powf(self.threshold_db / 10.0);

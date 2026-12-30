@@ -1,27 +1,38 @@
 //! The Microscope: takes one Wi-Fi packet apart, step by step, the way the decoder does it.
 //!
 //! ```text
-//!  example (simulated packet) ─▶ ofdm_explain ─▶ OfdmTrace ─▶ one page per step
-//!                                (the decoder of the WIFI mode, keeping its intermediate results)
+//!  example (simulated packet) ──┐
+//!                               ├─▶ ofdm_explain ─▶ OfdmTrace ─▶ one page per step
+//!  a packet of a recording ─────┘  (the decoder of the WIFI mode, keeping its intermediate results)
+//!  (`ui::packet_list`)
 //! ```
 //!
-//! Everything on the pages is measured on the samples by the decoder; only the packet itself is
-//! made up (`rfa_wireless::example`). Each page has a sentence or two for everybody ("In
+//! Everything on the pages is measured on the samples by the decoder; only the example packet is
+//! made up (`rfa_wireless::example`). Of real packets, contents show only where the WIFI mode shows
+//! them too: what networks announce and what devices ask for. Data stays hidden ([`Field::hidden`]). Each page has a sentence or two for everybody ("In
 //! short") and the numbers behind it ("For the curious"), like docs/how-demodulators-work.md.
 
 use crate::app::RfaApp;
 use crate::dsp::C32;
-use crate::dsp::wifi::{MacInfo, fmt_mac, parse_mac};
+use crate::dsp::wifi::{MacInfo, parse_mac, parse_mac_header};
+use crate::packets::{Entry, Recording, kind_name};
+use crate::settings::SourceConfig;
+use crate::ui::packet_list::{PacketList, who};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
 use rfa_wireless::example::{beacon_psdu, channel, ofdm_packet};
-use rfa_wireless::ofdm::{OfdmFrame, OfdmTrace, ofdm_explain};
+use rfa_wireless::ofdm::{OfdmFrame, OfdmKind, OfdmTrace, ofdm_explain};
+use std::path::Path;
 
 /// Samples per microsecond.
 const US: f32 = 20.0;
-/// Samples of silence that `example::channel` puts before the packet.
+/// Samples kept before a packet; `example::channel` puts as many of silence there.
 const LEAD: usize = 1000;
 /// The burst detector hands the decoder a packet from 2 µs before its start.
 const PRE: usize = 40;
+/// Longer than any packet can be: its header gives at most 4095 bytes at 6 Mbit/s, 5.5 ms.
+const LONGEST: usize = 111_000;
+/// Of a long packet, the strip on top shows only the start, in µs.
+const STRIP: f32 = 70.0;
 
 const BACK: Color32 = Color32::from_gray(22);
 const GRID: Color32 = Color32::from_gray(48);
@@ -41,6 +52,7 @@ const PARTS: [(&str, Color32, f32, f32); 4] = [
 ];
 
 /// The pages: title, and which of [`PARTS`] it is about (4 = the whole packet).
+/// Of packets newer than 802.11a/g the app reads only the first [`HEADER_STEPS`].
 const STEPS: [(&str, usize); 8] = [
     ("A packet arrives", 4),
     ("Wake up", 0),
@@ -52,6 +64,8 @@ const STEPS: [(&str, usize); 8] = [
     ("Read the message", 3),
 ];
 
+const HEADER_STEPS: usize = 5;
+
 /// One packet with all that the decoder found out about it.
 struct Packet {
     x: Vec<C32>,
@@ -59,7 +73,13 @@ struct Packet {
     start: usize,
     frame: OfdmFrame,
     trace: OfdmTrace,
-    mac: MacInfo,
+    /// None if the packet couldn't be read, or not without errors
+    mac: Option<MacInfo>,
+    /// the noise around it, dBFS
+    noise_db: f32,
+    /// how far above the noise a signal must be to be noticed
+    threshold_db: f32,
+    example: bool,
 }
 
 impl Packet {
@@ -68,15 +88,48 @@ impl Packet {
     fn example() -> Option<Self> {
         let psdu = beacon_psdu("Kitchen radio", [0x02, 0x5A, 0x10, 0x20, 0x30, 0x40], 36);
         let x = channel(&ofdm_packet(&psdu, 24), 37_000.0, 18.0, 1);
+        let noise_db = 10.0 * power(&x[..LEAD - PRE]).log10();
+        Self::explain(x, noise_db, 8.0, true)
+    }
+
+    /// Reads the packet from the file and decodes it again.
+    fn from_recording(rec: &Recording, e: &Entry, threshold_db: f32) -> Result<Self, String> {
+        let from = e.start.saturating_sub(LEAD as u64);
+        // nothing comes before the start of the file
+        let mut x = vec![C32::default(); LEAD - (e.start - from) as usize];
+        x.extend(rec.samples(from, e.start + LONGEST as u64)?.iter().map(|v| v - e.dc));
+        Self::explain(x, e.noise_db, threshold_db, false)
+            .ok_or_else(|| "This packet could not be decoded a second time.".into())
+    }
+
+    /// `x`: the samples from [`LEAD`] before the packet on.
+    fn explain(mut x: Vec<C32>, noise_db: f32, threshold_db: f32, example: bool) -> Option<Self> {
         let from = LEAD - PRE;
         let (frame, trace) = ofdm_explain(&x[from..])?;
+        let start = from + trace.ltf_at - 192;
+        // for the pictures: a little more than the packet, also if the file ends before it does
+        x.resize(start + frame.samples() as usize + LEAD, C32::default());
         Some(Self {
-            start: from + trace.ltf_at - 192,
-            mac: parse_mac(&frame.psdu)?,
+            start,
+            mac: if frame.fcs_ok {
+                parse_mac(&frame.psdu)
+            } else if frame.partial {
+                parse_mac_header(&frame.psdu)
+            } else {
+                None
+            },
             x,
             frame,
             trace,
+            noise_db,
+            threshold_db,
+            example,
         })
+    }
+
+    /// How many of [`STEPS`] there are for it.
+    fn steps(&self) -> usize {
+        if self.frame.payload_read { STEPS.len() } else { HEADER_STEPS }
     }
 
     fn duration_us(&self) -> f32 {
@@ -92,14 +145,52 @@ pub struct Microscope {
     symbol: usize,
     /// carrier looked at on the "bits" page, 0..48
     carrier: usize,
-    /// made when the window is first opened
     packet: Option<Packet>,
+    /// where in the recording `packet` came from; None for the example
+    from: Option<Entry>,
+    /// None = the built-in example is shown
+    list: Option<PacketList>,
+    /// don't show names and addresses (for screenshots)
+    hide: bool,
+    error: Option<String>,
 }
 
 impl Microscope {
     /// One page on (+1) or back (-1).
     pub fn go(&mut self, by: i32) {
-        self.step = (self.step as i32 + by).clamp(0, STEPS.len() as i32 - 1) as usize;
+        if let Some(p) = &self.packet {
+            self.step = (self.step as i32 + by).clamp(0, p.steps() as i32 - 1) as usize;
+        }
+    }
+
+    /// Shows the packets of a recording.
+    pub fn open_recording(&mut self, path: &Path, cfg: &SourceConfig, threshold_db: f32) {
+        self.open = true;
+        match Recording::open(path, cfg) {
+            Ok(rec) => {
+                self.close_packet();
+                self.list = Some(PacketList::new(rec, threshold_db));
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    fn close_packet(&mut self) {
+        (self.packet, self.from, self.error) = (None, None, None);
+    }
+
+    fn open_packet(&mut self, e: Entry) {
+        let Some(list) = &mut self.list else { return };
+        match Packet::from_recording(&list.rec, &e, list.threshold_db) {
+            Ok(p) => {
+                self.step = self.step.min(p.steps() - 1);
+                self.packet = Some(p);
+                self.error = None;
+                list.follow(&e);
+                self.from = Some(e);
+            }
+            Err(e) => self.error = Some(e),
+        }
     }
 }
 
@@ -109,48 +200,128 @@ impl RfaApp {
         if !m.open {
             return;
         }
-        if m.packet.is_none() {
+        if m.packet.is_none() && m.list.is_none() {
             m.packet = Packet::example();
         }
+        let (cfg, threshold) = (&self.s.source, self.s.wireless.threshold_db);
         let mut open = true;
-        egui::Window::new("🔬 Microscope: one Wi-Fi packet")
+        egui::Window::new("🔬 Microscope: inside a Wi-Fi packet")
             .id(egui::Id::unique("microscope"))
             .open(&mut open)
             .collapsible(false)
-            .default_size([900.0, 660.0])
+            .default_size([900.0, 760.0])
             .min_width(640.0)
-            .show(ctx, |ui| match m.packet.take() {
-                Some(p) => {
-                    // scrolls when the app's window is too small for it
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        // room for the scroll bar
-                        ui.set_max_width(ui.available_width() - 12.0);
+            .show(ctx, |ui| {
+                // scrolls when the app's window is too small for it
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    // room for the scroll bar
+                    ui.set_max_width(ui.available_width() - 12.0);
+                    m.top(ui, cfg, threshold);
+                    if let Some(e) = &m.error {
+                        ui.label(RichText::new(e).color(Color32::from_rgb(230, 90, 80)));
+                    }
+                    if let Some(p) = m.packet.take() {
                         m.pages(ui, &p);
-                    });
-                    m.packet = Some(p);
-                }
-                None => {
-                    ui.label("The example packet could not be decoded.");
-                }
+                        // (unless a page has opened another one)
+                        m.packet.get_or_insert(p);
+                    } else if m.list.is_some() {
+                        let hide = m.hide;
+                        if let Some(e) = m.list.as_mut().and_then(|l| l.table(ui, None, hide)) {
+                            m.step = 0;
+                            m.open_packet(e);
+                        }
+                    } else {
+                        ui.label("The example packet could not be decoded.");
+                    }
+                });
             });
         m.open = open;
     }
 }
 
 impl Microscope {
+    /// What is being looked at: the example, or a recording with its packets.
+    fn top(&mut self, ui: &mut egui::Ui, cfg: &SourceConfig, threshold: f32) {
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            match &self.list {
+                None => ui.label(
+                    RichText::new("A simulated packet with a made-up name, decoded by this app. No radio needed.")
+                        .weak(),
+                ),
+                Some(l) => {
+                    let name = l.rec.path.file_name().unwrap_or_default().to_string_lossy();
+                    ui.label(RichText::new(name).strong())
+                }
+            };
+            if ui
+                .button("Open a recording…")
+                .on_hover_text("A Wi-Fi recording made in the WIFI mode (HackRF, 20 million samples a second)")
+                .clicked()
+            {
+                chosen = rfd::FileDialog::new()
+                    .add_filter("IQ recordings", &["cs8", "cu8", "cs16", "cf32", "fc32", "raw", "bin", "iq"])
+                    .add_filter("All files", &["*"])
+                    .pick_file();
+            }
+            if self.list.is_some() {
+                if ui.button("Built-in example").clicked() {
+                    self.list = None;
+                    self.step = 0;
+                    self.close_packet();
+                }
+                ui.checkbox(&mut self.hide, "Hide names and addresses").on_hover_text("For screenshots");
+            }
+        });
+        if let Some(path) = chosen {
+            self.open_recording(&path, cfg, threshold);
+        }
+        let from = self.from.as_ref().map(|e| e.start);
+        let Some(list) = &mut self.list else { return };
+        list.progress(ui);
+        let mut next = list.bar(ui, from);
+        let mut back = false;
+        if let Some(e) = &self.from {
+            ui.horizontal_wrapped(|ui| {
+                back = ui.button("List of packets").clicked();
+                ui.separator();
+                for (by, sign, hint) in [(-1, "⏴", "Previous packet"), (1, "⏵", "Next packet")] {
+                    let to = list.neighbour(e.start, by);
+                    if ui.add_enabled(to.is_some(), egui::Button::new(sign)).on_hover_text(hint).clicked() {
+                        next = to;
+                    }
+                }
+                ui.label(format!("{}: {}, at {:.6} s", list.place(e.start), e.name, e.seconds()));
+                ui.separator();
+                let save = ui
+                    .button("Save this packet…")
+                    .on_hover_text("As a small recording of its own, with 0.1 ms before and after it");
+                if save.clicked() {
+                    let to = rfd::FileDialog::new().set_file_name(list.rec.packet_name(e.start)).save_file();
+                    if let Some(to) = to {
+                        let len = self.packet.as_ref().map_or(0, |p| p.frame.samples()).max(e.len);
+                        self.error = list.rec.save(e.start, len, &to).err();
+                    }
+                }
+            });
+        }
+        if back {
+            self.close_packet();
+        } else if let Some(e) = next {
+            self.open_packet(e);
+        }
+    }
+
     fn pages(&mut self, ui: &mut egui::Ui, p: &Packet) {
-        ui.label(
-            RichText::new("A simulated packet with a made-up name, decoded by this app. No radio needed.")
-                .weak(),
-        );
+        self.step = self.step.min(p.steps() - 1);
         if let Some(part) = packet_strip(ui, p, STEPS[self.step].1) {
             // the first page about the part that was clicked
-            self.step = STEPS.iter().position(|s| s.1 == part).unwrap_or(0);
+            self.step = STEPS[..p.steps()].iter().position(|s| s.1 == part).unwrap_or(p.steps() - 1);
         }
         ui.add_space(6.0);
         // always in the same place, so that one can click on without looking for the buttons
         ui.horizontal(|ui| {
-            self.navigation(ui);
+            self.navigation(ui, p.steps());
         });
         ui.label(RichText::new(STEPS[self.step].0).size(20.0).strong());
         let (short, curious) = match self.step {
@@ -161,7 +332,7 @@ impl Microscope {
             4 => header(ui, p),
             5 => self.echoes(ui, p),
             6 => self.bits(ui, p),
-            _ => message(ui, p),
+            _ => message(ui, p, self.hide),
         };
         ui.add_space(4.0);
         ui.label(RichText::new(short).size(15.0).color(BRIGHT));
@@ -175,23 +346,23 @@ impl Microscope {
             });
     }
 
-    fn navigation(&mut self, ui: &mut egui::Ui) {
+    fn navigation(&mut self, ui: &mut egui::Ui, steps: usize) {
         let button = |t: &str| egui::Button::new(RichText::new(t).size(15.0)).min_size(vec2(96.0, 30.0));
         if ui
             .add_enabled(self.step > 0, button("◀  Back"))
             .on_hover_text("Left arrow key")
             .clicked()
         {
-            self.go(-1);
+            self.step -= 1;
         }
         if ui
-            .add_enabled(self.step + 1 < STEPS.len(), button("Next  ▶"))
+            .add_enabled(self.step + 1 < steps, button("Next  ▶"))
             .on_hover_text("Right arrow key")
             .clicked()
         {
-            self.go(1);
+            self.step += 1;
         }
-        for (i, (title, _)) in STEPS.iter().enumerate() {
+        for (i, (title, _)) in STEPS[..steps].iter().enumerate() {
             if ui
                 .selectable_label(i == self.step, format!("{}", i + 1))
                 .on_hover_text(*title)
@@ -200,7 +371,7 @@ impl Microscope {
                 self.step = i;
             }
         }
-        ui.label(RichText::new(format!("step {} of {}", self.step + 1, STEPS.len())).weak());
+        ui.label(RichText::new(format!("step {} of {steps}", self.step + 1)).weak());
     }
 
     fn symbol_slider(&mut self, ui: &mut egui::Ui, p: &Packet) {
@@ -209,6 +380,9 @@ impl Microscope {
         let mut shown = self.symbol + 1;
         ui.add(egui::Slider::new(&mut shown, 1..=n).text(format!("of {n} symbols")));
         self.symbol = shown - 1;
+        if p.frame.partial {
+            ui.label(RichText::new("Of a packet this long, the app reads only the start.").weak());
+        }
     }
 
     // ---------------------------------------------------------------- pages with a choice
@@ -265,11 +439,16 @@ impl Microscope {
         let bpc = t.bits_per_carrier;
         let mut nearest = None;
         let carrier = self.carrier;
+        let may_show = self.may_show_bits(p);
         two(
             ui,
             ("Each place stands for its own bits", &mut |pt, r| {
                 let plane = Plane::new(pt, r, 1.5);
-                let places = targets(bpc);
+                // 64 labels would cover each other: there, only that of the chosen dot
+                let mut places = targets(bpc);
+                if bpc == 6 {
+                    places.retain(|&v| bits_of(v, bpc) == bits_of(points[carrier], bpc));
+                }
                 for &v in &places {
                     pt.text(
                         plane.at(v) + vec2(0.0, -14.0),
@@ -291,6 +470,16 @@ impl Microscope {
                 }
             }),
             ("The bits of this symbol, in order of carrier", &mut |pt, r| {
+                if !may_show {
+                    pt.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        "not shown: this is part of somebody's data",
+                        FontId::proportional(14.0),
+                        TEXT,
+                    );
+                    return;
+                }
                 // 8 rows of 6 carriers
                 let cell = vec2(r.width() / 6.0, r.height() / 8.0);
                 for (i, &v) in points.iter().enumerate() {
@@ -312,10 +501,21 @@ impl Microscope {
         if let Some(i) = nearest {
             self.carrier = i;
         }
-        let repaired = match t.repaired_bits {
-            0 => format!("Here all {} were right at once.", t.coded_bits),
-            1 => format!("Here 1 of {} was wrong, and is now right.", t.coded_bits),
-            n => format!("Here {n} of {} were wrong, and are now right.", t.coded_bits),
+        let (n, all) = (t.repaired_bits, t.coded_bits);
+        let repaired = match (p.frame.fcs_ok, p.frame.partial, n) {
+            (true, _, 0) => format!("Here all {all} were right at once."),
+            (true, _, 1) => format!("Here 1 of {all} was wrong, and is now right."),
+            (true, _, _) => format!("Here {n} of {all} were wrong, and are now right."),
+            (_, true, _) => format!("In the part that was read here, it corrected {n} of {all}."),
+            _ => format!(
+                "Here it corrected {n} of {all}, but that wasn't enough: the checksum at the end \
+                 doesn't fit."
+            ),
+        };
+        let extra = match p.frame.rate_mbps {
+            6 | 12 | 24 => "half",
+            48 => "a third",
+            _ => "a quarter",
         };
         (
             format!(
@@ -333,14 +533,30 @@ impl Microscope {
                 "The decoder keeps a dot's distance to the border as a measure of trust, and trusts \
                  weak carriers less."
                     .into(),
-                "The Viterbi algorithm (K = 7, 133/171) looks for the most likely message. At this \
-                 speed half of all bits sent are extra."
-                    .into(),
+                format!(
+                    "The Viterbi algorithm (K = 7, 133/171) looks for the most likely message. At \
+                     this speed {extra} of all bits sent are extra."
+                ),
                 "Neighbouring bits travel on carriers far apart (interleaving), so one bad carrier \
                  does not spoil a whole word."
                     .into(),
             ],
         )
+    }
+}
+
+impl Microscope {
+    /// The dots of a data symbol hold the bits it was sent with. Written out, those of somebody's
+    /// data would be its contents, so there only symbols that hold nothing but the addresses in front of
+    /// it are; and none when names and addresses are to be hidden.
+    fn may_show_bits(&self, p: &Packet) -> bool {
+        if p.example {
+            return true;
+        }
+        let Some(m) = p.mac.as_ref().filter(|_| !self.hide) else { return false };
+        // data bits per symbol: 4 µs at the packet's speed
+        let end = (self.symbol + 1) * 4 * p.frame.rate_mbps as usize;
+        announces(m) || m.ftype == 1 || end <= 16 + 8 * header_len(m)
     }
 }
 
@@ -355,16 +571,17 @@ fn arrival(ui: &mut egui::Ui, p: &Packet) -> Page {
         .chunks_exact(20)
         .map(|c| 10.0 * power(c).max(1e-9).log10())
         .collect();
-    let noise = 10.0 * power(&p.x[..LEAD - PRE]).log10();
+    let noise = p.noise_db;
     let signal = 10.0 * power(&p.x[p.start..p.start + p.frame.samples() as usize]).log10();
     one(ui, "Strength of the signal, one value per microsecond (dB)", &mut |pt, r| {
         let (lo, hi) = (noise - 6.0, signal + 8.0);
         let y = |v: f32| r.bottom() - (v - lo) / (hi - lo) * r.height();
-        let on = noise + 8.0;
+        let on = noise + p.threshold_db;
+        let limit = format!("{:.0} dB above the noise", p.threshold_db);
         // "noise" stands well below its line, where the signal doesn't cross it
         for (v, name, col, below) in [
             (noise, "noise", TEXT, 34.0),
-            (on, "8 dB above the noise", SECOND, -2.0),
+            (on, limit.as_str(), SECOND, -2.0),
         ] {
             pt.hline(r.x_range(), y(v), Stroke::new(1.0, col));
             pt.text(
@@ -389,8 +606,14 @@ fn arrival(ui: &mut egui::Ui, p: &Packet) -> Page {
                 .into(),
             format!(
                 "This packet is {:.0} dB above the noise. In the WIFI mode the threshold is \
-                 adjustable; it is drawn here at 8 dB.",
-                signal - noise
+                 adjustable; it is drawn here at {:.0} dB.{}",
+                signal - noise,
+                p.threshold_db,
+                if signal - noise < p.threshold_db {
+                    " A packet this weak is found another way: by the shape it starts with (step 2)."
+                } else {
+                    ""
+                }
             ),
         ],
     )
@@ -599,13 +822,30 @@ fn header(ui: &mut egui::Ui, p: &Packet) -> Page {
             }
         }),
     );
-    (
+    let short = if p.frame.kind == OfdmKind::Legacy {
+        let rest = if p.frame.payload_read {
+            ""
+        } else {
+            " The recording ends before the packet does, so the app stops here."
+        };
         format!(
             "Before the message, the sender says how it will send it: \"{} bytes, at {} Mbit/s\". This \
              part is sent slowly and in the simplest way, with only two places for the dots, so that \
-             every device in reach can read it, also those that the message isn't for.",
+             every device in reach can read it, also those that the message isn't for.{rest}",
             p.frame.length, p.frame.rate_mbps
-        ),
+        )
+    } else {
+        format!(
+            "This is a packet of a newer kind, {}. It begins like the old ones, so that every device \
+             in reach can tell how long the channel will be in use: {:.0} millionths of a second. The \
+             speed and length above are chosen to give that time; the real ones come in a second \
+             header. The app reads only this first one, so it stops here.",
+            kind_name(p.frame.kind),
+            p.duration_us()
+        )
+    };
+    (
+        short,
         vec![
             "The L-SIG field: one symbol of 4 µs, BPSK, 6 Mbit/s. The 24 bits are sent as 48, half of \
              them for error correction."
@@ -618,71 +858,134 @@ fn header(ui: &mut egui::Ui, p: &Packet) -> Page {
     )
 }
 
-fn message(ui: &mut egui::Ui, p: &Packet) -> Page {
+fn message(ui: &mut egui::Ui, p: &Packet, hide: bool) -> Page {
     let b = &p.frame.psdu;
-    let fields = fields(b, &p.mac, p.frame.fcs_ok);
+    let curious = vec![
+        "Before sending, the bits are mixed with a fixed pseudo-random sequence (scrambling), \
+         which avoids long rows of equal bits. The receiver finds the sequence's start in the \
+         first seven bits."
+            .into(),
+        "The checksum is a CRC-32 over all bytes before it, the same as in ZIP files and \
+         Ethernet."
+            .into(),
+        "Data packets look alike up to here, but their contents are nearly always encrypted.".into(),
+    ];
+    let Some(mac) = &p.mac else {
+        let why = if p.frame.fcs_ok {
+            "the checksum fits, but it is of a kind that the app doesn't know"
+        } else {
+            "the checksum at the end doesn't fit, so at least one bit is still wrong"
+        };
+        return (
+            format!(
+                "The bits make {} bytes, but {why}. The app doesn't use such a message, because \
+                 there is no telling what in it is true.",
+                b.len()
+            ),
+            curious,
+        );
+    };
+    let fields = fields(b, mac, p, hide);
     let mut hovered = None;
     ui.columns(2, |c| {
-        c[0].label(RichText::new(format!("All {} bytes", b.len())).strong());
-        picture(&mut c[0], &mut |pt, r| {
-            let rows = b.len().div_ceil(10).max(1);
-            let cell = vec2(r.width() / 10.0, (r.height() / rows as f32).min(30.0));
-            for (i, v) in b.iter().enumerate() {
-                let at = r.min + vec2((i % 10) as f32 * cell.x, (i / 10) as f32 * cell.y);
-                let c = Rect::from_min_size(at, cell);
-                let f = fields.iter().position(|f| f.bytes.contains(&i));
-                if let Some(f) = f {
-                    pt.rect_filled(c.shrink2(vec2(0.0, 1.0)), 0.0, field_color(f).gamma_multiply(0.3));
-                }
-                if pt.ctx().pointer_hover_pos().is_some_and(|m| c.contains(m)) {
-                    hovered = f;
-                }
-                pt.text(
-                    c.center(),
-                    Align2::CENTER_CENTER,
-                    format!("{v:02X}"),
-                    FontId::monospace(13.0),
-                    BRIGHT,
-                );
-            }
-        });
-        c[1].label(RichText::new("What they mean").strong());
-        egui::Grid::new("microscope-fields")
-            .num_columns(3)
-            .min_col_width(0.0)
-            .spacing([8.0, 3.0])
-            .show(&mut c[1], |ui| {
-                for (i, f) in fields.iter().enumerate() {
-                    ui.label(RichText::new("■").color(field_color(i)));
-                    let strong = |t: RichText| if hovered == Some(i) { t.strong().underline() } else { t };
-                    ui.label(strong(RichText::new(f.name)));
-                    let mut v = RichText::new(&f.value);
-                    if f.main {
-                        v = v.strong();
+        let title = if p.frame.partial {
+            format!("The first {} of {} bytes", b.len(), p.frame.length)
+        } else {
+            format!("All {} bytes", b.len())
+        };
+        c[0].label(RichText::new(title).strong());
+        let per_row = if b.len() > 100 { 16 } else { 10 };
+        let rows = b.len().div_ceil(per_row).max(1);
+        let high = ((PICTURE - 16.0) / rows as f32).clamp(20.0, 30.0);
+        egui::ScrollArea::vertical().id_salt("microscope-bytes").max_height(PICTURE).show(&mut c[0], |ui| {
+            picture_of(ui, (rows as f32 * high + 16.0).max(PICTURE), &mut |pt, r| {
+                let cell = vec2(r.width() / per_row as f32, high);
+                for (i, v) in b.iter().enumerate() {
+                    let at = r.min + vec2((i % per_row) as f32 * cell.x, (i / per_row) as f32 * cell.y);
+                    let c = Rect::from_min_size(at, cell);
+                    let f = fields.iter().position(|f| f.bytes.contains(&i));
+                    if let Some(f) = f {
+                        pt.rect_filled(c.shrink2(vec2(0.0, 1.0)), 0.0, field_color(f).gamma_multiply(0.3));
                     }
-                    ui.label(strong(v));
-                    ui.end_row();
+                    if pt.ctx().pointer_hover_pos().is_some_and(|m| c.contains(m) && pt.clip_rect().contains(m)) {
+                        hovered = f;
+                    }
+                    // (a byte that is in no field isn't shown either)
+                    let hidden = f.is_none_or(|f| fields[f].hidden);
+                    pt.text(
+                        c.center(),
+                        Align2::CENTER_CENTER,
+                        if hidden { "··".into() } else { format!("{v:02X}") },
+                        FontId::monospace(if per_row > 10 { 12.0 } else { 13.0 }),
+                        if hidden { TEXT } else { BRIGHT },
+                    );
                 }
             });
+        });
+        c[1].label(RichText::new("What they mean").strong());
+        egui::ScrollArea::vertical().id_salt("microscope-meaning").max_height(PICTURE).show(&mut c[1], |ui| {
+            egui::Grid::new("microscope-fields")
+                .num_columns(3)
+                .min_col_width(0.0)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    for (i, f) in fields.iter().enumerate() {
+                        ui.label(RichText::new("■").color(field_color(i)));
+                        let strong = |t: RichText| if hovered == Some(i) { t.strong().underline() } else { t };
+                        ui.label(strong(RichText::new(f.name)));
+                        let mut v = RichText::new(&f.value);
+                        if f.main {
+                            v = v.strong();
+                        }
+                        ui.label(strong(v));
+                        ui.end_row();
+                    }
+                });
+        });
     });
-    let name = p.mac.ssid.clone().unwrap_or_default();
-    (
-        format!(
-            "The bits make bytes, and the bytes make a message: a network called \"{name}\" announces \
-             itself. Networks do this about ten times a second, unencrypted, so that phones can list \
-             them. At the end stands a checksum. It fits, so every bit is right."
+    let check = if p.frame.fcs_ok {
+        "At the end stands a checksum. It fits, so every bit is right."
+    } else {
+        "A checksum stands at the end, but the app reads only the start of packets this long."
+    };
+    (format!("The bits make bytes, and the bytes make a message: {} {check}", meaning(mac, hide)), curious)
+}
+
+/// What the message is for, in a sentence.
+fn meaning(m: &MacInfo, hide: bool) -> String {
+    let name = match m.ssid.as_deref() {
+        None | Some("") => None,
+        Some(_) if hide => Some("(hidden)".into()),
+        Some(s) => Some(format!("\"{s}\"")),
+    };
+    match (m.ftype, m.subtype) {
+        (0, 8) => format!(
+            "a network {} announces itself. Networks do this about ten times a second, unencrypted, so \
+             that phones can list them.",
+            name.map_or("that keeps its name to itself".into(), |n| format!("called {n}"))
         ),
-        vec![
-            "Before sending, the bits are mixed with a fixed pseudo-random sequence (scrambling), \
-             which avoids long rows of equal bits. The receiver finds the sequence's start in the \
-             first seven bits."
-                .into(),
-            "The checksum is a CRC-32 over all bytes before it, the same as in ZIP files and \
-             Ethernet."
-                .into(),
-            "Data packets look alike up to here, but their contents are encrypted.".into(),
-        ],
-    )
+        (0, 5) => format!(
+            "a network {} answers a device that asked which networks there are.",
+            name.map_or("without a name".into(), |n| format!("called {n}"))
+        ),
+        (0, 4) => match name {
+            Some(n) => format!("a device asks whether the network {n} is near."),
+            None => "a device asks which networks are near.".into(),
+        },
+        (0, _) => "a device and a network arrange something between them, such as joining or leaving.".into(),
+        (1, 13) => "\"received\". Every packet for one receiver is confirmed like this; without it, the \
+                    sender tries again."
+            .into(),
+        (1, 9) => "\"received\", for several packets at once.".into(),
+        (1, 11) => "\"may I send?\". The answer keeps others silent, also those that don't hear the sender.".into(),
+        (1, 12) => "\"go ahead\". Everyone else stays silent for the time it gives.".into(),
+        (1, _) => "a note that keeps the traffic in order.".into(),
+        (2, 4 | 12) => "it is empty. Devices send these to tell the network that they go to sleep or wake up.".into(),
+        (2, _) => "somebody's data. The outside of it, like that of an envelope, can be read by all: who \
+                   sends it to whom. The contents aren't for us, so the app doesn't show them."
+            .into(),
+        _ => "of a kind that the app doesn't know.".into(),
+    }
 }
 
 struct Field {
@@ -690,47 +993,131 @@ struct Field {
     name: &'static str,
     value: String,
     main: bool,
+    /// its bytes are not shown
+    hidden: bool,
 }
 
-/// The parts of a beacon.
-fn fields(b: &[u8], m: &MacInfo, fcs_ok: bool) -> Vec<Field> {
-    let mut out = Vec::new();
-    let mut add = |bytes: std::ops::Range<usize>, name, value: String, main| {
-        if bytes.end <= b.len() {
-            out.push(Field { bytes, name, value, main });
+/// Messages meant for everybody: beacons, and probes with their answers. The WIFI mode shows what
+/// is in them; of all others only the kind and the addresses.
+fn announces(m: &MacInfo) -> bool {
+    m.ftype == 0 && matches!(m.subtype, 4 | 5 | 8) && !m.protected
+}
+
+/// How many bytes come before a message's contents.
+fn header_len(m: &MacInfo) -> usize {
+    match (m.ftype, m.subtype) {
+        (1, 12 | 13) => 10,
+        (1, _) => 16,
+        // data: a fourth address when it is passed on between access points, and its priority
+        (2, s) => 24 + if m.to_ds && m.from_ds { 6 } else { 0 } + if s >= 8 { 2 } else { 0 },
+        _ => 24,
+    }
+}
+
+/// The parts of a message. `b`: its bytes, with the checksum if it was read to the end.
+fn fields(b: &[u8], m: &MacInfo, p: &Packet, hide: bool) -> Vec<Field> {
+    let mut out: Vec<Field> = Vec::new();
+    let end = if p.frame.partial { b.len() } else { b.len().saturating_sub(4) };
+    let mut add = |bytes: std::ops::Range<usize>, name, value: String, main, hidden| {
+        if bytes.end <= b.len() && !bytes.is_empty() {
+            out.push(Field { bytes, name, value, main, hidden });
         }
     };
-    let mac = |a: Option<[u8; 6]>| match a {
-        Some([255, 255, 255, 255, 255, 255]) => "everybody".into(),
-        Some(a) => fmt_mac(&a),
-        None => String::new(),
-    };
-    let end = b.len().saturating_sub(4);
-    add(0..4, "Kind", m.name.into(), false);
-    add(4..10, "To", mac(m.addr1), false);
-    add(10..16, "From", mac(m.addr2), false);
-    add(16..22, "Network address", mac(m.addr3), false);
-    add(22..24, "Number", (u16::from_le_bytes([b[22], b[23]]) >> 4).to_string(), false);
-    add(24..32, "Clock", "0 µs (a real network counts on)".into(), false);
-    let ms = m.interval_tu.unwrap_or(0) as f32 * 1.024;
-    add(32..34, "Repeats every", format!("{ms:.0} ms"), false);
-    add(34..36, "Abilities", "encryption required".into(), false);
-    let mut i = 36;
-    while i + 2 <= end {
-        let next = i + 2 + b[i + 1] as usize;
-        let (name, value, main) = match b[i] {
-            0 => ("Name", m.ssid.clone().unwrap_or_default(), true),
-            1 => ("Speeds", "of the old kind, 1 to 11 Mbit/s".into(), false),
-            3 => ("Channel", m.channel.map(|c| c.to_string()).unwrap_or_default(), true),
-            48 => ("Security", m.security.unwrap_or("").into(), true),
-            _ => ("Other", format!("{} bytes", b[i + 1]), false),
-        };
-        add(i..next.min(end), name, value, main);
-        i = next;
+    let word = |i: usize| b.get(i..i + 2).map_or(0, |v| u16::from_le_bytes([v[0], v[1]]));
+    let head = header_len(m);
+    add(0..4, "Kind", m.name.into(), false, false);
+    add(4..10, "To", who(m.addr1, hide), false, hide);
+    if head >= 16 {
+        add(10..16, "From", who(m.addr2, hide), false, hide);
     }
-    let ok = if fcs_ok { "correct" } else { "wrong" };
-    add(end..b.len(), "Checksum", ok.into(), true);
+    if head >= 24 {
+        let name = if m.ftype == 0 { "Network address" } else { "Third address" };
+        add(16..22, name, who(m.addr3, hide), false, hide);
+        add(22..24, "Number", (word(22) >> 4).to_string(), false, false);
+        let mut at = 24;
+        if m.ftype == 2 && m.to_ds && m.from_ds {
+            let a = b.get(24..30).and_then(|a| a.try_into().ok());
+            add(24..30, "Fourth address", who(a, hide), false, hide);
+            at = 30;
+        }
+        if at < head {
+            add(at..head, "Priority", (word(at) & 7).to_string(), false, false);
+        }
+    }
+    if announces(m) {
+        let mut i = head;
+        // (a device that asks has no clock to tell)
+        if m.subtype != 4 {
+            let us = b.get(24..32).map_or(0, |v| u64::from_le_bytes(v.try_into().unwrap()));
+            add(24..32, "Clock", running(us), false, false);
+            let ms = m.interval_tu.unwrap_or(0) as f32 * 1.024;
+            add(32..34, "Repeats every", format!("{ms:.0} ms"), false, false);
+            let locked = word(34) & 0x10 != 0;
+            add(34..36, "Abilities", if locked { "encryption required" } else { "no encryption" }.into(), false, false);
+            i = 36;
+        }
+        while i + 2 <= end {
+            let len = b[i + 1] as usize;
+            let next = (i + 2 + len).min(end);
+            let v = &b[i + 2..next.max(i + 2)];
+            let size = || format!("{len} bytes");
+            // the last: whether it could tell whose network it is
+            let (name, value, main, tells) = match b[i] {
+                0 => {
+                    let name = match m.ssid.as_deref() {
+                        None | Some("") => "(none given)".into(),
+                        Some(_) if hide => "hidden".into(),
+                        Some(s) => s.into(),
+                    };
+                    ("Name", name, true, true)
+                }
+                1 => ("Speeds", speeds(v), false, false),
+                3 => ("Channel", v.first().map(|c| c.to_string()).unwrap_or_default(), true, false),
+                5 => ("Sleepers", "devices for which something waits".into(), false, false),
+                7 => ("Country", String::from_utf8_lossy(v.get(..2).unwrap_or(v)).into_owned(), false, false),
+                45 => ("802.11n", "what it can do".into(), false, false),
+                48 => ("Security", m.security.unwrap_or("").into(), true, false),
+                50 => ("More speeds", speeds(v), false, false),
+                61 => ("Channel in use", v.first().map(|c| c.to_string()).unwrap_or_default(), true, false),
+                191 => ("802.11ac", "what it can do".into(), false, false),
+                221 => ("Maker's own", size(), false, true),
+                _ => ("Other", size(), false, true),
+            };
+            add(i..next, name, value, main, hide && tells);
+            i = next;
+        }
+        // a byte that is left over
+        add(i..end, "Rest", String::new(), false, true);
+    } else if m.ftype == 1 {
+        // block confirmations: which packets have arrived
+        add(head..end, "Details", format!("{} bytes", end.saturating_sub(head)), false, false);
+    } else {
+        let whole = if p.frame.partial { p.frame.length as usize - 4 } else { end };
+        add(head..end, "Contents", format!("{} bytes, not shown", whole.saturating_sub(head)), true, true);
+    }
+    if !p.frame.partial {
+        let ok = if p.frame.fcs_ok { "correct" } else { "wrong" };
+        add(end..b.len(), "Checksum", ok.into(), true, false);
+    }
     out
+}
+
+/// "1, 2, 5.5 Mbit/s", from the bytes that list what a network can do (in steps of 0.5; the top bit
+/// marks those that every device must know).
+fn speeds(v: &[u8]) -> String {
+    let all: Vec<String> = v.iter().map(|s| (((s & 0x7F) as f32) / 2.0).to_string()).collect();
+    format!("{} Mbit/s", all.join(", "))
+}
+
+/// How long a network has been on, from its clock.
+fn running(us: u64) -> String {
+    let s = us / 1_000_000;
+    match (s / 86_400, s / 3600 % 24, s / 60 % 60) {
+        _ if us == 0 => "0 µs (a real network counts on)".into(),
+        (0, 0, m) => format!("on for {m} min {} s", s % 60),
+        (0, h, m) => format!("on for {h} h {m} min"),
+        (d, h, _) => format!("on for {d} days {h} h"),
+    }
 }
 
 fn field_color(i: usize) -> Color32 {
@@ -747,18 +1134,20 @@ fn field_color(i: usize) -> Color32 {
 
 // -------------------------------------------------------------------- pictures
 
-/// The packet's envelope with its parts, on top of every page. Returns a part that was clicked.
+/// The packet's envelope with its parts, on top of every page (of a long packet, the start). Returns a part that was clicked.
 fn packet_strip(ui: &mut egui::Ui, p: &Packet, current: usize) -> Option<usize> {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 96.0), Sense::click());
     let pt = ui.painter_at(rect);
     pt.rect_filled(rect, 3.0, BACK);
     let plot = Rect::from_min_max(rect.min + vec2(0.0, 22.0), rect.max - vec2(0.0, 18.0));
     let before = 3.0;
-    let span = p.duration_us() + 2.0 * before;
+    let shown = p.duration_us().min(STRIP);
+    let cut = shown < p.duration_us();
+    let span = shown + 2.0 * before;
     let x_of = |us: f32| rect.left() + (us + before) / span * rect.width();
     let mut clicked = None;
     for (i, &(name, col, a, b)) in PARTS.iter().enumerate() {
-        let b = b.min(p.duration_us());
+        let b = b.min(shown);
         let area = Rect::from_x_y_ranges(x_of(a)..=x_of(b), rect.top()..=plot.bottom());
         let on = current == i || current == 4;
         pt.rect_filled(area, 0.0, col.gamma_multiply(if on { 0.38 } else { 0.12 }));
@@ -778,7 +1167,11 @@ fn packet_strip(ui: &mut egui::Ui, p: &Packet, current: usize) -> Option<usize> 
                 pt.text(
                     pos2(x_of(us), rect.bottom() - 1.0),
                     at,
-                    format!("{us:.0} µs"),
+                    if cut && at == Align2::RIGHT_BOTTOM {
+                        format!("goes on until {:.0} µs", p.duration_us())
+                    } else {
+                        format!("{us:.0} µs")
+                    },
                     FontId::proportional(11.0),
                     TEXT,
                 );
@@ -797,8 +1190,15 @@ fn packet_strip(ui: &mut egui::Ui, p: &Packet, current: usize) -> Option<usize> 
 }
 
 /// A dark picture that leaves room for the text below it. `draw` gets the area inside the margin.
-fn picture(ui: &mut egui::Ui, draw: &mut dyn FnMut(&egui::Painter, Rect)) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 250.0), Sense::hover());
+fn picture(ui: &mut egui::Ui, draw: Drawing) {
+    picture_of(ui, PICTURE, draw);
+}
+
+/// The usual height of a picture.
+const PICTURE: f32 = 250.0;
+
+fn picture_of(ui: &mut egui::Ui, height: f32, draw: Drawing) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let pt = ui.painter_at(rect);
     pt.rect_filled(rect, 3.0, BACK);
     draw(&pt, rect.shrink(8.0));
@@ -914,6 +1314,7 @@ fn bits_of(v: C32, bits: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packets::tests::{traffic, whole_list, write_recording};
 
     /// The example is as the texts say: readable, with a few bits to repair.
     #[test]
@@ -921,13 +1322,65 @@ mod tests {
         let p = Packet::example().expect("decoded");
         assert!(p.frame.fcs_ok);
         assert_eq!(p.start, LEAD);
-        assert_eq!(p.mac.ssid.as_deref(), Some("Kitchen radio"));
+        let mac = p.mac.clone().unwrap();
+        assert_eq!(mac.ssid.as_deref(), Some("Kitchen radio"));
         assert!((1..20).contains(&p.trace.repaired_bits));
         // all bytes belong to one field each
-        let f = fields(&p.frame.psdu, &p.mac, true);
+        let f = fields(&p.frame.psdu, &mac, &p, false);
         for i in 0..p.frame.psdu.len() {
             assert_eq!(f.iter().filter(|f| f.bytes.contains(&i)).count(), 1, "byte {i}");
         }
+    }
+
+    /// Every packet of a recording opens and holds what was sent; opening it again gives the same.
+    #[test]
+    fn packets_of_a_recording() {
+        let path = write_recording("open", &traffic());
+        let rec = Recording::open(&path, &SourceConfig::default()).unwrap();
+        for e in whole_list(&rec) {
+            let p = Packet::from_recording(&rec, &e, 8.0).unwrap();
+            let mac = p.mac.clone().unwrap();
+            assert_eq!((mac.name, &mac.ssid, p.steps()), (e.name, &e.ssid, 8));
+            assert_eq!((p.frame.length as usize, e.fcs_ok.unwrap_or(false)), (e.bytes, p.frame.fcs_ok));
+            let again = Packet::from_recording(&rec, &e, 8.0).unwrap();
+            assert_eq!((&again.frame, &again.trace, &again.x), (&p.frame, &p.trace, &p.x));
+        }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// Data is never shown, and names and addresses can be hidden.
+    #[test]
+    fn contents_stay_hidden() {
+        let path = write_recording("hidden", &traffic());
+        let rec = Recording::open(&path, &SourceConfig::default()).unwrap();
+        let mut m = Microscope::default();
+        for e in whole_list(&rec) {
+            let p = Packet::from_recording(&rec, &e, 8.0).unwrap();
+            let (mac, b) = (p.mac.clone().unwrap(), &p.frame.psdu);
+            for hide in [false, true] {
+                let f = fields(b, &mac, &p, hide);
+                let hidden: Vec<bool> = (0..b.len())
+                    .map(|i| {
+                        let of: Vec<_> = f.iter().filter(|f| f.bytes.contains(&i)).collect();
+                        assert_eq!(of.len(), 1, "{}: byte {i}", e.name);
+                        of[0].hidden
+                    })
+                    .collect();
+                let contents = if mac.ftype == 2 { 26..b.len() - if p.frame.partial { 0 } else { 4 } } else { 0..0 };
+                assert!(hidden[contents.clone()].iter().all(|&h| h));
+                if !hide {
+                    assert_eq!(hidden.iter().filter(|&&h| h).count(), contents.len(), "{}", e.name);
+                    continue;
+                }
+                assert!(hidden[4..10].iter().all(|&h| h));
+                let text: String = f.iter().map(|f| f.value.clone() + "\n").collect();
+                assert!(!(text + &meaning(&mac, true)).contains("Test "));
+            }
+            // written-out bits: only of what may be shown
+            m.symbol = p.trace.symbols.len() - 1;
+            assert_eq!(m.may_show_bits(&p), mac.ftype != 2, "{}", e.name);
+        }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     /// The bits written at the places are those the decoder reads there.
