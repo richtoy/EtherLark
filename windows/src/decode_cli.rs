@@ -1,7 +1,7 @@
-//! ADS-B, pager, smart home, remote control, weather and tyre sensor reception without a window, for tests and comparisons. Receive only.
+//! ADS-B, pager, smart home, remote control, weather and tyre sensor and slow signal reception without a window, for tests and comparisons. Receive only.
 //!
 //! ```text
-//! etherlark --decode adsb|pager|home|remote|sensor [--rtl | --hackrf | --file F] [--seconds N] [--freq 169.65M]
+//! etherlark --decode adsb|pager|home|remote|sensor|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
 //!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
 //!           [--record file]
 //! ```
@@ -16,13 +16,18 @@
 //! `--list` then prints every packet (for sensors: when each was heard, and unknown signals), and `--headers` adds the first bytes of each frame, with
 //! addresses as they were sent.
 //!
+//! `slow` prints the strongest line within `--capture` (5) Hz of `--freq` + `--offset` every 10 s,
+//! measured over `--time` (30) s, and the unrest of its phase in a `--width` (1) Hz filter over the
+//! last 5 minutes, with the drift taken out if `--track` is given. `--web` receives from a Web-888
+//! or KiwiSDR.
+//!
 //! The release exe is a GUI program, so redirect its output to see it.
 
 use crate::app::fmt_hz;
 use crate::dsp::resampler::Channelizer;
 use crate::settings::{SourceConfig, SourceKind};
 use crate::ui::freq::parse_frequency;
-use crate::{adsb, home, pager, remote, sensor, source};
+use crate::{adsb, home, pager, remote, sensor, slow, source};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -43,6 +48,7 @@ enum Decoder {
     Adsb(adsb::Receiver, adsb::AdsbStatus),
     Home(home::Receiver, home::HomeStatus),
     Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
+    Slow { center: f64, rx: Box<slow::Receiver>, next: u64 },
     Remote { offset: f64, freq: f64, rx: remote::Receiver, last: remote::RemoteStatus },
     Sensor { offset: f64, freq: f64, rx: sensor::Receiver, last: sensor::SensorStatus },
 }
@@ -52,11 +58,12 @@ fn decode(args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
     let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
     let what = value("--decode").unwrap_or("");
-    if !["adsb", "pager", "home", "remote", "sensor"].contains(&what) {
-        return Err("--decode needs adsb, pager, home, remote or sensor".into());
+    if !["adsb", "pager", "home", "remote", "sensor", "slow"].contains(&what) {
+        return Err("--decode needs adsb, pager, home, remote, sensor or slow".into());
     }
     let is_adsb = what == "adsb";
     let is_remote = what == "remote";
+    let is_slow = what == "slow";
     let is_sensor = what == "sensor";
     let is_home = what == "home";
     let freq = match value("--freq") {
@@ -65,10 +72,13 @@ fn decode(args: &[String]) -> Result<(), String> {
         None if is_remote => remote::CHANNELS[0].1,
         None if is_sensor => sensor::CHANNELS[0].1,
         None if is_home => home::FREQ,
+        None if is_slow => slow::PRESETS[0].1,
         None => pager::CHANNELS[0].1,
     };
     let kind = if value("--file").is_some() {
         SourceKind::File
+    } else if value("--web").is_some() {
+        SourceKind::Kiwi
     } else if flag("--hackrf") {
         SourceKind::HackRf
     } else {
@@ -77,12 +87,15 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut cfg = SourceConfig {
         kind,
         // pagers: keep the receiver's own carrier out of the channel
-        frequency: if is_adsb || is_home || is_remote || is_sensor { freq } else { freq - 300_000 },
+        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_home || is_remote || is_sensor { freq } else { freq - 300_000 },
         sample_rate: match (kind, is_adsb || is_home) {
             (SourceKind::HackRf, true) => 4_000_000,
             (SourceKind::HackRf, false) if !is_remote && !is_sensor => 2_000_000,
+            (SourceKind::Kiwi, _) => 12_000,
             _ => 2_400_000,
         },
+        kiwi_address: value("--web").unwrap_or("").into(),
+        kiwi_agc: false,
         ppm: num("--ppm", 0.0)? as i32,
         rtl_gain: (num("--gain", if is_adsb { 49.6 } else { 28.0 })? * 10.0).round() as i32,
         hackrf_amp: flag("--amp"),
@@ -97,9 +110,25 @@ fn decode(args: &[String]) -> Result<(), String> {
         cfg.sample_rate = r.ok_or("the file name must hold the sample rate, like …_2400000sps…")?;
         cfg.file_format = fmt.ok_or("unknown file format")?;
     }
-    let rate = cfg.sample_rate;
+    if is_slow && (kind != SourceKind::File) && kind != SourceKind::Kiwi {
+        cfg.frequency = freq + 300_000;
+    }
+    // a web receiver decides its rate itself
+    let mut opened = if kind == SourceKind::File { None } else { Some(source::open(&cfg)?) };
+    let rate = opened.as_ref().map_or(cfg.sample_rate, |s| s.rate().unwrap_or(cfg.sample_rate));
     let mut dec = if is_adsb {
         Decoder::Adsb(adsb::Receiver::new(rate), Default::default())
+    } else if is_slow {
+        let c = slow::SlowConfig {
+            freq,
+            offset: num("--offset", 0.0)?,
+            width: num("--width", 1.0)?.clamp(0.1, 50.0),
+            track: flag("--track"),
+            track_s: num("--time", 30.0)?.clamp(5.0, 300.0),
+            capture: num("--capture", 5.0)?.clamp(0.1, 50.0),
+            ..Default::default()
+        };
+        Decoder::Slow { center: cfg.frequency as f64, rx: Box::new(slow::Receiver::new(rate, c)), next: 10 }
     } else if is_remote {
         Decoder::Remote { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
     } else if is_sensor {
@@ -115,7 +144,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -140,6 +169,13 @@ fn decode(args: &[String]) -> Result<(), String> {
                 channel.process(x, &mut bb);
                 if let Some(s) = rx.process(&bb) {
                     *last = s;
+                }
+            }
+            Decoder::Slow { center, rx, next } => {
+                rx.process(x, rate, *center);
+                if (samples_in + x.len() as u64) / rate as u64 >= *next {
+                    slow_report(freq, *next, &rx.status(false));
+                    *next += 10;
                 }
             }
             Decoder::Remote { offset, freq, rx, last } => {
@@ -181,7 +217,7 @@ fn decode(args: &[String]) -> Result<(), String> {
             Some(p) => Some(std::io::BufWriter::new(std::fs::File::create(p).map_err(|e| format!("{p}: {e}"))?)),
             None => None,
         };
-        let mut src = source::open(&cfg)?;
+        let mut src = opened.take().ok_or("no receiver")?;
         let (tx, rx) = crossbeam_channel::bounded(64);
         src.start(tx)?;
         println!("{}", src.description());
@@ -206,11 +242,27 @@ fn decode(args: &[String]) -> Result<(), String> {
     match &mut dec {
         Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
         Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
+        Decoder::Slow { .. } => {}
         Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
         Decoder::Remote { last, .. } => remote_report(last, flag("--show-text")),
         Decoder::Sensor { last, .. } => sensor_report(last, flag("--show-text")),
     }
     Ok(())
+}
+
+fn slow_report(freq: u64, at: u64, s: &slow::SlowStatus) {
+    let phase = s.phase_rms.map_or(String::new(), |p| format!("  phase unrest {p:.0} deg"));
+    match s.line {
+        Some(l) => println!(
+            "{at:5} s  {:.4} Hz ({:+.4})  {:6.1} dBFS  SNR {:4.1} dB  drift {}{phase}",
+            freq as f64 + l.offset,
+            l.offset,
+            l.level_db,
+            l.snr_db,
+            l.drift.map_or("-".into(), |d| format!("{d:+.3} Hz/min"))
+        ),
+        None => println!("{at:5} s  no line{phase}"),
+    }
 }
 
 fn adsb_report(s: &adsb::AdsbStatus) {

@@ -1,4 +1,4 @@
-//! IQ sources: RTL-SDR and HackRF (through their DLLs), rtl_tcp and IQ files.
+//! IQ sources: RTL-SDR and HackRF (through their DLLs), rtl_tcp, web receivers and IQ files.
 //!
 //! Every source implements [`Source`]. `start` spawns the source's own thread (or registers a
 //! driver callback), which converts the device's raw samples to `C32` and sends them as
@@ -8,6 +8,7 @@
 
 pub mod file;
 pub mod hackrf;
+pub mod kiwi;
 pub mod rtlsdr;
 pub mod rtltcp;
 
@@ -44,6 +45,14 @@ pub trait Source: Send {
     fn fixed_tuning(&self) -> Option<(u64, u32)> {
         None
     }
+    /// For web receivers: the rate that they chose.
+    fn rate(&self) -> Option<u32> {
+        None
+    }
+    /// For web receivers: why the other end didn't want to go on, if it said so.
+    fn refused(&self) -> Option<String> {
+        None
+    }
     /// For files: pause, jump and loop.
     fn playback(&self) -> Option<std::sync::Arc<file::Playback>> {
         None
@@ -56,6 +65,7 @@ pub fn open(cfg: &SourceConfig) -> Result<Box<dyn Source>, String> {
         SourceKind::RtlSdr => Ok(Box::new(rtlsdr::RtlSdrSource::open(cfg)?)),
         SourceKind::HackRf => Ok(Box::new(hackrf::HackRfSource::open(cfg)?)),
         SourceKind::RtlTcp => Ok(Box::new(rtltcp::RtlTcpSource::open(cfg)?)),
+        SourceKind::Kiwi => Ok(Box::new(kiwi::KiwiSource::open(cfg)?)),
         SourceKind::File => Ok(Box::new(file::FileSource::open(cfg)?)),
     }
 }

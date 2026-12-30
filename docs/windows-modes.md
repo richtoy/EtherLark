@@ -18,6 +18,7 @@ below, and each section links to the full description on GitHub.
 | [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
 | [Weather and Tyre Sensors](#weather-and-tyre-sensors) | Weather stations and tyre pressure sensors nearby |
 | [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
+| [Slow Signals](#slow-signals) | Signals with symbols of a second to minutes |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
 | [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
 | [Test Signals](#test-signals) | FSK, ASK, OOK and Morse, and their quality |
@@ -111,6 +112,20 @@ they are. It doesn't show what they say.
 [![Channels, time line, device table and packets of made-up devices](assets/windows/rfa-home.jpg)](assets/windows/rfa-home.jpg)
 
 *The devices in this picture are made up.*
+
+---
+
+## Slow Signals
+
+Shows signals that take a second or minutes for one symbol, such as time signals and
+very slow Morse: a waterfall fine enough to tell hundredths of a hertz apart, and their
+phase, frequency and level over time. It can follow a drifting carrier. It doesn't decode them.
+
+**Receiver:** RTL-SDR, HackRF, or a public Web-888 or KiwiSDR receiver on the internet. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)
+
+[![Fine waterfall, and phase, frequency and level over five minutes](assets/windows/rfa-slow.jpg)](assets/windows/rfa-slow.jpg)
+
+*This signal is simulated.*
 
 ---
 

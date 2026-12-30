@@ -4,7 +4,7 @@
 
 The desktop version of Etherlark, a fork of [RF Analyzer](https://github.com/demantz/RFAnalyzer) by
 Dennis Mantz. It is written in Rust (egui). It has the
-decoders of the Android app and several modes of its own. Airspy, HydraSDR and KiwiSDR receivers,
+decoders of the Android app and several modes of its own. Airspy and HydraSDR receivers,
 band plans and online station lists are in the Android app only.
 
 | Mode or tab | For | SDR |
@@ -21,13 +21,14 @@ band plans and online station lists are in the Android app only.
 | [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells; a lamp remote at 2.4 GHz | any |
 | [SENSOR](#sensor-mode-weather-stations-and-tyre-sensors) | Weather stations and tyre pressure sensors at 433, 868 and 315 MHz | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
+| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Microscope](#microscope-inside-a-wi-fi-packet) | A Wi-Fi packet taken apart, step by step | none needed |
 | [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
 
 "Any" means an RTL-SDR, a HackRF, an rtl_tcp server or a recorded file; SA needs an SDR that can
-be tuned.
+be tuned. A public [web receiver](#web-receivers-web-888-and-kiwisdr) works for AM, NFM, LSB, USB, CW and SLOW.
 
 **First steps:** install the [driver](#sdr-drivers), choose the SDR on the **Source** tab, press
 **Start** (F5) and choose a mode on the **Demodulation** tab. The manual pages for
@@ -40,7 +41,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, SLOW mode, web receivers, the airband list,
 opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -57,6 +58,7 @@ environment variable `WGPU_BACKEND` to `gl` (OpenGL) or `vulkan` before starting
   (Options > List all devices, pick "Bulk-In, Interface (Interface 0)", WinUSB, Replace driver).
 - **HackRF**: works with the standard WinUSB driver the HackRF installer / Zadig provides.
 - **rtl_tcp**: any rtl_tcp server, host:port in the Source tab.
+- **Web receiver**: no driver, see [below](#web-receivers-web-888-and-kiwisdr).
 - **File**: cu8 / cs8 / cs16 / cf32 IQ files; frequency and rate are read from names like
   `..._97000000Hz_2304000sps.cu8`.
   While a file plays, the bar at the bottom pauses it and jumps to where you click. Drag with the
@@ -785,17 +787,65 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 
 </details>
 
+### SLOW mode (very slow signals)
+
+For signals that take a second or minutes for one symbol: time signals, slow Morse (QRSS), WSPR, or your
+own phase and frequency modulation. It shows them; it doesn't decode them. Such signals are only a
+few hertz wide or less, so even very weak ones stand out once the picture is fine enough.
+
+[![SLOW mode with a made-up signal](../docs/assets/windows/rfa-slow.jpg)](../docs/assets/windows/rfa-slow.jpg)
+
+*(A simulated signal: phase symbols of 4 s on a drifting carrier in the middle, four tones to its right.)*
+
+1. Choose **SLOW**, type a frequency or press one of the presets, and press **Start**. DCF77 on
+   77.5 kHz is a good first try, but too low for an RTL-SDR or HackRF: use a
+   [web receiver](#web-receivers-web-888-and-kiwisdr) for it, and for shortwave without a good antenna.
+2. The waterfall shows up to 300 Hz around that frequency. **Width** and **Resolution** make it finer. A
+   resolution of 0.1 Hz needs 15 s of signal for one row, 0.01 Hz needs 2.5 minutes.
+3. Click a line in the waterfall: the filter goes there, and the plots below show phase,
+   frequency and level of what passes. Phase symbols are steps in the first plot, frequency
+   symbols steps in the second.
+4. If the phase bends away slowly, tick **Follow drift**. It measures the strongest line and takes its wandering
+   out. That needs a line that is always there: leave it off for signals that hop between tones.
+
+The app keeps the last two hours of these 300 Hz. A change of width, resolution or filter also applies
+to what was received before, so there is no need to wait for the signal to come again.
+
+**What to expect.** On long wave the phase stays usable for minutes. On shortwave the ionosphere
+moves: tests on 5 MHz with four web receivers kept the phase over 1 to 2 s well, over 5 s only
+partly. There, use tones at least 0.5 Hz apart for symbols that take longer.
+
+**Exact frequencies.** Every receiver is a little off. Tune to a carrier whose frequency is known, open
+**Receiver's own frequency error** and press **Correct**. An RTL-SDR also drifts while it warms up.
+
+### Web receivers (Web-888 and KiwiSDR)
+
+Hundreds of people share their shortwave receivers on the internet. Choose **Web receiver** on the
+**Source** tab, then **Choose receiver…** for the public list of
+[Web-888](https://www.rx-888.com/web/rx.html) receivers. With your position set in the ADS-B mode, the
+nearest come first; the position isn't sent. For a [KiwiSDR](http://kiwisdr.com/public/), open their list in
+the browser, copy the link of a receiver and paste it as **Address**.
+
+They send 12 to 36 kHz at a time, between 0 and 30 or 60 MHz: enough for AM, NFM, LSB, USB, CW and SLOW.
+The other modes need a receiver of your own.
+
+These receivers have places for a few listeners only. Stop when you are done, and choose one with free
+places. The owner sees your internet address and that Etherlark connects, and can limit the time or
+allow only their own web page. The app then says so and doesn't insist. When a connection breaks, it
+tries again three times.
+
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote|sensor] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote|sensor|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|pager|home|remote|sensor` decodes without a window and prints what it hears, from a radio (`--rtl` or
-`--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
+`--decode adsb|pager|home|remote|sensor|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--hackrf`; `--web host:port` for slow signals; with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
 texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
 smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet, or for
 sensors every transmission and the signals that no decoder knows.
+For `slow`, add `--freq`, and `--offset`, `--width`, `--track`, `--time` or `--capture` as on the screen.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 

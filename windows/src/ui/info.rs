@@ -79,6 +79,7 @@ impl RfaApp {
                     Mode::Remote => self.remote_panel(ui),
                     Mode::Sensor => self.sensor_panel(ui),
                     Mode::Home => self.home_panel(ui),
+                    Mode::Slow => self.slow_panel(ui),
                     _ => {}
                 }
             });
@@ -828,6 +829,9 @@ impl RfaApp {
         if self.show_fm_window {
             self.fm_window(ctx);
         }
+        if self.receivers.open {
+            self.receivers_window(ctx);
+        }
         self.microscope_window(ctx);
         if self.show_about {
             let mut open = true;
@@ -836,7 +840,7 @@ impl RfaApp {
                 // Cargo wants three numbers; 1.0.0 is shown as 1.0, like in the Android app
                 let version = env!("CARGO_PKG_VERSION");
                 ui.label(format!("Version {}", version.strip_suffix(".0").unwrap_or(version)));
-                ui.label("The desktop version of Etherlark, a fork of RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth, cable TV, aircraft (ADS-B), an airband list, pagers, remote controls, weather stations and tyre sensors, smart home radio, a spectrum analyser and test signals.");
+                ui.label("The desktop version of Etherlark, a fork of RF Analyzer: spectrum and waterfall, AM/FM/SSB/CW, FM stereo with RDS, DAB/DAB+, Wi-Fi, Bluetooth, cable TV, aircraft (ADS-B), an airband list, pagers, remote controls, weather stations and tyre sensors, smart home radio, very slow signals, a spectrum analyser and test signals.");
                 ui.hyperlink_to("User guide (opens in the browser)", crate::ui::GUIDE_URL);
                 ui.label("The original RF Analyzer for Android is by Dennis Mantz, who is not responsible for this version. Copyright (C) 2014-2026 Dennis Mantz.");
                 ui.hyperlink_to("Original: github.com/demantz/RFAnalyzer", "https://github.com/demantz/RFAnalyzer");

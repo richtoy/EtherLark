@@ -94,7 +94,9 @@ pub enum Cmd {
     Catv(crate::catv::Action),
     /// ADS-B mode: where the antenna is (degrees), if known.
     AdsbHome(Option<(f64, f64)>),
-    /// ADS-B / PAGER / HOME / REMOTE: forget everything received.
+    /// SLOW mode settings.
+    Slow(crate::slow::SlowConfig),
+    /// ADS-B / PAGER / HOME / REMOTE / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -191,6 +193,8 @@ pub struct Status {
     pub sensor: Option<crate::sensor::SensorStatus>,
     /// HOME mode: devices and packets
     pub home: Option<crate::home::HomeStatus>,
+    /// SLOW mode: waterfall, line and phase
+    pub slow: Option<crate::slow::SlowStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
     pub rds: Option<RdsStation>,
     pub rds_stats: RdsStats,
@@ -286,6 +290,8 @@ struct Worker {
     /// sample rate that `remote` and `sensor` were made for
     remote_rate: u32,
     home: Option<crate::home::Receiver>,
+    slow: Option<crate::slow::Receiver>,
+    slow_cfg: crate::slow::SlowConfig,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
     rds: Option<RdsDecoder>,
     dab: DabReceiver,
@@ -366,6 +372,8 @@ impl Worker {
             sensor: None,
             remote_rate: 0,
             home: None,
+            slow: None,
+            slow_cfg: Default::default(),
             rds: None,
             dab: DabReceiver::new(),
             spectrum: SpectrumProcessor::new(8192, 3),
@@ -419,7 +427,8 @@ impl Worker {
             match iq_rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(blk) => {
                     let backlog = iq_rx.len();
-                    if backlog > 30 {
+                    // a web receiver's come in bursts after a pause of the network, and all count
+                    if backlog > 30 && self.cfg.kind != crate::settings::SourceKind::Kiwi {
                         // we are behind: drop old blocks rather than lag further
                         for _ in 0..backlog - 4 {
                             let _ = iq_rx.try_recv();
@@ -430,11 +439,12 @@ impl Worker {
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
+                    let why = self.source.as_ref().and_then(|s| s.refused());
                     self.stop_source();
                     let mut st = self.status.lock();
-                    st.error = Some(
-                        "The source stopped (unplugged, end of file or connection lost).".into(),
-                    );
+                    st.error = Some(why.unwrap_or_else(|| {
+                        "The source stopped (unplugged, end of file or connection lost).".into()
+                    }));
                     drop(st);
                     (self.repaint)();
                 }
@@ -522,12 +532,14 @@ impl Worker {
                     self.remote = None;
                     self.sensor = None;
                     self.home = None;
+                    self.slow = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
                     st.remote = None;
                     st.sensor = None;
                     st.home = None;
+                    st.slow = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -648,12 +660,20 @@ impl Worker {
                 self.remote = None;
                 self.sensor = None;
                 self.home = None;
+                self.slow = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
                 st.remote = None;
                 st.sensor = None;
                 st.home = None;
+                st.slow = None;
+            }
+            Cmd::Slow(c) => {
+                if let Some(s) = &mut self.slow {
+                    s.set(&c);
+                }
+                self.slow_cfg = c;
             }
             Cmd::Analyzer(p) => {
                 if let Some(a) = self.sa.as_mut() {
@@ -891,6 +911,20 @@ impl Worker {
                 if let Some(s) = rx.process(&blk.samples, center) {
                     self.status.lock().home = Some(s);
                     (self.repaint)();
+                }
+            }
+            Mode::Slow => {
+                // another place in a recording: the phase doesn't go on
+                if blk.jumped {
+                    self.slow = None;
+                }
+                let cfg = &self.slow_cfg;
+                if (cfg.freq as f64 - center).abs() + crate::slow::HALF_BAND < rate / 2.0 {
+                    let rx = self.slow.get_or_insert_with(|| crate::slow::Receiver::new(blk.rate, cfg.clone()));
+                    if let Some(s) = rx.process(&blk.samples, blk.rate, center) {
+                        self.status.lock().slow = Some(s);
+                        (self.repaint)();
+                    }
                 }
             }
             Mode::Pager => {

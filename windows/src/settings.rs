@@ -42,10 +42,12 @@ pub enum Mode {
     Sensor,
     /// Smart home radio around 868 MHz: Z-Wave and Tado (RTL-SDR or HackRF)
     Home,
+    /// Very slow signals: waterfall of down to a few mHz, phase and frequency over time
+    Slow,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 18] = [
+    pub const ALL: [Mode; 19] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -64,7 +66,12 @@ impl Mode {
         Mode::Remote,
         Mode::Sensor,
         Mode::Home,
+        Mode::Slow,
     ];
+    /// Fits in the 12 to 36 kHz that a web receiver sends.
+    pub fn narrow(self) -> bool {
+        matches!(self, Mode::Off | Mode::Am | Mode::Nfm | Mode::Lsb | Mode::Usb | Mode::Cw | Mode::Slow)
+    }
     /// What the Wi-Fi / Bluetooth decoder receives in this mode, if anything.
     pub fn wireless(self) -> Option<crate::wireless::Mode> {
         match self {
@@ -93,6 +100,7 @@ impl Mode {
             Mode::Remote => "REMOTE",
             Mode::Sensor => "SENSOR",
             Mode::Home => "HOME",
+            Mode::Slow => "SLOW",
         }
     }
     pub fn description(self) -> &'static str {
@@ -123,6 +131,7 @@ impl Mode {
             Mode::Sensor => "Weather stations and tyre pressure sensors at 433, 868 and 315 MHz",
             Mode::Remote => "Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells",
             Mode::Home => "Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom",
+            Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
         }
     }
     /// Demodulator input rate.
@@ -140,6 +149,7 @@ impl Mode {
             Mode::Remote => 2_400_000,
             Mode::Sensor => 2_400_000,
             Mode::Home => 2_400_000,
+            Mode::Slow => crate::slow::RATE as u32,
         }
     }
     pub fn width_range(self) -> (u32, u32) {
@@ -161,6 +171,7 @@ impl Mode {
             Mode::Remote => (1_000_000, 1_000_000),
             Mode::Sensor => (1_000_000, 1_000_000),
             Mode::Home => (830_000, 830_000),
+            Mode::Slow => (150, 150),
         }
     }
     pub fn default_width(self) -> u32 {
@@ -181,6 +192,7 @@ impl Mode {
             Mode::Remote => 1_000_000,
             Mode::Sensor => 1_000_000,
             Mode::Home => 830_000,
+            Mode::Slow => 150,
         }
     }
     pub fn tune_steps(self) -> &'static [u32] {
@@ -202,6 +214,7 @@ impl Mode {
             Mode::Remote => &[10_000, 100_000, 1_000_000],
             Mode::Sensor => &[10_000, 100_000, 1_000_000],
             Mode::Home => &[1_000_000],
+            Mode::Slow => &[1, 10, 50, 100, 500, 1_000],
         }
     }
     pub fn default_step(self) -> u32 {
@@ -223,6 +236,7 @@ impl Mode {
             Mode::Remote => 100_000,
             Mode::Sensor => 100_000,
             Mode::Home => 1_000_000,
+            Mode::Slow => 10,
         }
     }
     /// The channel's extent relative to the channel frequency, for the spectrum overlay
@@ -232,7 +246,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor => (-w, w),
+            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Slow => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -245,14 +259,17 @@ pub enum SourceKind {
     RtlSdr,
     HackRf,
     RtlTcp,
+    /// KiwiSDR or Web-888 on the internet
+    Kiwi,
     File,
 }
 
 impl SourceKind {
-    pub const ALL: [SourceKind; 4] = [
+    pub const ALL: [SourceKind; 5] = [
         SourceKind::RtlSdr,
         SourceKind::HackRf,
         SourceKind::RtlTcp,
+        SourceKind::Kiwi,
         SourceKind::File,
     ];
     pub fn name(self) -> &'static str {
@@ -260,6 +277,7 @@ impl SourceKind {
             SourceKind::RtlSdr => "RTL-SDR",
             SourceKind::HackRf => "HackRF",
             SourceKind::RtlTcp => "rtl_tcp (network)",
+            SourceKind::Kiwi => "Web receiver (KiwiSDR, Web-888)",
             SourceKind::File => "IQ file",
         }
     }
@@ -273,12 +291,15 @@ impl SourceKind {
                 2_000_000, 2_048_000, 4_000_000, 6_000_000, 8_000_000, 10_000_000, 12_500_000,
                 16_000_000, 20_000_000,
             ],
+            // the receiver decides; the app takes over what it sends
+            SourceKind::Kiwi => &[12_000, 20_250, 24_000, 36_000],
             SourceKind::File => &[],
         }
     }
     pub fn default_rate(self) -> u32 {
         match self {
             SourceKind::HackRf => 8_000_000,
+            SourceKind::Kiwi => 12_000,
             _ => 2_400_000,
         }
     }
@@ -364,6 +385,10 @@ pub struct SourceConfig {
     // rtl_tcp
     pub tcp_host: String,
     pub tcp_port: u16,
+    // web receiver: address as host:port, and its gain (dB) when its AGC is off
+    pub kiwi_address: String,
+    pub kiwi_agc: bool,
+    pub kiwi_gain: u32,
     // file
     pub file_path: String,
     pub file_format: FileFormat,
@@ -393,6 +418,9 @@ impl Default for SourceConfig {
             hackrf_bias_tee: false,
             tcp_host: "127.0.0.1".into(),
             tcp_port: 1234,
+            kiwi_address: String::new(),
+            kiwi_agc: true,
+            kiwi_gain: 50,
             file_path: String::new(),
             file_format: FileFormat::Cu8,
             file_rate: 2_400_000,
@@ -511,6 +539,8 @@ pub struct Settings {
     pub sensor: SensorConfig,
     /// HOME mode
     pub home: HomeConfig,
+    /// SLOW mode
+    pub slow: crate::slow::SlowConfig,
     /// The airband window
     pub airband: crate::airband::AirbandConfig,
 }
@@ -1029,6 +1059,7 @@ impl Default for Settings {
             remote: RemoteConfig::default(),
             sensor: SensorConfig::default(),
             home: HomeConfig::default(),
+            slow: Default::default(),
             airband: Default::default(),
             sa: SaConfig::default(),
         }

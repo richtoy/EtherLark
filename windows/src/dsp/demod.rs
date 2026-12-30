@@ -324,7 +324,7 @@ impl Demod {
     pub fn new(mode: Mode, width: u32) -> Self {
         let rate = mode.baseband_rate() as f64;
         match mode {
-            Mode::Off | Mode::Dab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor => Demod::Off,
+            Mode::Off | Mode::Dab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Slow => Demod::Off,
             Mode::Am => Demod::Am(AmDemod::new(rate, width)),
             Mode::Nfm => Demod::Nfm(NfmDemod::new(rate, width)),
             // LAB: FM audio so FSK can be heard; the analysis runs in dsp::lab
