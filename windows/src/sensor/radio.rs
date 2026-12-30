@@ -226,7 +226,7 @@ impl Channel {
 }
 
 /// Which signals to look at: those that are there all the time come last, so that they don't crowd out the others.
-fn choose(all: Vec<f64>, steady: &[f64]) -> Vec<f64> {
+pub fn choose(all: Vec<f64>, steady: &[f64]) -> Vec<f64> {
     let (last, mut first): (Vec<f64>, Vec<f64>) = all.into_iter().partition(|f| steady.iter().any(|s| (s - f).abs() < SAME));
     first.truncate(MOST);
     // a sensor may send on top of a steady one, which is then the strongest of them
@@ -234,11 +234,10 @@ fn choose(all: Vec<f64>, steady: &[f64]) -> Vec<f64> {
     first
 }
 
-/// All pulse trains in a piece of the band that starts at `start` seconds. `steady`: frequencies of signals that
-/// never stop.
-pub fn trains(iq: &[C32], rate: f64, reach: f64, start: f64, steady: &[f64]) -> Vec<Train> {
+/// The pulse trains of the signals at these `offsets`, in a piece of the band that starts at `start` seconds.
+pub fn trains(iq: &[C32], rate: f64, start: f64, offsets: Vec<f64>) -> Vec<Train> {
     let mut found: Vec<(f64, bool)> = Vec::new();
-    for offset in choose(find(iq, rate, reach), steady) {
+    for offset in offsets {
         // One look for two frequencies covers both of them.
         let wide = !found.iter().any(|f| f.1 && (f.0 - offset).abs() < APART_FSK);
         found.push((offset, wide));

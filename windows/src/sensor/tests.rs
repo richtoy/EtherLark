@@ -1007,6 +1007,16 @@ fn beside_a_steady_signal() {
     assert_eq!(s.received, 5);
 }
 
+/// Only what is there all the time is steady, not something that sends every few seconds.
+#[test]
+fn what_is_steady() {
+    let mut rx = Receiver::default();
+    for k in 0..200 {
+        rx.count(if k % 6 < 3 { &[100_000.0, -60_000.0] } else { &[100_500.0] });
+        assert!(k < 20 || rx.steady() == [100_000.0]);
+    }
+}
+
 /// How weak a sensor may be: for tuning, prints how many of 12 messages were heard at each level.
 #[test]
 #[ignore = "measures"]
@@ -1138,7 +1148,7 @@ fn speed() {
     let found = radio::find(part, 2.4e6, 1e6).len();
     println!("find {found}: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
     let t = std::time::Instant::now();
-    let trains = radio::trains(part, 2.4e6, 1e6, 0.0, &[]);
+    let trains = radio::trains(part, 2.4e6, 0.0, radio::choose(radio::find(part, 2.4e6, 1e6), &[]));
     println!("trains {}: {:.0} ms", trains.len(), t.elapsed().as_secs_f64() * 1e3);
     let t = std::time::Instant::now();
     trains.iter().for_each(|t| drop(decode(t)));
@@ -1180,7 +1190,7 @@ fn recordings() {
                     let all: Vec<C32> = quiet.iter().chain(&iq).chain(&quiet).copied().collect();
                     if let Ok(want) = std::env::var("SENSOR_ROWS") {
                         // what the decoder of this name gets to see
-                        for t in radio::trains(&all, rate, 1e6f64.min(rate * 0.45), 0.0, &[]) {
+                        for t in radio::trains(&all, rate, 0.0, radio::choose(radio::find(&all, rate, 1e6f64.min(rate * 0.45)), &[])) {
                             for d in tyres::DEVICES.iter().chain(weather::DEVICES).chain(weather_fsk::DEVICES).filter(|d| d.name == want && d.fsk == t.fsk) {
                                 for r in d.slice.cut(&t.pulses).iter().flat_map(|p| &p.rows) {
                                     let hex: String = r.all_bytes().iter().map(|b| format!("{b:02x}")).collect();

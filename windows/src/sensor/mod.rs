@@ -40,9 +40,8 @@ const PAUSE: f64 = 1.0;
 const FORGET: f64 = 600.0;
 /// Fewer right bits than this, and the message has to come twice.
 const TRUST: u8 = 12;
-/// Two points for every look with a signal, one off for every look without: from here on it is steady. That is
-/// about 6 seconds.
-const STEADY: u32 = 30;
+/// Looks with a signal (0.4 s each) after which it counts as steady: about 6 seconds.
+const STEADY: u32 = 15;
 /// Sensors kept.
 const KEEP: usize = 500;
 
@@ -262,8 +261,9 @@ impl Receiver {
         let start = self.before as f64 / self.rate;
         let now = start + self.band.len() as f64 / self.rate;
         self.status.now = now;
-        let trains = radio::trains(&self.band, self.rate, REACH.min(self.rate * 0.45), start, &self.steady());
-        self.count(&trains);
+        let found = radio::find(&self.band, self.rate, REACH.min(self.rate * 0.45));
+        self.count(&found);
+        let trains = radio::trains(&self.band, self.rate, start, radio::choose(found, &self.steady()));
         self.status.signals.clear();
         let mut news = false;
         let mut hits = Vec::new();
@@ -299,16 +299,16 @@ impl Receiver {
     fn steady(&self) -> Vec<f64> {
         self.often.iter().filter(|o| o.1 >= STEADY).map(|o| o.0).collect()
     }
-    fn count(&mut self, trains: &[Train]) {
+    fn count(&mut self, found: &[f64]) {
         for o in &mut self.often {
-            let seen = trains.iter().any(|t| !t.fsk && (t.freq - o.0).abs() < radio::SAME);
-            // Steady ones aren't all looked at in every round, so they are forgotten slowly.
-            o.1 = if seen { (o.1 + 2).min(4 * STEADY) } else { o.1.saturating_sub(1) };
+            let seen = found.iter().any(|f| (f - o.0).abs() < radio::SAME);
+            // Three off for every look without it: something that sends every few seconds is not steady.
+            o.1 = if seen { (o.1 + 1).min(2 * STEADY) } else { o.1.saturating_sub(3) };
         }
         self.often.retain(|o| o.1 > 0);
-        for t in trains.iter().filter(|t| !t.fsk) {
-            if !self.often.iter().any(|o| (t.freq - o.0).abs() < radio::SAME) {
-                self.often.push((t.freq, 2));
+        for f in found {
+            if !self.often.iter().any(|o| (f - o.0).abs() < radio::SAME) {
+                self.often.push((*f, 1));
             }
         }
     }
