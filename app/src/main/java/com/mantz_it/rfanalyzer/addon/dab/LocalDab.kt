@@ -137,7 +137,7 @@ object LocalDab {
         scanJob = scope.launch {
             val found = ArrayList<DabEnsembleEntry>()
             val log = ArrayList<String>()
-            val previous = _scan.value.found
+            val previous = loadEnsembles()
             fun note(line: String) { log += line; Log.i(TAG, "scan: $line"); log("scan: $line"); _scan.value = _scan.value.copy(log = log.toList()) }
             _scan.value = DabScanState(running = true, channelCount = channels.size, found = emptyList())
             for ((i, ch) in channels.withIndex()) {
@@ -169,9 +169,11 @@ object LocalDab {
                 note("${ch.name}: ${s.ensembleLabel.ifEmpty { "(unnamed)" }}, ${s.services.size} services (SNR ${s.snrDb} dB)")
                 _scan.value = _scan.value.copy(found = found.toList())
             }
-            _scan.value = _scan.value.copy(running = false, finished = true, found = found.toList().ifEmpty { previous })
+            // nothing at all found: more likely the antenna or the gain than every ensemble gone
+            val all = if (found.isEmpty()) previous else mergeScan(previous, found, complete = true)
+            _scan.value = _scan.value.copy(running = false, finished = true, found = all)
             if (found.isNotEmpty()) {
-                saveEnsembles(found)
+                saveEnsembles(all)
                 DabChannels.byName(found.first().channel)?.let { tuneToChannel(it) }
             }
         }
@@ -179,14 +181,23 @@ object LocalDab {
 
     fun stopScan() {
         scanJob?.cancel()
-        _scan.value = _scan.value.copy(running = false)
+        if (!_scan.value.running) return
+        _scan.value = _scan.value.copy(running = false, found = mergeScan(loadEnsembles(), _scan.value.found, complete = false))
+    }
+
+    /** Removes the ensembles that the last scan didn't hear. */
+    fun forgetMissed() {
+        if (_scan.value.running) return
+        val heard = _scan.value.found.filter { !it.missed }
+        _scan.value = _scan.value.copy(found = heard)
+        saveEnsembles(heard)
     }
 
     private fun saveEnsembles(list: List<DabEnsembleEntry>) {
         val a = JSONArray()
         list.forEach { e ->
             a.put(JSONObject().put("ch", e.channel).put("f", e.frequencyHz).put("l", e.label).put("id", e.ensembleId)
-                .put("s", JSONArray(e.services)))
+                .put("s", JSONArray(e.services)).put("m", e.missed))
         }
         prefs?.edit()?.putString("ensembles", a.toString())?.apply()
     }
@@ -197,7 +208,7 @@ object LocalDab {
             val o = a.getJSONObject(i)
             val s = o.optJSONArray("s") ?: JSONArray()
             DabEnsembleEntry(o.getString("ch"), o.getLong("f"), o.getString("l"), o.optLong("id", -1),
-                (0 until s.length()).map { s.getString(it) })
+                (0 until s.length()).map { s.getString(it) }, o.optBoolean("m", false))
         }
     } catch (e: Exception) {
         emptyList()
