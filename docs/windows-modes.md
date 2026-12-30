@@ -1,0 +1,152 @@
+# Only on the PC
+
+[Manual contents](./index.md)
+
+The modes on this page are in the [Windows app](https://github.com/richtoy/Etherlark/blob/master/windows/README.md) and
+**not in the Android app**. They show maps, wide tables and several graphs side by
+side, which are hard to use on a screen as small as a phone's.
+
+This page shows what each one does. The titles in the table lead to the sections
+below, and each section links to the full description on GitHub.
+[Decoders of This Fork](./decoders.md) has a table of what each app can do.
+
+| Mode | What it shows |
+|---|---|
+| [Aircraft](#aircraft) | Aircraft on a map |
+| [Airband List](#airband-list) | Air stations around you by name |
+| [Pagers](#pagers) | Pager messages |
+| [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
+| [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
+| [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
+| [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
+| [Test Signals](#test-signals) | FSK, ASK, OOK and Morse, and their quality |
+| [Measurements](#measurements) | Frequency, noise, bandwidth, hopping |
+| [Microscope](#microscope) | A Wi-Fi packet, step by step |
+
+The Windows app can be
+[downloaded](https://github.com/richtoy/Etherlark/releases/latest). The newest modes
+may not be in the download yet: the
+[Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#running) lists which.
+
+---
+
+## Aircraft
+
+Aircraft send their position, height, speed and call sign once or twice a second.
+The app shows them on a map and in a table.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ads-b-mode-aircraft)
+
+[![The map with made-up aircraft, and the table with their height and speed](assets/windows/rfa-adsb.jpg)](assets/windows/rfa-adsb.jpg)
+
+*The aircraft in this picture are made up.*
+
+---
+
+## Airband List
+
+Lists the towers, approach units and area control sectors around you by name, and
+marks the ones on which it heard a signal. One click tunes to a station.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#airband-list-air-stations-around-you)
+
+[![The airband list around Schiphol, with test signals](assets/windows/rfa-airband.jpg)](assets/windows/rfa-airband.jpg)
+
+The signals in this picture are test signals. On the phone, you can listen to the
+same stations in [AM](./demodulation.md) if you know the frequency.
+
+---
+
+## Pagers
+
+Shows the messages of pager networks (FLEX and POCSAG), such as the Dutch P2000
+network.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#pager-mode-flex-and-pocsag)
+
+[![Pager messages, with the texts covered](assets/windows/rfa-pager.jpg)](assets/windows/rfa-pager.jpg)
+
+*The messages in this picture are made up, and covered.*
+
+---
+
+## Remote Controls
+
+Press a button on a remote control and see its type, button, serial number and code.
+It knows about 70 types, for gates, garage doors, blinds, sockets, doorbells and
+alarms, at 433, 868, 315 and 390 MHz. It only receives, and it doesn't decrypt rolling
+codes.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-mode-433-mhz-remote-controls)
+
+[![The spectrum, and a list of button presses with type, button and code](assets/windows/rfa-remote.jpg)](assets/windows/rfa-remote.jpg)
+
+*The codes in this picture are made up.*
+
+---
+
+## Smart Home Radio
+
+Shows which Tado and Z-Wave devices talk at 868 MHz, when, to whom and how strong
+they are. It doesn't show what they say.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#home-mode-smart-home-radio-at-868-mhz)
+
+[![Channels, time line, device table and packets of made-up devices](assets/windows/rfa-home.jpg)](assets/windows/rfa-home.jpg)
+
+*The devices in this picture are made up.*
+
+---
+
+## Cable TV
+
+Finds the channels on a TV cable, measures their quality, lists the stations and
+plays the free radio stations.
+
+**Receiver:** HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv)
+
+[![A sweep over the whole cable, with the carriers in a table](assets/windows/rfa-catv-sweep.jpg)](assets/windows/rfa-catv-sweep.jpg)
+
+---
+
+## Spectrum Analyser
+
+Works like a bench spectrum analyser, with wide sweeps, markers, traces and limit
+lines.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser)
+
+[![A carrier with three traces, markers, channel power and a limit line](assets/windows/rfa-sa.jpg)](assets/windows/rfa-sa.jpg)
+
+---
+
+## Test Signals
+
+Decodes FSK, ASK, OOK and Morse, and shows how clean the signal is. It goes
+together with the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab)
+transmitter.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals)
+
+[![Decoding four-level FSK from the ADF Lab transmitter](assets/windows/rfa-lab-4fsk.jpg)](assets/windows/rfa-lab-4fsk.jpg)
+
+---
+
+## Measurements
+
+Measures the frequency, noise, bandwidth and hopping of a signal.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab)
+
+[![The Measure tab with a signal that hops over 12 channels](assets/windows/rfa-measure-hop.jpg)](assets/windows/rfa-measure-hop.jpg)
+
+---
+
+## Microscope
+
+Takes a Wi-Fi packet apart in eight steps, from the radio signal to the name of
+the network. It has a built-in example, and opens your own recordings.
+
+**Receiver:** none for the example, a HackRF for recordings. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-wi-fi-packet)
+
+[![Step 7 of 8: the dots of one symbol and the bits they stand for](assets/windows/rfa-microscope.jpg)](assets/windows/rfa-microscope.jpg)

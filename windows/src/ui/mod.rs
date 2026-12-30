@@ -16,3 +16,6 @@ pub mod side;
 pub mod spectrum;
 pub mod stations;
 pub mod wireless;
+
+/// The Windows guide, opened from the ⚙ menu and the About window
+pub const GUIDE_URL: &str = "https://github.com/richtoy/Etherlark/blob/master/windows/README.md";

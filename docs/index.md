@@ -28,7 +28,9 @@
     - [DAB+ Digital Radio](./dab.md)
     - [Wi-Fi](./wifi.md)
     - [Bluetooth & Logitech](./bluetooth.md)
+    - [Only on the PC](./windows-modes.md)
     - [How This Fork Was Made](./how-it-was-made.md)
+- [Windows Guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md) (on GitHub)
 - [Recording & Playback](./recording.md)
 - [Bookmarks](./bookmarks.md)
 - [App Settings](./settings.md)
@@ -85,7 +87,10 @@ This video shows RF Analyzer, the app that Etherlark is based on.
 - [Bluetooth and Logitech](./bluetooth.md): devices nearby and connections in
   use, with a HackRF
 
-See [Decoders of This Fork](./decoders.md) for what each one needs.
+See [Decoders of This Fork](./decoders.md) for what each one needs, and for the
+modes that are [only on the PC](./windows-modes.md): aircraft, airband
+list, pagers, remote controls, smart home radio, cable TV, spectrum analyser, test signals and the
+Microscope.
 
 ### New in RF Analyzer 2.3
 - Built-in RTL-SDR driver - no extra driver app needed

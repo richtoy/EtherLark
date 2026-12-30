@@ -13,6 +13,10 @@ FEATURES
   world, or connect to an rtl_tcp server
 - View live spectrum (FFT) and waterfall plots
 - Demodulate AM, FM, SSB and CW signals, with a squelch for every mode
+- FM stereo with station names (RDS) and a station scan
+- DAB+ digital radio with text and pictures
+- With a HackRF: Wi-Fi networks and channel use, Bluetooth devices, and Logitech
+  mice and keyboards
 - Scroll, zoom and tune through the bands - or long-press the spectrum for
   quick tune & zoom
 - Record raw IQ samples or just the demodulated channel, and play IQ files back
@@ -36,9 +40,9 @@ REQUIREMENTS
 
 LEARN MORE
 
-Want to go deeper? The user manual of the original app is available online with signal
-identification tips, ham radio basics, and more:
-https://demantz.github.io/RFAnalyzer/
+Want to go deeper? The user manual is built into the app, and also online, with
+signal identification tips, ham radio basics, and more:
+https://github.com/richtoy/Etherlark/blob/master/docs/index.md
 
 Have fun exploring, learning, and listening to radio signals :)
 

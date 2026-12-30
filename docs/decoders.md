@@ -16,25 +16,30 @@ extension, no account and no internet connection, and they only receive.
 | [Logitech Unifying](./bluetooth.md#logitech) | Older Logitech mice and keyboards (orange star) | HackRF | yes | yes |
 | [Cable TV](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | yes |
 | [Aircraft (ADS-B)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ads-b-mode-aircraft) | Position, height, speed and call sign of aircraft, on a map | RTL-SDR, HackRF | | yes |
+| [Airband list](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#airband-list-air-stations-around-you) | Towers, approach and area control around you by name, marked when heard | RTL-SDR, HackRF | | yes |
 | [Pagers (FLEX, POCSAG)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#pager-mode-flex-and-pocsag) | Pager messages, such as the Dutch P2000 network | RTL-SDR, HackRF | | yes |
 | [Remote controls](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-mode-433-mhz-remote-controls) | Type, button and code of remotes for gates, blinds, sockets and more, mostly at 433 MHz | RTL-SDR, HackRF | | yes |
 | [Smart home radio (Z-Wave, Tado)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#home-mode-smart-home-radio-at-868-mhz) | Which devices talk at 868 MHz, when and to whom; not what they say | RTL-SDR, HackRF | | yes |
 | [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
 | [Test signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals) and [measurements](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | yes |
+| [Microscope](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-wi-fi-packet) | A Wi-Fi packet taken apart in eight steps, from a built-in example or your own recording | none, or a HackRF recording | | yes |
 
-The modes for Windows only are described in the
-[Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md).
+The modes for Windows only need a larger screen than a phone's. [Only on the
+PC](./windows-modes.md) shows what they look like, and the
+[Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md) describes them in full.
 
-How each of them gets its message out of the received signal is shown in
+How most of them get their message out of the received signal is shown in
 [How the Demodulators Work](./how-demodulators-work.md). Who wrote them, and how
 much work it was, is in [How This Fork Was Made](./how-it-was-made.md).
 
 The pages here describe the Android app. The Windows app shows the same
 information, arranged for a large screen, and a few labels differ: **Clear** is
-called **Reset** there, and **Channel use** is **Channel occupancy**.
+called **Reset** there, and **Channel use** is **Channel occupancy**. The Wi-Fi
+threshold starts at 6 dB there for both bands.
 
-RF Analyzer from Google Play or F-Droid does not have these decoders. To get
-them, build Etherlark: see
+RF Analyzer from Google Play or F-Droid does not have these decoders. The Windows
+app can be [downloaded](https://github.com/richtoy/Etherlark/releases/latest). For
+the phone, build Etherlark: see
 [Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
 Other digital modes on the phone (RTTY, FT8, ADS-B, POCSAG, LoRa and so on)
 belong to the author's own Digital Extension on Google Play, which does not work
