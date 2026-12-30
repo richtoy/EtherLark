@@ -234,6 +234,8 @@ pub struct KiwiSource {
     offset_khz: f64,
     running: Arc<AtomicBool>,
     freq: Arc<AtomicU64>,
+    /// why it ended the connection, if it said so
+    refused: Arc<Mutex<Option<String>>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -285,6 +287,7 @@ impl KiwiSource {
             offset_khz: number("freq_offset").unwrap_or(0.0),
             running: Arc::new(AtomicBool::new(false)),
             freq: Arc::new(AtomicU64::new(hw_freq(cfg))),
+            refused: Arc::default(),
             thread: None,
             commands,
         };
@@ -340,6 +343,7 @@ impl Source for KiwiSource {
         let mut messages = self.messages.take().ok_or("receiver: already started")?;
         let (commands, running, freq, rate) = (self.commands.clone(), self.running.clone(), self.freq.clone(), self.rate);
         let address = self.address.clone();
+        let refused = self.refused.clone();
         running.store(true, Ordering::SeqCst);
         self.thread = Some(
             std::thread::Builder::new()
@@ -366,6 +370,7 @@ impl Source for KiwiSource {
                             for (k, v) in pairs(&m) {
                                 if let Some(r) = refusal(&k, &v) {
                                     why = r.into();
+                                    *refused.lock() = Some(format!("receiver {address}: {why}"));
                                     break 'rx;
                                 }
                             }
@@ -424,6 +429,10 @@ impl Source for KiwiSource {
         drop(c);
         self.cfg = cfg.clone();
         Ok(())
+    }
+
+    fn refused(&self) -> Option<String> {
+        self.refused.lock().clone()
     }
 
     fn rate(&self) -> Option<u32> {

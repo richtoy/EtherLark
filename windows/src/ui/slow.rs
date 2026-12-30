@@ -354,7 +354,10 @@ fn plot(ui: &mut egui::Ui, name: &str, unit: &str, color: Color32, points: &[(f6
             clip.line_segment([pos2(x_of(w[0].0), y_of(w[0].1)), pos2(x_of(w[1].0), y_of(w[1].1))], stroke);
         }
     }
-    p.text(rect.left_top() + vec2(6.0, 4.0), Align2::LEFT_TOP, format!("{name} ({})", unit.trim()), FontId::proportional(12.0), color);
+    let title = ui.painter().layout_no_wrap(format!("{name} ({})", unit.trim()), FontId::proportional(12.0), color);
+    let at = rect.left_top() + vec2(6.0, 4.0);
+    p.rect_filled(Rect::from_min_size(at, title.size()).expand(2.0), 2.0, Color32::from_black_alpha(190));
+    p.galley(at, title, color);
     if let Some(m) = resp.hover_pos().filter(|m| rect.contains(*m)) {
         let t = (m.x - rect.right()) as f64 / rect.width() as f64 * span;
         let near = points.get(points.partition_point(|p| p.0 < t).min(points.len().saturating_sub(1)));

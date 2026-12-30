@@ -195,6 +195,8 @@ pub struct RfaApp {
     /// Source stopped by itself (e.g. USB reset after sleep): restart it at this time
     reconnect_at: Option<f64>,
     reconnect_tries: u32,
+    /// when the last try was made
+    reconnected_at: f64,
     /// Stop was pressed but the engine has not yet reported `running = false`. `Cmd::Stop`
     /// is handled asynchronously (stopping an RTL-SDR can take a few hundred ms while the
     /// driver cancels its USB transfers), so until then the shared status still says
@@ -359,6 +361,7 @@ impl RfaApp {
             saved_settings: String::new(),
             reconnect_at: None,
             reconnect_tries: 0,
+            reconnected_at: 0.0,
             stop_pending: false,
             audio_watch: (0, 0.0),
             next_default_check: 5.0,
@@ -838,8 +841,12 @@ impl RfaApp {
             }
             // a live SDR that stops by itself (USB reset on sleep/wake, brief unplug): keep retrying
             let web = self.s.source.kind == SourceKind::Kiwi;
-            // somebody else's receiver: only when it had been sending, and not for ever
-            let again = !web || st.error.as_deref().is_some_and(|e| e.starts_with("The source stopped")) && self.reconnect_tries < 3;
+            // somebody else's receiver: only after a lost connection, never after a refusal, and not
+            // for ever
+            let lost = st.error.as_deref().is_some_and(|e| {
+                e.starts_with("The source stopped") || self.reconnect_tries > 0 && e.contains("could not connect")
+            });
+            let again = !web || lost && self.reconnect_tries < 3;
             if (was_running || self.reconnect_at.is_some())
                 && self.s.source.kind != SourceKind::File
                 && again
@@ -852,6 +859,8 @@ impl RfaApp {
             && self.reconnect_at.is_none()
             && self.reconnect_tries > 0
             && !frames.is_empty()
+            // one that drops the connection again and again isn't bothered for ever
+            && (self.s.source.kind != SourceKind::Kiwi || self.start_time.elapsed().as_secs_f64() > self.reconnected_at + 60.0)
         {
             crate::log_line(&format!(
                 "source running again after {} attempt(s)",
@@ -2148,13 +2157,14 @@ impl eframe::App for RfaApp {
         if let Some(t) = self.reconnect_at {
             if self.now() >= t {
                 self.reconnect_at = None;
+                self.reconnected_at = t;
                 crate::log_line(&format!(
                     "reconnecting to the source (attempt {})",
                     self.reconnect_tries
                 ));
                 self.start();
                 self.toast(format!(
-                    "The SDR stopped; reconnecting (attempt {})…",
+                    "The receiver stopped; reconnecting (attempt {})…",
                     self.reconnect_tries
                 ));
             } else {

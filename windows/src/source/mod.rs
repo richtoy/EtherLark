@@ -49,6 +49,10 @@ pub trait Source: Send {
     fn rate(&self) -> Option<u32> {
         None
     }
+    /// For web receivers: why the other end didn't want to go on, if it said so.
+    fn refused(&self) -> Option<String> {
+        None
+    }
     /// For files: pause, jump and loop.
     fn playback(&self) -> Option<std::sync::Arc<file::Playback>> {
         None

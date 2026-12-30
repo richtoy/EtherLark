@@ -424,7 +424,8 @@ impl Worker {
             match iq_rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(blk) => {
                     let backlog = iq_rx.len();
-                    if backlog > 30 {
+                    // a web receiver's come in bursts after a pause of the network, and all count
+                    if backlog > 30 && self.cfg.kind != crate::settings::SourceKind::Kiwi {
                         // we are behind: drop old blocks rather than lag further
                         for _ in 0..backlog - 4 {
                             let _ = iq_rx.try_recv();
@@ -435,11 +436,12 @@ impl Worker {
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
+                    let why = self.source.as_ref().and_then(|s| s.refused());
                     self.stop_source();
                     let mut st = self.status.lock();
-                    st.error = Some(
-                        "The source stopped (unplugged, end of file or connection lost).".into(),
-                    );
+                    st.error = Some(why.unwrap_or_else(|| {
+                        "The source stopped (unplugged, end of file or connection lost).".into()
+                    }));
                     drop(st);
                     (self.repaint)();
                 }
