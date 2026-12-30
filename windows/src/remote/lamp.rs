@@ -22,6 +22,8 @@ use crate::dsp::C32;
 /// Middle of the channel, Hz.
 pub const FREQ: u64 = 2_450_100_000;
 pub const NAME: &str = "Lalumi / Brilliant";
+/// Distance of the two frequencies from the middle, Hz.
+const SHIFT: f64 = 273e3;
 /// Length of one frame, µs.
 const FRAME: f64 = 240.0;
 /// Bits from the length byte to the end of the CRC.
@@ -52,27 +54,30 @@ fn parse(bits: &[bool]) -> Option<[u8; 14]> {
 
 /// All frames in the block.
 pub fn find(iq: &[C32], rate: f64) -> Vec<Frame> {
-    // power over 4 µs
-    let n = (rate * 4e-6) as usize;
-    let power: Vec<f32> = iq.chunks_exact(n.max(1)).map(|c| c.iter().map(|x| x.norm_sqr()).sum::<f32>() / c.len() as f32).collect();
+    // power in steps of 4 µs, and its mean over five of them, which is steadier
+    let n = ((rate * 4e-6) as usize).max(1);
+    let power: Vec<f32> = iq.chunks_exact(n).map(|c| c.iter().map(|x| x.norm_sqr()).sum::<f32>() / c.len() as f32).collect();
     if power.len() < 100 {
         return Vec::new();
     }
-    let mut sorted = power.clone();
-    let (_, noise, _) = sorted.select_nth_unstable_by(power.len() / 4, |a, b| a.total_cmp(b));
-    let limit = *noise * 4.0;
+    let smooth: Vec<f32> = power.windows(5).map(|w| w.iter().sum::<f32>() / 5.0).collect();
+    let mut sorted = smooth.clone();
+    let (_, noise, _) = sorted.select_nth_unstable_by(smooth.len() / 4, |a, b| a.total_cmp(b));
+    let limit = *noise * 2.0;
     let mut out = Vec::new();
     let mut start = None;
-    for (k, p) in power.iter().enumerate() {
+    for (k, p) in smooth.iter().enumerate() {
         match (*p > limit, start) {
             (true, None) => start = Some(k),
             (false, Some(s)) => {
                 start = None;
                 let us = (k - s) as f64 * n as f64 / rate * 1e6;
                 if (FRAME * 0.75..FRAME * 1.5).contains(&us)
-                    && let Some(bytes) = read(&iq[(s.max(1) - 1) * n..((k + 1) * n).min(iq.len())], rate)
+                    && let Some(bytes) = read(&iq[s * n..((k + 5) * n).min(iq.len())], rate)
                 {
-                    let level = power[s..k].iter().sum::<f32>() / (k - s) as f32;
+                    // without the edges
+                    let (a, b) = (s + 5, k - 1);
+                    let level = power[a..b].iter().sum::<f32>() / (b - a) as f32;
                     out.push(Frame { at: (s * n) as f64 / rate, level_db: 10.0 * level.log10(), bytes });
                 }
             }
@@ -86,17 +91,36 @@ pub fn find(iq: &[C32], rate: f64) -> Vec<Frame> {
 /// the phase is tried.
 fn read(iq: &[C32], rate: f64) -> Option<[u8; 14]> {
     let step = rate * 1e-6;
-    let turn: Vec<f32> = iq.windows(2).map(|w| (w[1] * w[0].conj()).arg()).collect();
-    // half way between the two frequencies
-    let mut s = turn.clone();
-    s.sort_by(f32::total_cmp);
-    let middle = (s[s.len() / 8] + s[s.len() * 7 / 8]) / 2.0;
-    for phase in 0..5 {
-        let mut bits = Vec::with_capacity(300);
-        let mut t = phase as f64 * 0.2 * step;
-        while t + 1.0 < turn.len() as f64 {
-            let (k, f) = (t as usize, t.fract() as f32);
-            bits.push(turn[k] * (1.0 - f) + turn[k + 1] * f > middle);
+    // The middle between the two frequencies: the remote and the receiver are both a little off.
+    let mut turn: Vec<f32> = iq.windows(2).map(|w| (w[1] * w[0].conj()).arg()).collect();
+    turn.sort_by(f32::total_cmp);
+    let middle = (turn[turn.len() / 8] + turn[turn.len() * 7 / 8]) / 2.0;
+    // Which of the two frequencies is stronger during a bit? That uses all samples of the bit, and
+    // reads weaker signals than looking at the frequency in its middle.
+    let tone = |shift: f64| {
+        let w = shift * std::f64::consts::TAU / rate + middle as f64;
+        let mut sum = C32::new(0.0, 0.0);
+        let mut sums = Vec::with_capacity(iq.len() + 1);
+        sums.push(sum);
+        for (k, x) in iq.iter().enumerate() {
+            let (sin, cos) = (-w * k as f64).sin_cos();
+            sum += x * C32::new(cos as f32, sin as f32);
+            sums.push(sum);
+        }
+        sums
+    };
+    let (high, low) = (tone(SHIFT), tone(-SHIFT));
+    let between = |s: &[C32], t: f64| {
+        let (k, f) = (t as usize, t.fract() as f32);
+        s[k] * (1.0 - f) + s[k + 1] * f
+    };
+    let mut bits = Vec::with_capacity(400);
+    for phase in 0..8 {
+        bits.clear();
+        let mut t = phase as f64 / 8.0 * step;
+        while t + step + 1.0 < high.len() as f64 {
+            let strength = |s: &[C32]| (between(s, t + step) - between(s, t)).norm_sqr();
+            bits.push(strength(&high) > strength(&low));
             t += step;
         }
         if let Some(b) = bits.windows(BITS).find_map(parse) {
