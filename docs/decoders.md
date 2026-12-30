@@ -17,6 +17,7 @@ extension, no account and no internet connection, and they only receive.
 | [Cable TV](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | yes |
 | [Aircraft (ADS-B)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ads-b-mode-aircraft) | Position, height, speed and call sign of aircraft, on a map | RTL-SDR, HackRF | | yes |
 | [Pagers (FLEX, POCSAG)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#pager-mode-flex-and-pocsag) | Pager messages, such as the Dutch P2000 network | RTL-SDR, HackRF | | yes |
+| [Remote controls](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-mode-433-mhz-remote-controls) | Type, button and code of remotes for gates, blinds, sockets and more, mostly at 433 MHz | RTL-SDR, HackRF | | yes |
 | [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
 | [Test signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals) and [measurements](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | yes |
 
@@ -36,7 +37,7 @@ them, build Etherlark: see
 [Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
 Other digital modes on the phone (RTTY, FT8, ADS-B, POCSAG, LoRa and so on)
 belong to the author's own Digital Extension on Google Play, which does not work
-with this fork. The aircraft and pager modes of the Windows app are separate
+with this fork. The aircraft, pager and remote control modes of the Windows app are separate
 work and contain nothing from that extension.
 
 ---

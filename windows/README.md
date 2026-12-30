@@ -16,6 +16,7 @@ Android app and several modes of its own.
 | [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
+| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
@@ -517,15 +518,72 @@ texts, numbers and group calls) were also decoded with
 
 </details>
 
+### REMOTE mode (433 MHz remote controls)
+
+Shows what remote controls send when a button is pressed: which type it is, the button, the serial
+number and the code. It only receives; it can't send or copy a remote.
+
+1. Choose **REMOTE** and a frequency: **433** (most remotes in Europe), **868**, **315** or **390** MHz.
+   The app watches 1 MHz to either side, so there is no need to tune exactly. That takes a sample
+   rate of 2.4 MS/s; with less, the band is narrower.
+2. Press a button on a remote. Repeats of one press are shown as one line with a count.
+3. If nothing appears, look at the spectrum: a remote close by can overload the receiver. Turn the
+   gain down, or go a few metres away.
+4. **Cover codes** hides codes and serial numbers, for example in a screenshot.
+
+**One signal, several names.** Many remotes use nearly the same pulses and have no checksum. The app
+shows the type that fits best, and the others behind *Could also be*. Signals that it does not
+know are listed as *Unknown* with their pulse lengths.
+
+**Fixed and rolling codes.** With a fixed code, every press is the same. With a **rolling code**, each
+press is different, and part of it is encrypted. The app shows the readable part and leaves the
+encrypted part as it is: it contains no manufacturer keys.
+
+**Treat codes like keys.** They can be your neighbour's too. The app keeps the last 300 presses in
+memory only: it writes them to no file, and they are gone when you leave the mode. An IQ recording
+does contain them.
+
+<details>
+<summary><b>All types</b></summary>
+
+- **Gates and garage doors:** Alutech AT-4N, Allstar Firefly, Ansonic, Beninca ARC, BETT, CAME, CAME Atomo,
+  CAME TWEE, Chamberlain Code, Clemsa, Ditec GOL4, Doitrand, FAAC SLH, FAAC TM, Gate TX, HCS362,
+  Hörmann HSM, KeeLoq, KingGates Stylo 4k, Linear, Linear Delta 3, Marantec, Marantec 24,
+  Mastercode, MegaCode, Nice Flo, Nice Flor-S, V2 Phoenix, PPA, Prastel, Proteco, Revers RB2, Roger,
+  Security+ 1.0 and 2.0, SMC5326, Telcoma Edge
+- **Blinds:** AOK, BelKorn, Dooya, Jarolift, Nero Radio, Nero Sketch, Power Smart, Somfy Telis and
+  Keytis
+- **Sockets, lamps and switches:** Elplast, Feron, Intertechno V3, Legrand, Princeton (PT2262,
+  EV1527), Holtek, Holtek HT12X, Holtek HT6P20B, Dickert MAHS
+- **Alarms, sensors and other:** Doorbell, Freezer, Gangqi, Hay21, Hollarm, Honeywell 5800, Honeywell
+  doorbell, iDo 117/111, Keyfinder 1 and 2, Magellan, Nord Ice, Treadmill 37
+
+</details>
+
+<details>
+<summary><b>Where this comes from and how it was checked</b></summary>
+
+The choice of types, and what is known about their signals, come from the Sub-GHz part of the
+[Flipper Zero Unleashed firmware](https://github.com/DarkFlippers/unleashed-firmware) (GPL-3.0),
+with thanks to its authors. The decoder itself was written for this app.
+
+Its tests make a signal for each type, with uneven pulses and noise, and with invented codes. For
+about 50 types, real recordings from that project were decoded with the same result. The other types
+have only been tested with our own signals: Allstar, BelKorn, Beninca, Chamberlain, Ditec, Doorbell,
+FAAC TM, HCS362, Honeywell 5800, HT6P20B, Jarolift, Keyfinder 1 and 2, the rolling Nero Radio,
+Nord Ice, PPA, Prastel and Treadmill.
+
+</details>
+
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|remote] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
 
-`--decode adsb|pager` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|pager|remote` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
-texts are only counted, unless you add `--show-text`.
+texts and the codes of remotes are only counted, unless you add `--show-text`.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 

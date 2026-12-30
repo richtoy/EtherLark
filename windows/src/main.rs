@@ -10,6 +10,7 @@
 //! * `dab` – Rust side of the native DAB+ decoder. `fmscan` – FM band scan and presets.
 //! * `catv` – CATV mode: cable sweep, DVB-C/DOCSIS QAM receiver, FEC and TS tables.
 //! * `adsb` – ADS-B mode: aircraft on 1090 MHz. `pager` – PAGER mode: FLEX (P2000) and POCSAG.
+//! * `remote` – REMOTE mode: remote controls around 433 MHz.
 //!   `decode_cli` – both without a window (--decode).
 //! * `wireless` – WIFI and BT modes (crate `nativewireless/rust`). `wifi_survey` – headless Wi-Fi survey (--wifi-survey).
 //!   `bt_survey` – the same for Bluetooth (--bt-survey).
@@ -35,6 +36,7 @@ mod link;
 mod measure;
 mod pager;
 mod rds;
+mod remote;
 mod sa;
 mod settings;
 mod source;

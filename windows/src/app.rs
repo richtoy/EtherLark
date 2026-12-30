@@ -139,11 +139,13 @@ pub struct RfaApp {
     pub sa_time: Option<crate::sa::TimeTrace>,
     /// CATV mode: the engine's sweep / probe / lock results (copied when they change)
     pub catv: Option<crate::catv::CatvStatus>,
-    /// ADS-B and PAGER modes: what the engine received (copied when it changes)
+    /// ADS-B, PAGER and REMOTE modes: what the engine received (copied when it changes)
     pub adsb: Option<crate::adsb::AdsbStatus>,
     pub adsb_selected: Option<u32>,
     pub pager: Option<crate::pager::PagerStatus>,
     pub pager_search: String,
+    pub remote: Option<crate::remote::RemoteStatus>,
+    pub remote_search: String,
     last_adsb_home: Option<(f64, f64)>,
     last_sa: Option<crate::sa::SaParams>,
     last_wireless: Option<crate::wireless::WirelessParams>,
@@ -289,6 +291,8 @@ impl RfaApp {
             adsb_selected: None,
             pager: None,
             pager_search: String::new(),
+            remote: None,
+            remote_search: String::new(),
             last_adsb_home: None,
             last_sa: None,
             last_wireless: None,
@@ -326,7 +330,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|remote|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -505,6 +509,7 @@ impl RfaApp {
             Mode::Catv => self.s.catv.lock_freq,
             Mode::Adsb => crate::adsb::FREQ,
             Mode::Pager => self.s.pager.freq,
+            Mode::Remote => self.s.remote.freq,
             _ => self.s.channel_freq,
         }
     }
@@ -833,6 +838,10 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.pager = st.pager.clone(),
         }
+        match (&st.remote, &self.remote) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.remote = st.remote.clone(),
+        }
         let cal = self.sa_cal();
         match (&st.sa_time, &self.sa_time) {
             (Some(n), Some(o)) if n.serial == o.serial => {}
@@ -956,6 +965,11 @@ impl RfaApp {
                 self.ensure_channel_in_band();
                 return;
             }
+            Mode::Remote => {
+                self.s.remote.freq = f;
+                self.ensure_channel_in_band();
+                return;
+            }
             _ => {}
         }
         self.s.channel_freq = f;
@@ -1063,6 +1077,13 @@ impl RfaApp {
         let center = self.s.source.frequency as f64;
         let (lo, hi) = self.s.mode.passband(self.s.width(self.s.mode));
         let margin = rate * 0.45;
+        if self.s.mode == Mode::Remote {
+            // 2 MHz wide: as much of it as the source can receive, evenly around the channel
+            if (ch - center).abs() > (margin - hi).max(1_000.0) {
+                self.s.source.frequency = ch as u64;
+            }
+            return;
+        }
         if ch + lo < center - margin || ch + hi > center + margin {
             // put the channel a quarter of the band away from the centre (off the DC spike)
             let nf = (ch - rate / 4.0).max(0.0);
@@ -1122,7 +1143,11 @@ impl RfaApp {
         }
         // snap to the step grid, then move n steps (integer division truncates down)
         let step = self.s.step(self.s.mode) as i64;
-        let now = if self.s.mode == Mode::Pager { self.s.pager.freq } else { self.s.channel_freq };
+        let now = match self.s.mode {
+            Mode::Pager => self.s.pager.freq,
+            Mode::Remote => self.s.remote.freq,
+            _ => self.s.channel_freq,
+        };
         let f = (now as i64 / step + n as i64) * step;
         self.set_channel(f.max(0) as u64);
     }
@@ -1991,7 +2016,7 @@ impl eframe::App for RfaApp {
             && matches!(
                 self.s.mode,
                 Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv
-                    | Mode::Adsb | Mode::Pager
+                    | Mode::Adsb | Mode::Pager | Mode::Remote
             );
         self.lab_follow();
         if info_wanted {
@@ -2010,6 +2035,11 @@ impl eframe::App for RfaApp {
                 egui::Panel::right("info-adsb")
                     .default_size(700.0)
                     .min_size(420.0)
+                    .show(ui, |ui| self.info_panel(ui));
+            } else if self.s.mode == Mode::Remote {
+                egui::Panel::right("info-remote")
+                    .default_size(560.0)
+                    .min_size(340.0)
                     .show(ui, |ui| self.info_panel(ui));
             } else if self.s.mode == Mode::Pager {
                 egui::Panel::right("info-pager")

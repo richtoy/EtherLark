@@ -33,10 +33,12 @@ pub enum Mode {
     Adsb,
     /// Pager messages: FLEX (P2000) and POCSAG
     Pager,
+    /// Remote controls around 433 MHz (and 315, 390, 868 MHz)
+    Remote,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 15] = [
+    pub const ALL: [Mode; 16] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -52,6 +54,7 @@ impl Mode {
         Mode::Catv,
         Mode::Adsb,
         Mode::Pager,
+        Mode::Remote,
     ];
     /// What the Wi-Fi / Bluetooth decoder receives in this mode, if anything.
     pub fn wireless(self) -> Option<crate::wireless::Mode> {
@@ -78,6 +81,7 @@ impl Mode {
             Mode::Catv => "CATV",
             Mode::Adsb => "ADS-B",
             Mode::Pager => "PAGER",
+            Mode::Remote => "REMOTE",
         }
     }
     pub fn description(self) -> &'static str {
@@ -105,6 +109,7 @@ impl Mode {
             }
             Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
+            Mode::Remote => "Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells",
         }
     }
     /// Demodulator input rate.
@@ -119,6 +124,7 @@ impl Mode {
             Mode::Wifi | Mode::Bt | Mode::Catv => 20_000_000,
             Mode::Adsb => 2_400_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
+            Mode::Remote => 2_400_000,
         }
     }
     pub fn width_range(self) -> (u32, u32) {
@@ -137,6 +143,7 @@ impl Mode {
             Mode::Catv => (4_000_000, 4_000_000),
             Mode::Adsb => (1_000_000, 1_000_000),
             Mode::Pager => (7_000, 7_000),
+            Mode::Remote => (1_000_000, 1_000_000),
         }
     }
     pub fn default_width(self) -> u32 {
@@ -154,6 +161,7 @@ impl Mode {
             Mode::Catv => 4_000_000,
             Mode::Adsb => 1_000_000,
             Mode::Pager => 7_000,
+            Mode::Remote => 1_000_000,
         }
     }
     pub fn tune_steps(self) -> &'static [u32] {
@@ -172,6 +180,7 @@ impl Mode {
             Mode::Catv => &[250_000, 1_000_000, 8_000_000],
             Mode::Adsb => &[1_000_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
+            Mode::Remote => &[10_000, 100_000, 1_000_000],
         }
     }
     pub fn default_step(self) -> u32 {
@@ -190,6 +199,7 @@ impl Mode {
             Mode::Catv => 8_000_000,
             Mode::Adsb => 1_000_000,
             Mode::Pager => 12_500,
+            Mode::Remote => 100_000,
         }
     }
     /// The channel's extent relative to the channel frequency, for the spectrum overlay
@@ -199,7 +209,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager => (-w, w),
+            | Mode::Adsb | Mode::Pager | Mode::Remote => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -472,6 +482,8 @@ pub struct Settings {
     pub adsb: AdsbConfig,
     /// PAGER mode
     pub pager: PagerConfig,
+    /// REMOTE mode
+    pub remote: RemoteConfig,
 }
 
 /// Settings of the source that a mode replaces while it is on.
@@ -552,6 +564,22 @@ pub struct PagerConfig {
 impl Default for PagerConfig {
     fn default() -> Self {
         Self { freq: crate::pager::CHANNELS[0].1, cover: false }
+    }
+}
+
+/// Settings for the REMOTE mode.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemoteConfig {
+    /// middle of the band that is watched, Hz
+    pub freq: u64,
+    /// show blocks instead of codes and serial numbers
+    pub cover: bool,
+}
+
+impl Default for RemoteConfig {
+    fn default() -> Self {
+        Self { freq: crate::remote::CHANNELS[0].1, cover: false }
     }
 }
 
@@ -882,6 +910,7 @@ impl Default for Settings {
             catv: CatvConfig::default(),
             adsb: AdsbConfig::default(),
             pager: PagerConfig::default(),
+            remote: RemoteConfig::default(),
             sa: SaConfig::default(),
         }
     }

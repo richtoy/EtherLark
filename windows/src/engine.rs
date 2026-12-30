@@ -94,7 +94,7 @@ pub enum Cmd {
     Catv(crate::catv::Action),
     /// ADS-B mode: where the antenna is (degrees), if known.
     AdsbHome(Option<(f64, f64)>),
-    /// ADS-B / PAGER: forget everything received.
+    /// ADS-B / PAGER / REMOTE: forget everything received.
     DecoderReset,
 }
 
@@ -184,6 +184,8 @@ pub struct Status {
     pub adsb: Option<crate::adsb::AdsbStatus>,
     /// PAGER mode: the messages
     pub pager: Option<crate::pager::PagerStatus>,
+    /// REMOTE mode: the presses
+    pub remote: Option<crate::remote::RemoteStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
     pub rds: Option<RdsStation>,
     pub rds_stats: RdsStats,
@@ -270,10 +272,13 @@ struct Worker {
     catv: Option<crate::catv::Controller>,
     /// overflow count at the previous block, to tell the CATV capture about dropped blocks
     catv_overflows: u64,
-    /// ADS-B and PAGER decoders (created on the first block in those modes)
+    /// ADS-B, PAGER and REMOTE decoders (created on the first block in those modes)
     adsb: Option<crate::adsb::Receiver>,
     adsb_home: Option<(f64, f64)>,
     pager: Option<crate::pager::Receiver>,
+    remote: Option<crate::remote::Receiver>,
+    /// sample rate that `remote` was made for
+    remote_rate: u32,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
     rds: Option<RdsDecoder>,
     dab: DabReceiver,
@@ -350,6 +355,8 @@ impl Worker {
             adsb: None,
             adsb_home: None,
             pager: None,
+            remote: None,
+            remote_rate: 0,
             rds: None,
             dab: DabReceiver::new(),
             spectrum: SpectrumProcessor::new(8192, 3),
@@ -499,12 +506,14 @@ impl Worker {
                         self.dab.release();
                         self.status.lock().dab = None;
                     }
-                    // what these two received is gone when their mode is left
+                    // what these received is gone when their mode is left
                     self.adsb = None;
                     self.pager = None;
+                    self.remote = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
+                    st.remote = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -622,9 +631,11 @@ impl Worker {
             Cmd::DecoderReset => {
                 self.adsb = None;
                 self.pager = None;
+                self.remote = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
+                st.remote = None;
             }
             Cmd::Analyzer(p) => {
                 if let Some(a) = self.sa.as_mut() {
@@ -866,6 +877,20 @@ impl Worker {
                     let rx = self.pager.get_or_insert_with(crate::pager::Receiver::new);
                     if let Some(s) = rx.process(&self.bb) {
                         self.status.lock().pager = Some(s);
+                        (self.repaint)();
+                    }
+                }
+            }
+            Mode::Remote => {
+                let offset = p.channel_freq as f64 - center;
+                if offset.abs() < rate / 2.0 {
+                    if self.remote_rate != blk.rate {
+                        self.remote = None;
+                        self.remote_rate = blk.rate;
+                    }
+                    let rx = self.remote.get_or_insert_with(Default::default);
+                    if let Some(s) = rx.process(&blk.samples, rate, p.channel_freq as f64, offset) {
+                        self.status.lock().remote = Some(s);
                         (self.repaint)();
                     }
                 }

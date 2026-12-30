@@ -7,6 +7,7 @@ pub mod info;
 pub mod lab;
 pub mod microscope;
 pub mod pager;
+pub mod remote;
 pub mod side;
 pub mod spectrum;
 pub mod stations;
