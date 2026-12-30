@@ -472,8 +472,8 @@ pub mod tests {
         stream.write_all(&f)
     }
 
-    /// Reads the app's commands until it closes.
-    fn commands(mut stream: TcpStream) -> Vec<String> {
+    /// Reads the app's commands until it closes. Tells `first` when there is one.
+    fn commands(mut stream: TcpStream, first: Sender<()>) -> Vec<String> {
         let mut out = Vec::new();
         loop {
             let mut h = [0u8; 6];
@@ -484,6 +484,7 @@ pub mod tests {
             stream.read_exact(&mut d).unwrap();
             d.iter_mut().enumerate().for_each(|(i, b)| *b ^= h[2 + (i & 3)]);
             out.push(String::from_utf8(d).unwrap());
+            let _ = first.send(());
         }
     }
 
@@ -501,7 +502,11 @@ pub mod tests {
             }
             s.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n").unwrap();
             let reader = s.try_clone().unwrap();
-            let r = std::thread::spawn(move || commands(reader));
+            let (tx, first) = crossbeam_channel::unbounded();
+            let r = std::thread::spawn(move || commands(reader, tx));
+            // like a real one, it answers the login. Answering before reading it could lose it: on Windows
+            // a connection closed with unread data takes what is on its way the other way with it
+            first.recv_timeout(Duration::from_secs(3)).unwrap();
             text(&mut s, intro.as_bytes()).unwrap();
             for k in (0u32..3).chain(5..200) {
                 let mut m = b"SND\x08".to_vec();
