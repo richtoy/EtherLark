@@ -13,6 +13,7 @@ pub mod pager;
 pub mod playback;
 pub mod receivers;
 pub mod remote;
+pub mod sensor;
 pub mod side;
 pub mod slow;
 pub mod spectrum;

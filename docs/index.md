@@ -89,7 +89,7 @@ This video shows RF Analyzer, the app that Etherlark is based on.
 
 See [Decoders of This Fork](./decoders.md) for what each one needs, and for the
 modes that are [only on the PC](./windows-modes.md): aircraft, airband
-list, pagers, remote controls, smart home radio, slow signals, cable TV, spectrum analyser, test signals and the
+list, pagers, remote controls, weather and tyre sensors, smart home radio, slow signals, cable TV, spectrum analyser, test signals and the
 Microscope.
 
 ### New in RF Analyzer 2.3

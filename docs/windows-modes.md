@@ -16,6 +16,7 @@ below, and each section links to the full description on GitHub.
 | [Airband List](#airband-list) | Air stations around you by name |
 | [Pagers](#pagers) | Pager messages |
 | [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
+| [Weather and Tyre Sensors](#weather-and-tyre-sensors) | Weather stations and tyre pressure sensors nearby |
 | [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
 | [Slow Signals](#slow-signals) | Signals with symbols of a second to minutes |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
@@ -83,6 +84,21 @@ codes.
 [![The spectrum, and a list of button presses with type, button and code](assets/windows/rfa-remote.jpg)](assets/windows/rfa-remote.jpg)
 
 *The codes in this picture are made up.*
+
+---
+
+## Weather and Tyre Sensors
+
+Shows what wireless weather stations around you measure: temperature, humidity, wind,
+rain and more. It also shows the pressure and temperature that the sensors in car tyres
+send. It knows about 100 weather sensors and 40 types of tyre sensor, at 433, 868 and
+315 MHz. It only receives.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sensor-mode-weather-stations-and-tyre-sensors)
+
+[![The spectrum, and a list of weather and tyre sensors with their values](assets/windows/rfa-sensor.jpg)](assets/windows/rfa-sensor.jpg)
+
+*The sensors in this picture are made up.*
 
 ---
 
