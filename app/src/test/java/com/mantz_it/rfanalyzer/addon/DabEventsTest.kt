@@ -1,8 +1,10 @@
 package com.mantz_it.rfanalyzer.addon
 
 import com.mantz_it.rfanalyzer.addon.dab.DabChannels
+import com.mantz_it.rfanalyzer.addon.dab.DabEnsembleEntry
 import com.mantz_it.rfanalyzer.addon.dab.DabEvents
 import com.mantz_it.rfanalyzer.addon.dab.DabState
+import com.mantz_it.rfanalyzer.addon.dab.mergeScan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,6 +12,23 @@ import org.junit.Test
 
 /** The native DAB receiver's events (dab_bridge.cpp) folded into the DAB screens' state. */
 class DabEventsTest {
+    @Test
+    fun scanKeepsMissedEnsembles() {
+        fun ens(ch: String, services: Int) =
+            DabEnsembleEntry(ch, DabChannels.byName(ch)!!.frequencyHz, "Ensemble $ch", 1, List(services) { "Station" })
+        fun show(l: List<DabEnsembleEntry>) = l.map { Triple(it.channel, it.services.size, it.missed) }
+        val first = listOf(ens("7D", 16), ens("12C", 12))
+        // 7D missed, 12C heard with one station more, 5A new
+        val second = mergeScan(first, listOf(ens("5A", 9), ens("12C", 13)), complete = true)
+        assertEquals(listOf(Triple("5A", 9, false), Triple("7D", 16, true), Triple("12C", 13, false)), show(second))
+        // heard again: no longer marked
+        val third = mergeScan(second, first, complete = true)
+        assertEquals(listOf(Triple("5A", 9, true), Triple("7D", 16, false), Triple("12C", 12, false)), show(third))
+        // stopped after 5A: nothing is marked that wasn't
+        val stopped = mergeScan(first, listOf(ens("5A", 9)), complete = false)
+        assertEquals(listOf(Triple("5A", 9, false), Triple("7D", 16, false), Triple("12C", 12, false)), show(stopped))
+    }
+
     @Test
     fun parsesFlatJson() {
         val o = DabEvents.parseFlatJson("""{"t":"dls","text":"Now: \"Hit\" é\\x","n":-12,"f":1.5,"b":true,"z":null}""")!!

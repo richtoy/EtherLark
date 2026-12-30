@@ -170,10 +170,16 @@ private fun ChannelPicker(s: DabState) {
                 Text("Found ensembles", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 scan.found.forEach { e ->
                     DropdownMenuItem(
-                        text = { Text("${e.channel} · ${e.label} (${e.services.size})") },
+                        // grey: found by an earlier scan, but not heard by the last one
+                        text = { Text("${e.channel} · ${e.label} (${e.services.size})",
+                            color = if (e.missed) MaterialTheme.colorScheme.outline else Color.Unspecified) },
                         onClick = { open = false; DabChannels.byName(e.channel)?.let { LocalDab.tuneToChannel(it) } },
                     )
                 }
+                if (!scan.running && scan.found.any { it.missed }) DropdownMenuItem(
+                    text = { Text("Forget the ones not heard", color = MaterialTheme.colorScheme.primary) },
+                    onClick = { LocalDab.forgetMissed() },
+                )
                 HorizontalDivider()
             }
             DabChannels.bandIII.forEach { ch ->
