@@ -184,6 +184,7 @@ unsafe extern "C" fn rx_callback(t: *mut HackrfTransfer) -> c_int {
             raw,
             frequency: ctx.freq.load(Ordering::Relaxed),
             rate: ctx.rate.load(Ordering::Relaxed),
+            jumped: false,
         };
         if ctx.tx.send(blk).is_err() {
             ctx.ok.store(false, Ordering::Relaxed);

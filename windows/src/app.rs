@@ -69,6 +69,8 @@ pub struct RfaApp {
     pub running: bool,
     pub error: Option<String>,
     pub description: String,
+    /// pause, jump and loop, while an IQ file plays
+    pub playback: Option<Arc<crate::source::file::Playback>>,
     pub gains: Vec<i32>,
     pub channel_db: f32,
     pub squelch_open: bool,
@@ -230,6 +232,7 @@ impl RfaApp {
             running: false,
             error: None,
             description: String::new(),
+            playback: None,
             gains: Vec::new(),
             channel_db: -150.0,
             squelch_open: true,
@@ -331,7 +334,7 @@ impl RfaApp {
     }
 
     /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|remote|off] [--freq HZ|97.3M]
-    /// [--dab-channel 12C] [--start] [--microscope]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
+    /// [--dab-channel 12C] [--start] [--microscope | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let mut start = false;
@@ -373,6 +376,14 @@ impl RfaApp {
                 }
                 "--start" => start = true,
                 "--microscope" => self.microscope.open = true,
+                "--microscope-file" => {
+                    if let Some(p) = next {
+                        let threshold = self.s.wireless.threshold_db;
+                        let path = std::path::Path::new(&p);
+                        self.microscope.open_recording(path, &self.s.source, threshold);
+                        i += 1;
+                    }
+                }
                 "--scan" => {
                     self.auto_scans = next.as_deref().and_then(|x| x.parse().ok()).unwrap_or(1);
                     self.auto_next_at = 3.0;
@@ -786,6 +797,7 @@ impl RfaApp {
         // the error is consumed (shown once in the status bar)
         st.error = None;
         self.description = st.description.clone();
+        self.playback = st.playback.clone();
         self.gains = st.gains.clone();
         self.channel_db = st.channel_db;
         self.squelch_open = st.squelch_open;
@@ -2006,6 +2018,9 @@ impl eframe::App for RfaApp {
             )
             .show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        if self.playback.is_some() {
+            egui::Panel::bottom("playback").show(ui, |ui| self.playback_bar(ui));
+        }
         if self.s.show_side_panel {
             egui::Panel::left("side")
                 .default_size(340.0)

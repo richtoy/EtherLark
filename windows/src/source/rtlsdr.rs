@@ -290,6 +290,7 @@ unsafe extern "C" fn rx_callback(buf: *mut u8, len: u32, ctx: *mut c_void) {
         raw,
         frequency: c.freq.load(Ordering::Relaxed),
         rate: c.rate.load(Ordering::Relaxed),
+        jumped: false,
     };
     if c.tx.send(blk).is_err() {
         // receiver gone: end streaming
