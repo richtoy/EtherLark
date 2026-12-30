@@ -5,7 +5,7 @@
 //!            UI ◀──────────────────── SensorStatus when something changed ◀────────────────────────────────────┘
 //! ```
 //!
-//! Every 0.3 s the last second is looked at as a whole. Rounds overlap, so that a message is complete in at
+//! Every 0.4 s the last second is looked at as a whole. Rounds overlap, so that a message is complete in at
 //! least one of them.
 //!
 //! **Which sensor is it?** Every decoder gets every signal. Each result says how many bits had to be right
@@ -29,7 +29,7 @@ use radio::Train;
 
 /// Seconds looked at in one round, and between rounds.
 const WINDOW: f64 = 1.1;
-const STEP: f64 = 0.3;
+const STEP: f64 = 0.4;
 /// The band that is watched: this far to either side, Hz.
 pub const REACH: f64 = 1_000_000.0;
 /// Faster sources are brought down to this rate first.
@@ -99,11 +99,34 @@ pub struct Reading {
 }
 
 impl Reading {
+    /// The measured values as text: what, and how much. The same everywhere, so that window and command line agree.
+    pub fn values(&self) -> Vec<(&'static str, String)> {
+        let mut v = Vec::new();
+        let mut add = |what, x: Option<String>| v.extend(x.map(|x| (what, x)));
+        // bar as on a pump
+        add("pressure", self.tyre_kpa.map(|x| format!("{:.2} bar", x / 100.0)));
+        add("temperature", self.temperature.map(|x| format!("{x:.1} °C")));
+        add("humidity", self.humidity.map(|x| format!("{x:.0} %")));
+        add("wind", self.wind.map(|x| format!("{x:.1} m/s")));
+        add("gusts", self.gust.map(|x| format!("{x:.1} m/s")));
+        add("from", self.direction.map(|x| format!("{} ({x:.0}°)", compass(x))));
+        add("rain counter", self.rain.map(|x| format!("{x:.1} mm")));
+        add("air pressure", self.air_hpa.map(|x| format!("{x:.0} hPa")));
+        add("UV index", self.uv.map(|x| format!("{x:.1}")));
+        add("light", self.lux.map(|x| format!("{x:.0} lux")));
+        v
+    }
     /// Takes over what the other one says and this one doesn't: some sensors send their values in turns.
     fn fill(&mut self, old: &Reading) {
         macro_rules! keep { ($($f:ident),*) => { $( if self.$f.is_none() { self.$f = old.$f; } )* } }
         keep!(temperature, humidity, wind, gust, direction, rain, air_hpa, uv, lux, tyre_kpa, battery_low);
     }
+}
+
+/// The nearest of sixteen directions
+fn compass(degrees: f32) -> &'static str {
+    const NAMES: [&str; 16] = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+    NAMES[(degrees / 22.5).round() as usize % 16]
 }
 
 /// A sensor with its latest values.
@@ -120,8 +143,7 @@ pub struct Sensor {
     pub fsk: bool,
     /// transmissions heard (repeats count once)
     pub heard: u32,
-    /// seconds of signal: first and last time
-    pub first: f64,
+    /// seconds of signal when it was last heard
     pub last: f64,
     /// time of day it was last heard
     pub clock: String,
@@ -299,7 +321,6 @@ impl Receiver {
             level_db: t.level_db,
             fsk: t.fsk,
             heard: 1,
-            first: h.at,
             last: h.at,
             clock: clock(),
             reading: h.reading,

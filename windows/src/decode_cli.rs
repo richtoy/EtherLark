@@ -1,7 +1,7 @@
-//! ADS-B, pager, smart home and remote control reception without a window, for tests and comparisons. Receive only.
+//! ADS-B, pager, smart home, remote control, weather and tyre sensor reception without a window, for tests and comparisons. Receive only.
 //!
 //! ```text
-//! etherlark --decode adsb|pager|home|remote [--rtl | --hackrf | --file F] [--seconds N] [--freq 169.65M]
+//! etherlark --decode adsb|pager|home|remote|sensor [--rtl | --hackrf | --file F] [--seconds N] [--freq 169.65M]
 //!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
 //!           [--record file]
 //! ```
@@ -12,7 +12,7 @@
 //!
 //! `--list` prints one line per ADS-B message (hexadecimal), as other decoders do. Pager texts
 //! and the codes of remotes are only counted unless `--show-text` is given: they can hold personal
-//! data, or open a door. For the same reason the addresses of smart home devices are replaced by letters unless `--show-addresses` is given;
+//! data, or open a door. The numbers of tyre sensors are left out in the same way: each belongs to one car. For the same reason the addresses of smart home devices are replaced by letters unless `--show-addresses` is given;
 //! `--list` then prints every packet, and `--headers` adds the first bytes of each frame, with
 //! addresses as they were sent.
 //!
@@ -22,7 +22,7 @@ use crate::app::fmt_hz;
 use crate::dsp::resampler::Channelizer;
 use crate::settings::{SourceConfig, SourceKind};
 use crate::ui::freq::parse_frequency;
-use crate::{adsb, home, pager, remote, source};
+use crate::{adsb, home, pager, remote, sensor, source};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -44,6 +44,7 @@ enum Decoder {
     Home(home::Receiver, home::HomeStatus),
     Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
     Remote { offset: f64, freq: f64, rx: remote::Receiver, last: remote::RemoteStatus },
+    Sensor { offset: f64, freq: f64, rx: sensor::Receiver, last: sensor::SensorStatus },
 }
 
 fn decode(args: &[String]) -> Result<(), String> {
@@ -51,16 +52,18 @@ fn decode(args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
     let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
     let what = value("--decode").unwrap_or("");
-    if !["adsb", "pager", "home", "remote"].contains(&what) {
-        return Err("--decode needs adsb, pager, home or remote".into());
+    if !["adsb", "pager", "home", "remote", "sensor"].contains(&what) {
+        return Err("--decode needs adsb, pager, home, remote or sensor".into());
     }
     let is_adsb = what == "adsb";
     let is_remote = what == "remote";
+    let is_sensor = what == "sensor";
     let is_home = what == "home";
     let freq = match value("--freq") {
         Some(f) => parse_frequency(f).ok_or("--freq: not a frequency")?,
         None if is_adsb => adsb::FREQ,
         None if is_remote => remote::CHANNELS[0].1,
+        None if is_sensor => sensor::CHANNELS[0].1,
         None if is_home => home::FREQ,
         None => pager::CHANNELS[0].1,
     };
@@ -74,10 +77,10 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut cfg = SourceConfig {
         kind,
         // pagers: keep the receiver's own carrier out of the channel
-        frequency: if is_adsb || is_home || is_remote { freq } else { freq - 300_000 },
+        frequency: if is_adsb || is_home || is_remote || is_sensor { freq } else { freq - 300_000 },
         sample_rate: match (kind, is_adsb || is_home) {
             (SourceKind::HackRf, true) => 4_000_000,
-            (SourceKind::HackRf, false) if !is_remote => 2_000_000,
+            (SourceKind::HackRf, false) if !is_remote && !is_sensor => 2_000_000,
             _ => 2_400_000,
         },
         ppm: num("--ppm", 0.0)? as i32,
@@ -99,6 +102,8 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Adsb(adsb::Receiver::new(rate), Default::default())
     } else if is_remote {
         Decoder::Remote { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
+    } else if is_sensor {
+        Decoder::Sensor { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
     } else if is_home {
         Decoder::Home(home::Receiver::new(rate), Default::default())
     } else {
@@ -110,7 +115,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -138,6 +143,11 @@ fn decode(args: &[String]) -> Result<(), String> {
                 }
             }
             Decoder::Remote { offset, freq, rx, last } => {
+                if let Some(s) = rx.process(x, rate as f64, *freq, *offset) {
+                    *last = s;
+                }
+            }
+            Decoder::Sensor { offset, freq, rx, last } => {
                 if let Some(s) = rx.process(x, rate as f64, *freq, *offset) {
                     *last = s;
                 }
@@ -195,6 +205,7 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
         Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
         Decoder::Remote { last, .. } => remote_report(last, flag("--show-text")),
+        Decoder::Sensor { last, .. } => sensor_report(last, flag("--show-text")),
     }
     Ok(())
 }
@@ -346,5 +357,29 @@ fn remote_report(s: &remote::RemoteStatus, show: bool) {
                 m.also
             );
         }
+    }
+}
+
+fn sensor_report(s: &sensor::SensorStatus, show: bool) {
+    println!("{} transmissions, last heard first", s.received);
+    for x in &s.sensors {
+        let r = &x.reading;
+        // the number of a tyre sensor belongs to one car
+        let hide = x.kind == sensor::Kind::Tyre && !show;
+        println!(
+            "{:8.2} s  {:.3} MHz {:6.1} dBFS {}  {} ({}), heard {}, {} right bits, number {}{}{}{}",
+            x.last,
+            x.freq_hz / 1e6,
+            x.level_db,
+            if x.fsk { "FSK" } else { "OOK" },
+            x.name,
+            x.used,
+            x.heard,
+            r.check,
+            if hide { "hidden".into() } else { r.id.map_or("-".into(), |v| format!("{v:X}")) },
+            r.channel.map_or(String::new(), |c| format!(", channel {c}")),
+            r.values().iter().map(|(what, v)| format!(", {what} {v}")).collect::<String>(),
+            if x.also.is_empty() { String::new() } else { format!("; also fits {:?}", x.also) }
+        );
     }
 }

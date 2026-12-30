@@ -19,6 +19,7 @@ band plans and online station lists are in the Android app only.
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells | any |
+| [SENSOR](#sensor-mode-weather-stations-and-tyre-sensors) | Weather stations and tyre pressure sensors at 433, 868 and 315 MHz | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -39,7 +40,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, HOME mode, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, the airband list,
 opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -663,6 +664,65 @@ Nord Ice, PPA, Prastel and Treadmill.
 
 </details>
 
+### SENSOR mode (weather stations and tyre sensors)
+
+Shows what wireless weather sensors and the pressure sensors in car tyres send. It only receives.
+
+1. Choose **SENSOR** and a frequency: **433** (most weather stations and tyre sensors in Europe), **868**
+   (newer weather stations) or **315** MHz (tyre sensors in America and Japan). The app watches 1 MHz to
+   either side. That takes a sample rate of 2.4 MS/s; with less, the band is narrower.
+2. Wait. A weather sensor sends every 15 to 90 seconds. Most tyre sensors send about once a minute
+   while the car drives, and hardly ever when it stands still.
+3. Hold the mouse pointer over a value to see it in other units, such as psi or km/h.
+4. **Weather** and **Tyres** choose what is shown, and the search box finds a type or number.
+
+[![SENSOR mode with made-up sensors](../docs/assets/windows/rfa-sensor.jpg)](../docs/assets/windows/rfa-sensor.jpg)
+
+*(The sensors in this picture are made up.)*
+
+**Which one is mine?** Compare the values with your own display. Weather sensors choose a new number when
+the battery is changed. The *channel* is the position of the switch in the battery compartment.
+**Rain** is a counter that only goes up: today's rain is the difference with this morning.
+
+**One signal, several names.** Many shops sell the same sensor under different names. Some types have a
+short checksum, or none. Those are shown only after they are heard twice, with the others that fit
+behind *Could also be*. Pressures are above the air around, as on a pump. For some car makes, the scale
+is only known roughly.
+
+**Tyre sensors and privacy.** The number of a tyre sensor never changes, so it can tell that a certain
+car passed by. The app keeps numbers in memory only, forgets a tyre sensor after ten minutes, and
+writes nothing to a file. **Cover numbers** hides them, for example in a screenshot. An IQ
+recording does contain them.
+
+<details>
+<summary><b>All types</b></summary>
+
+Types with a \* were tested with signals made by our own tests only, not with a real recording.
+
+- **Weather, 433 MHz:** Alecto V1 (thermometer, rain, wind), Alecto WS-1200, Ambient F007TH, Ambient TX-8300,
+  Auriol AFT 77 B2, AFW2A1, AHFL and HG02832, Baldr rain gauge\*, Bresser 3CH (old and new), Cotech 36-7959,
+  Digitech XC-0324, Ecowitt WH53, EMOS E6016\*, its rain gauge, E6018\* and TTX201, Eurochron, Eurochron EFTH-800, Fine Offset
+  WH2, WH2A, WH5, WH0530, WH1050, WH1080 and WH3080, Geevon TX16-3 and TX19-1\*, GT-WT-02, GT-WT-03, Hideki,
+  Hyundai WS Senzor, inFactory, Kedsum, LaCrosse TX3/TX4/TX7\*, TX22U, TX141, WS-2310\*, WS-3600 and WS7000,
+  Nexus, Opus XT300 (soil), Oregon Scientific (22 types; the THGR810, PCR800, UV800 and some others\*),
+  Philips AJ3650, Prologue, Rubicson, Rubicson 48942, Sainlogic SA8\*, Springfield (soil), TFA Drop, TFA Pool,
+  TFA Twin Plus, TFA 30.3225\*, Telldus, ThermoPro TP11, TP12 and TX2C, Vauno EN8822C, WT450.
+- **Weather, 868 MHz (some also at 433):** Bresser 5-in-1, 6-in-1, 7-in-1\* and lightning\*, Davis Vantage,
+  Ecowitt WH25, WH31, WH32, WH40, WH41, WH51, WH65, WN20, WN34, WN38, WS68\*, WS69, WS80\*, WS85\* and WS90,
+  Emax and Vevor\*, LaCrosse TX22U, TX29 and TX35, TFA 30.3151, TFA 30.3196, TFA Marbella, ThermoPro TX7B.
+  The old Fine Offset WH24 looks the same as the WH65, but its wind and rain values come out too low.
+- **Tyres:** Abarth (VDO TG1C), Airpuxem\*, AVE\*, BMW Gen 2/3\*, BMW and Audi Gen 4/5, Careud, Citroën (VDO), EezTire,
+  EGQ Q85, Ford (VDO), Gear Hive, Honda (TRW), Hyundai (VDO)\*, Hyundai Elantra (TRW), Jansite TY02S, Solar\* and TY588,
+  Jeep (Continental), Kia (TRW)\*, Mercedes Sprinter, Nissan, Porsche\*, Renault, Renault 0435R\*, Schrader (GG4,
+  GM, SMD3MA4, BMW, motorcycles, FSK), Sefis M3, SmarTire, SP372, Steelmate, Toyota (Pacific PMV-107J and
+  PMV-C210), truck sensors, TRW GQ4-70T\*, TyreGuard 400, valve caps with a solar display, Zeepin.
+
+</details>
+
+The formats were learnt from [rtl_433](https://github.com/merbanan/rtl_433) (GPL-2.0-or-later) and its many
+contributors. The code is our own, written in Rust, and so are its tests. The recordings of that project
+were used for a private check only.
+
 ### HOME mode (smart home radio at 868 MHz)
 
 Many European smart home devices don't use Wi-Fi but a radio of their own at 868 MHz. This mode
@@ -721,14 +781,14 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 </details>
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote|sensor] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|pager|home|remote` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|pager|home|remote|sensor` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
-texts and the codes of remotes are only counted, unless you add `--show-text`, and the addresses of
+texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
 smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.

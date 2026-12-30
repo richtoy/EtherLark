@@ -35,12 +35,14 @@ pub enum Mode {
     Pager,
     /// Remote controls around 433 MHz (and 315, 390, 868 MHz)
     Remote,
+    /// Weather stations and tyre pressure sensors at 433, 868 and 315 MHz
+    Sensor,
     /// Smart home radio around 868 MHz: Z-Wave and Tado (RTL-SDR or HackRF)
     Home,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 17] = [
+    pub const ALL: [Mode; 18] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -57,6 +59,7 @@ impl Mode {
         Mode::Adsb,
         Mode::Pager,
         Mode::Remote,
+        Mode::Sensor,
         Mode::Home,
     ];
     /// What the Wi-Fi / Bluetooth decoder receives in this mode, if anything.
@@ -85,6 +88,7 @@ impl Mode {
             Mode::Adsb => "ADS-B",
             Mode::Pager => "PAGER",
             Mode::Remote => "REMOTE",
+            Mode::Sensor => "SENSOR",
             Mode::Home => "HOME",
         }
     }
@@ -113,6 +117,7 @@ impl Mode {
             }
             Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
+            Mode::Sensor => "Weather stations and tyre pressure sensors at 433, 868 and 315 MHz",
             Mode::Remote => "Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells",
             Mode::Home => "Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom",
         }
@@ -130,6 +135,7 @@ impl Mode {
             Mode::Adsb => 2_400_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
             Mode::Remote => 2_400_000,
+            Mode::Sensor => 2_400_000,
             Mode::Home => 2_400_000,
         }
     }
@@ -150,6 +156,7 @@ impl Mode {
             Mode::Adsb => (1_000_000, 1_000_000),
             Mode::Pager => (7_000, 7_000),
             Mode::Remote => (1_000_000, 1_000_000),
+            Mode::Sensor => (1_000_000, 1_000_000),
             Mode::Home => (830_000, 830_000),
         }
     }
@@ -169,6 +176,7 @@ impl Mode {
             Mode::Adsb => 1_000_000,
             Mode::Pager => 7_000,
             Mode::Remote => 1_000_000,
+            Mode::Sensor => 1_000_000,
             Mode::Home => 830_000,
         }
     }
@@ -189,6 +197,7 @@ impl Mode {
             Mode::Adsb => &[1_000_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
             Mode::Remote => &[10_000, 100_000, 1_000_000],
+            Mode::Sensor => &[10_000, 100_000, 1_000_000],
             Mode::Home => &[1_000_000],
         }
     }
@@ -209,6 +218,7 @@ impl Mode {
             Mode::Adsb => 1_000_000,
             Mode::Pager => 12_500,
             Mode::Remote => 100_000,
+            Mode::Sensor => 100_000,
             Mode::Home => 1_000_000,
         }
     }
@@ -219,7 +229,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote => (-w, w),
+            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -494,6 +504,8 @@ pub struct Settings {
     pub pager: PagerConfig,
     /// REMOTE mode
     pub remote: RemoteConfig,
+    /// SENSOR mode
+    pub sensor: SensorConfig,
     /// HOME mode
     pub home: HomeConfig,
     /// The airband window
@@ -594,6 +606,25 @@ pub struct RemoteConfig {
 impl Default for RemoteConfig {
     fn default() -> Self {
         Self { freq: crate::remote::CHANNELS[0].1, cover: false }
+    }
+}
+
+/// Settings for the SENSOR mode.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SensorConfig {
+    /// middle of the band that is watched, Hz
+    pub freq: u64,
+    /// show blocks instead of the numbers of tyre sensors
+    pub cover: bool,
+    /// show weather stations, tyre sensors
+    pub weather: bool,
+    pub tyres: bool,
+}
+
+impl Default for SensorConfig {
+    fn default() -> Self {
+        Self { freq: crate::sensor::CHANNELS[0].1, cover: false, weather: true, tyres: true }
     }
 }
 
@@ -954,6 +985,7 @@ impl Default for Settings {
             adsb: AdsbConfig::default(),
             pager: PagerConfig::default(),
             remote: RemoteConfig::default(),
+            sensor: SensorConfig::default(),
             home: HomeConfig::default(),
             airband: Default::default(),
             sa: SaConfig::default(),

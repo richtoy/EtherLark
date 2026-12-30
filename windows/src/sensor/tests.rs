@@ -1037,6 +1037,13 @@ fn the_best_one() {
     assert_eq!((jeep[0].name, &jeep[0].also[..]), ("VDO Citroën", &["Continental Jeep"][..]));
 }
 
+#[test]
+fn values_as_text() {
+    let r = Reading { temperature: Some(-0.4), direction: Some(355.0), tyre_kpa: Some(220.4), ..Default::default() };
+    let v: Vec<String> = r.values().into_iter().map(|(a, b)| format!("{a} {b}")).collect();
+    assert_eq!(v, ["pressure 2.20 bar", "temperature -0.4 °C", "from N (355°)"]);
+}
+
 /// Broken frames are not believed: every single wrong bit is noticed by a type with a CRC.
 #[test]
 fn one_wrong_bit() {
@@ -1047,6 +1054,55 @@ fn one_wrong_bit() {
         bad.0[k] = !bad.0[k];
         assert!(decode(&train(usual(&bad), FSK)).iter().all(|h| h.name != "Renault"), "bit {k}");
     }
+}
+
+/// Writes a recording with invented sensors, for trying the window: `SENSOR_DEMO` is the folder.
+#[test]
+#[ignore = "writes a file"]
+fn demo_recording() {
+    let rate = 2_400_000.0;
+    let ford = |id: i64, raw: i64, celsius: i64| usual(&m().n(id, 32).n(raw, 8).n(celsius + 56, 8).n(0x44, 8).with_sum());
+    let cotech = |wind: i64| {
+        let d = m().n(0xC, 4).n(0x5B, 8).n(0, 4).n(wind, 8).n(wind + 17, 8).n(225, 8).n(0, 4).n(126, 12).n(0, 4).n(fahrenheit(74) + 400, 12).n(83, 8).n(5200, 16).n(8, 8);
+        manchester(&hex("014").and(&d.with_crc(0x31, 0xC0)), 500.0)
+    };
+    let mut senders = Vec::new();
+    for k in 0..6 {
+        let t = k as f64 * 5.0;
+        senders.extend([
+            (-80_000.0, t + 0.3, 0.10, OOK, nexus(0x9C, 214 + k)),
+            (30_000.0, t + 1.2, 0.16, OOK, cotech(30 + 3 * k)),
+            (-20_000.0, t + 2.1, 0.08, FSK, ford(0x1234_5601, 134, 19)),
+            (15_000.0, t + 2.5, 0.07, FSK, ford(0x1234_5602, 133, 20)),
+            (-5_000.0, t + 2.9, 0.09, FSK, ford(0x1234_5603, 126, 18)),
+            (110_000.0, t + 3.6, 0.05, OOK, fine(m().n(0xFF, 8).and(&m().n(4, 4).n(0x3D, 8).n(0x800 | 23, 12).n(91, 8).with_crc(0x31, 0)))),
+        ]);
+    }
+    let iq = on_air(rate, 30.0, 0.012, &senders);
+    let bytes: Vec<u8> = iq.iter().flat_map(|x| [x.re, x.im]).map(|x| (x * 127.5 + 127.5).clamp(0.0, 255.0) as u8).collect();
+    std::fs::write(std::path::Path::new(&std::env::var("SENSOR_DEMO").unwrap()).join("sensors_433920000Hz_2400000sps.cu8"), bytes).unwrap();
+}
+
+/// How long a busy second takes to decode. Run it in a release build.
+#[test]
+#[ignore = "measures time"]
+fn speed() {
+    let bytes = std::fs::read(std::path::Path::new(&std::env::var("SENSOR_DEMO").unwrap()).join("sensors_433920000Hz_2400000sps.cu8")).unwrap();
+    let iq: Vec<C32> = bytes[..2 * 24_000_000].chunks_exact(2).map(|b| C32::new(b[0] as f32 / 127.5 - 1.0, b[1] as f32 / 127.5 - 1.0)).collect();
+    let mut rx = Receiver::default();
+    let t = std::time::Instant::now();
+    let n = receive(&mut rx, &iq, 2.4e6).received;
+    println!("{n} transmissions, {:.0} % of real time", t.elapsed().as_secs_f64() * 10.0);
+    let part = &iq[..2_640_000];
+    let t = std::time::Instant::now();
+    let found = radio::find(part, 2.4e6, 1e6).len();
+    println!("find {found}: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let t = std::time::Instant::now();
+    let trains = radio::trains(part, 2.4e6, 1e6, 0.0);
+    println!("trains {}: {:.0} ms", trains.len(), t.elapsed().as_secs_f64() * 1e3);
+    let t = std::time::Instant::now();
+    trains.iter().for_each(|t| drop(decode(t)));
+    println!("decode: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
 }
 
 /// Private check with recordings outside the repository: `SENSOR_FILES` is a list of files, one per line.

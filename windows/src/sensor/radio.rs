@@ -11,12 +11,10 @@
 //! ```
 
 use crate::dsp::C32;
-use crate::dsp::filters::{DecimFirC, design_lowpass};
-use crate::dsp::resampler::Channelizer;
 use crate::remote::pulse::Pulse;
 use rustfft::FftPlanner;
 
-/// Highest sample rate of one signal: 2.5 µs per sample.
+/// Lowest sample rate of one signal: 2.5 µs per sample. The real one is the band's, divided by a whole number.
 pub const RATE: f64 = 400_000.0;
 /// One-sided filter widths, Hz.
 const NARROW: f64 = 28_000.0;
@@ -27,6 +25,14 @@ const MOST: usize = 6;
 const APART: f64 = 40_000.0;
 const APART_FSK: f64 = 95_000.0;
 
+/// Preparing a transform of this size takes longer than doing it, so they are kept.
+fn plan(n: usize, back: bool) -> std::sync::Arc<dyn rustfft::Fft<f32>> {
+    static PLANS: std::sync::Mutex<Option<FftPlanner<f32>>> = std::sync::Mutex::new(None);
+    let mut plans = PLANS.lock().unwrap_or_else(|e| e.into_inner());
+    let plans = plans.get_or_insert_with(FftPlanner::new);
+    if back { plans.plan_fft_inverse(n) } else { plans.plan_fft_forward(n) }
+}
+
 /// Finds signals that come and go. Returns their distance from the centre in Hz, strongest first.
 pub fn find(iq: &[C32], rate: f64, reach: f64) -> Vec<f64> {
     // bins of 2 to 4 kHz
@@ -35,7 +41,7 @@ pub fn find(iq: &[C32], rate: f64, reach: f64) -> Vec<f64> {
     if count < 20 {
         return Vec::new();
     }
-    let fft = FftPlanner::<f32>::new().plan_fft_forward(n);
+    let fft = plan(n, false);
     let window: Vec<f32> = (0..n).map(|k| 0.5 - 0.5 * (std::f32::consts::TAU * k as f32 / n as f32).cos()).collect();
     // power by time, one row per bin
     let mut power = vec![0f32; n * count];
@@ -86,6 +92,58 @@ pub struct Train {
     pub level_db: f32,
 }
 
+/// The spectrum of the whole piece. Every signal in it is cut out of this one, which is much faster than filtering
+/// the band again for each: the band has six times as many samples.
+struct Band {
+    spectrum: Vec<C32>,
+    /// samples in the piece; the rest up to the size of the spectrum is silence
+    len: usize,
+    rate: f64,
+    /// the band has this many times the rate of a channel
+    divide: usize,
+    back: std::sync::Arc<dyn rustfft::Fft<f32>>,
+}
+
+impl Band {
+    fn new(iq: &[C32], rate: f64) -> Self {
+        let divide = ((rate / RATE) as usize).max(1);
+        // sizes that only have the factors 2, 3 and 5 are the fast ones
+        let small = (iq.len().div_ceil(divide)..)
+            .find(|n| {
+                let mut n = *n;
+                for f in [2, 3, 5] {
+                    while n % f == 0 {
+                        n /= f;
+                    }
+                }
+                n == 1
+            })
+            .unwrap_or(1);
+        let mut spectrum = iq.to_vec();
+        spectrum.resize(small * divide, C32::default());
+        plan(spectrum.len(), false).process(&mut spectrum);
+        Self { spectrum, len: iq.len(), rate, divide, back: plan(small, true) }
+    }
+
+    /// What lies within `width` Hz of `offset`, moved to 0 Hz.
+    fn cut(&self, offset: f64, width: f64) -> Vec<C32> {
+        let (big, small) = (self.spectrum.len() as i64, self.spectrum.len() / self.divide);
+        let bin = self.rate / big as f64;
+        let middle = (offset / bin).round() as i64;
+        let mut out = vec![C32::default(); small];
+        // a soft edge, 20 kHz wide, so that pulses keep their shape
+        let last = (((width + 20_000.0) / bin) as i64).min(small as i64 / 2 - 1);
+        for k in -last..=last {
+            let beyond = ((k as f64 * bin).abs() - width) / 20_000.0;
+            let gain = if beyond <= 0.0 { 1.0 } else { (beyond.min(1.0) * std::f64::consts::FRAC_PI_2).cos().powi(2) };
+            out[k.rem_euclid(small as i64) as usize] = self.spectrum[(middle + k).rem_euclid(big) as usize] * (gain / big as f64) as f32;
+        }
+        self.back.process(&mut out);
+        out.truncate(self.len / self.divide);
+        out
+    }
+}
+
 /// One signal, filtered.
 struct Channel {
     iq: Vec<C32>,
@@ -98,14 +156,9 @@ struct Channel {
 }
 
 impl Channel {
-    fn new(iq: &[C32], rate: f64, offset: f64, width: f64, reach_ms: usize) -> Self {
-        let own = RATE.min(rate);
-        let mut ch = Channelizer::new(rate, own, (own * 0.45).min(150_000.0));
-        ch.set_offset(offset);
-        let mut wide = Vec::new();
-        ch.process(iq, &mut wide);
-        let mut out = Vec::new();
-        DecimFirC::new(design_lowpass(own, width, 20_000.0, 95), 1).process(&wide, &mut out);
+    fn new(band: &Band, offset: f64, width: f64, reach_ms: usize) -> Self {
+        let own = band.rate / band.divide as f64;
+        let out = band.cut(offset, width);
         let size: Vec<f32> = out.iter().map(|x| x.norm()).collect();
         let mut sorted = size.clone();
         let fifth = sorted.len() / 5;
@@ -167,37 +220,55 @@ impl Channel {
 
 /// All pulse trains in a piece of the band that starts at `start` seconds.
 pub fn trains(iq: &[C32], rate: f64, reach: f64, start: f64) -> Vec<Train> {
-    let mut out = Vec::new();
-    let mut wide_done: Vec<f64> = Vec::new();
+    let mut found: Vec<(f64, bool)> = Vec::new();
     for offset in find(iq, rate, reach) {
-        // ---- carrier on and off
-        let ch = Channel::new(iq, rate, offset, NARROW, 12);
-        let x: Vec<f32> = ch.size.iter().enumerate().map(|(k, s)| if ch.level(k) > 0.0 { s / ch.level(k) - 0.5 } else { -0.5 }).collect();
-        let runs = Channel::runs(&x, 20e-6 * ch.rate as f32);
-        let mut pulses = ch.pulses(&runs, 0, start);
-        // cut off by the block
-        if pulses.first().is_some_and(|p| p.on) {
-            pulses.remove(0);
-        }
-        if pulses.last().is_some_and(|p| p.on) {
-            pulses.pop();
-        }
-        let top = ch.peak.iter().copied().fold(1e-6, f32::max);
-        out.push(Train { freq: offset, fsk: false, pulses, level_db: 20.0 * top.log10() });
-
-        // ---- two frequencies
-        if wide_done.iter().any(|f| (f - offset).abs() < APART_FSK) {
-            continue;
-        }
-        wide_done.push(offset);
-        fsk(iq, rate, offset, start, &mut out);
+        // One look for two frequencies covers both of them.
+        let wide = !found.iter().any(|f| f.1 && (f.0 - offset).abs() < APART_FSK);
+        found.push((offset, wide));
     }
-    out
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let band = &Band::new(iq, rate);
+    // every signal on a processor core of its own
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = found
+            .into_iter()
+            .map(|(offset, wide)| {
+                s.spawn(move || {
+                    let mut out = vec![ook(band, offset, start)];
+                    if wide {
+                        fsk(band, offset, start, &mut out);
+                    }
+                    out
+                })
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
+    })
 }
 
-fn fsk(iq: &[C32], rate: f64, offset: f64, start: f64, out: &mut Vec<Train>) {
+/// Carrier on and off
+fn ook(band: &Band, offset: f64, start: f64) -> Train {
+    let ch = Channel::new(band, offset, NARROW, 12);
+    let x: Vec<f32> = ch.size.iter().enumerate().map(|(k, s)| if ch.level(k) > 0.0 { s / ch.level(k) - 0.5 } else { -0.5 }).collect();
+    let runs = Channel::runs(&x, 20e-6 * ch.rate as f32);
+    let mut pulses = ch.pulses(&runs, 0, start);
+    // cut off by the block
+    if pulses.first().is_some_and(|p| p.on) {
+        pulses.remove(0);
+    }
+    if pulses.last().is_some_and(|p| p.on) {
+        pulses.pop();
+    }
+    let top = ch.peak.iter().copied().fold(1e-6, f32::max);
+    Train { freq: offset, fsk: false, pulses, level_db: 20.0 * top.log10() }
+}
+
+/// Two frequencies
+fn fsk(band: &Band, offset: f64, start: f64, out: &mut Vec<Train>) {
     // The strongest frequency is one of the two, so the middle can be 60 kHz away: first look, then centre.
-    let mut ch = Channel::new(iq, rate, offset, 120_000f64.min(rate * 0.4), 0);
+    let mut ch = Channel::new(band, offset, 120_000f64.min(band.rate * 0.4), 0);
     let mut sum = (0.0, 0.0);
     for b in bursts(&ch) {
         let step: Vec<f32> = (b.0 + 1..b.1).map(|k| (ch.iq[k] * ch.iq[k - 1].conj()).arg()).collect();
@@ -210,7 +281,7 @@ fn fsk(iq: &[C32], rate: f64, offset: f64, start: f64, out: &mut Vec<Train>) {
         return;
     }
     let centre = offset + sum.0 / sum.1 * ch.rate / std::f64::consts::TAU;
-    ch = Channel::new(iq, rate, centre, WIDE.min(rate * 0.35), 0);
+    ch = Channel::new(band, centre, WIDE.min(band.rate * 0.35), 0);
     for (a, b) in bursts(&ch) {
         // frequency by the phase step from sample to sample
         let step: Vec<f32> = (a + 1..b).map(|k| (ch.iq[k] * ch.iq[k - 1].conj()).arg()).collect();

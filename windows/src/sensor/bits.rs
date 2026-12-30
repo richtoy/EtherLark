@@ -198,10 +198,6 @@ impl Slice {
 pub fn crc8(b: &[u8], poly: u8, start: u8) -> u8 {
     crate::remote::protocols::crc8(b, poly, start)
 }
-/// CRC with 8 bits, lowest bit first.
-pub fn crc8_low(b: &[u8], poly: u8, start: u8) -> u8 {
-    b.iter().fold(start, |crc, b| (0..8).fold(crc ^ b, |c, _| if c & 1 != 0 { c >> 1 ^ poly } else { c >> 1 }))
-}
 /// CRC with 16 bits, highest bit first.
 pub fn crc16(b: &[u8], poly: u16, start: u16) -> u16 {
     b.iter().fold(start, |crc, &b| (0..8).fold(crc ^ (b as u16) << 8, |c, _| if c & 0x8000 != 0 { c << 1 ^ poly } else { c << 1 }))
@@ -293,7 +289,6 @@ mod tests {
         // published check values for the text "123456789"
         let t = b"123456789";
         assert_eq!(crc8(t, 0x07, 0), 0xF4);
-        assert_eq!(crc8_low(t, 0x8C, 0), 0xA1);
         assert_eq!(crc16(t, 0x1021, 0), 0x31C3);
         assert_eq!(crc16(t, 0x8005, 0), 0xFEE8);
         assert_eq!(crc7(t, 0x09, 0), 0x75);
