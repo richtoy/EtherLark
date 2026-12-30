@@ -586,7 +586,7 @@ Decoded, of simulated frames at 2.4 Msps (signal over the noise in 100 kHz):
 |---|---|---|---|---|
 | Tado | 8 of 10 | 10 | 10 | 10 |
 | Z-Wave 9.6 and 40 kbit/s | 18 of 20 | 19 | 20 | 20 |
-| Z-Wave 100 kbit/s | 3 of 10 | 9 | 10 | 10 |
+| Z-Wave 100 kbit/s | 1 of 10 | 7 | 10 | 10 |
 
 The Tado format was measured from the author's own devices. Z-Wave follows the public standard
 ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
