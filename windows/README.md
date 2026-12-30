@@ -16,6 +16,7 @@ Android app and several modes of its own.
 | [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
+| [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
@@ -517,15 +518,73 @@ texts, numbers and group calls) were also decoded with
 
 </details>
 
+### HOME mode (smart home radio at 868 MHz)
+
+Many European smart home devices don't use Wi-Fi but a radio of their own at 868 MHz. This mode
+shows which of them talk, when, to whom and how strong they are. An RTL-SDR is enough.
+
+| Channel | Used by |
+|---|---|
+| 868.33 MHz | Tado heating, the classic range (not Tado X, which uses Thread at 2.4 GHz) |
+| 868.40 MHz | Z-Wave at 9.6 and 40 kbit/s |
+| 869.85 MHz | Z-Wave at 100 kbit/s |
+
+1. Choose **HOME** and press **Start**. The app receives all three channels at once and sets the
+   sample rate and gains; your earlier settings come back when you leave the mode.
+2. Wait, or use a device: switch a Z-Wave lamp, or change the temperature in the Tado app. Most of
+   these devices are silent for minutes at a time.
+3. Click a device to give it a name and to see only its packets.
+
+[![HOME mode with made-up devices: channels, time line, device table and packets](docs/rfa-home.jpg)](docs/rfa-home.jpg)
+
+*(The devices in this picture are made up.)*
+
+- **Time line**: the last 30 seconds, a line per device. Blue is a message, green its confirmation,
+  orange a wake-up call.
+- **Wake-up call**: a radiator valve sleeps to save its battery and listens for a moment, once a second
+  for Tado. To reach it, the bridge sends a row of short calls that count down to the message.
+- **Repeated** and **Confirmed**: a sender that hears no confirmation sends again. Many repeats point to
+  a device with poor reception. A weak confirmation may also be missed here, by your antenna.
+- **Transmitting**: the share of the time a device is on the air. In most of this band the European
+  rules allow 1 % or less.
+
+**What it doesn't show.** The contents of messages. Tado and newer Z-Wave devices encrypt them; older
+Z-Wave devices don't, and then the mode names the kind of command (switch, meter, battery) but not
+what it says, because the neighbours' homes are on these channels too. Nothing is saved except the
+names you give. **Cover addresses** replaces the addresses for a screenshot.
+
+<details>
+<summary><b>How the receiver works, and what was measured</b></summary>
+
+All of these signals are 2-FSK: the carrier jumps between two frequencies, 20 to 29 kHz to either side.
+Every frame starts with an alternating pattern and a fixed mark. The receiver looks for that mark
+wherever a signal rises above the noise, reads the bytes behind it, and accepts the frame if
+its checksum is right. The slow Z-Wave speeds have a checksum of only one byte, so a network is shown
+from its second frame on.
+
+Decoded, of simulated frames at 2.4 Msps (signal over the noise in 100 kHz):
+
+| | 8 dB | 10 dB | 12 dB | 14 dB |
+|---|---|---|---|---|
+| Tado | 8 of 10 | 10 | 10 | 10 |
+| Z-Wave 9.6 and 40 kbit/s | 18 of 20 | 19 | 20 | 20 |
+| Z-Wave 100 kbit/s | 3 of 10 | 9 | 10 | 10 |
+
+The Tado format was measured from the author's own devices. Z-Wave follows the public standard
+ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
+
+</details>
+
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`.
 
-`--decode adsb|pager` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|pager|home` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
-texts are only counted, unless you add `--show-text`.
+texts are only counted, unless you add `--show-text`, and the addresses of
+smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 

@@ -156,7 +156,7 @@ pub struct Seen {
     pub frames: u64,
     pub messages: u64,
     pub repeats: u64,
-    /// messages that wanted a confirmation, and those that got one
+    /// messages that wanted a confirmation, and those that got one; repeats don't count again
     pub asked: u64,
     pub confirmed: u64,
     /// seconds on the air
@@ -338,11 +338,13 @@ impl Receiver {
                     && o.sequence == p.sequence
                     && p.from.is_none_or(|a| o.to == To::One(a))
             });
+            // of a message that was sent several times, one confirmation counts
+            let counted = i.is_some_and(|i| st.packets.iter().take(40).any(|o| o.confirmed && same_message(o, &st.packets[i])));
             if let Some(o) = i.map(|i| &mut st.packets[i]) {
-                if !o.confirmed {
-                    o.confirmed = true;
+                if !o.confirmed && !counted {
                     confirms = o.from;
                 }
+                o.confirmed = true;
                 if let (None, To::One(a)) = (p.from, o.to) {
                     p.network = o.network;
                     p.from = Some(a);
@@ -351,10 +353,7 @@ impl Receiver {
             }
         } else if p.class == Class::Message && p.sequence.is_some() {
             p.repeat = st.packets.iter().take(40).any(|o| {
-                recent(o, REPEAT_S)
-                    && o.network == p.network
-                    && o.class == Class::Message
-                    && (o.from, o.to, o.sequence, o.bytes, o.kind) == (p.from, p.to, p.sequence, p.bytes, p.kind)
+                recent(o, REPEAT_S) && same_message(o, &p)
             });
         }
 
@@ -374,7 +373,7 @@ impl Receiver {
             if p.class == Class::Message {
                 d.messages += 1;
                 d.repeats += p.repeat as u64;
-                d.asked += p.ack_wanted as u64;
+                d.asked += (p.ack_wanted && !p.repeat) as u64;
             }
         }
         if let To::One(a) = p.to {
@@ -397,6 +396,12 @@ impl Receiver {
         st.packets.push_front(p);
         st.packets.truncate(KEEP);
     }
+}
+
+/// The same message, sent once more?
+fn same_message(o: &Packet, p: &Packet) -> bool {
+    let key = |p: &Packet| (p.system, p.network, p.class, p.from, p.to, p.sequence, p.bytes, p.kind);
+    key(o) == key(p)
 }
 
 fn recent_same(o: &Packet, p: &Packet) -> bool {
@@ -629,8 +634,9 @@ pub mod tests {
         for k in 0..5u8 {
             for speed in 0..3 {
                 let fast = speed == 2;
-                let ask = zwave::tests::frame(0xC0DE_0001, 1, [0x41, k], 7, &[0x25, 1, 0xFF], fast);
-                let ack = zwave::tests::frame(0xC0DE_0001, 7, [0x03, k], 1, &[], fast);
+                let seq = 3 * k + speed as u8; // the same number would be a repeat, also at another speed
+                let ask = zwave::tests::frame(0xC0DE_0001, 1, [0x41, seq], 7, &[0x25, 1, 0xFF], fast);
+                let ack = zwave::tests::frame(0xC0DE_0001, 7, [0x03, seq], 1, &[], fast);
                 for f in [ask, ack] {
                     list.push(Burst::zwave(t, &f, speed));
                     t += list.last().unwrap().seconds() + gap;
@@ -701,6 +707,22 @@ pub mod tests {
         assert!(s.packets[0].repeat && !s.packets[1].repeat && !s.packets[1].confirmed);
     }
 
+    /// The confirmation got lost, so the message is sent again.
+    #[test]
+    fn repeated_message_counts_once() {
+        let ask = zwave::tests::frame(5, 3, [0x41, 9], 4, &[0x80, 2], true);
+        let ack = zwave::tests::frame(5, 4, [0x03, 9], 3, &[], true);
+        for confirmed_twice in [false, true] {
+            let mut list = vec![Burst::zwave(0.1, &ask, 2), Burst::zwave(0.2, &ask, 2), Burst::zwave(0.21, &ack, 2)];
+            if confirmed_twice {
+                list.push(Burst::zwave(0.11, &ack, 2));
+            }
+            let s = receive(&transmit(&list, 2.4e6, 0.4, 20.0, 7), 2_400_000);
+            let d = &s.devices[0];
+            assert_eq!((d.messages, d.repeats, d.asked, d.confirmed), (2, 1, 1, 1));
+        }
+    }
+
     /// Ten seconds of noise: nothing may appear.
     #[test]
     fn noise_gives_nothing() {
@@ -749,7 +771,7 @@ pub mod tests {
             say(Burst::zwave(0.0, &zwave::tests::frame(0xC0DE_0001, 1, [0x03, k & 15], node, &[], speed == 2), speed), 0.8);
         }
         let iq = transmit(&list, 2.4e6, 32.0, 26.0, 4);
-        let raw: Vec<u8> = iq.iter().flat_map(|x| [x.re, x.im]).map(|v| (v * 40.0 + 127.5).round().clamp(0.0, 255.0) as u8).collect();
+        let raw: Vec<u8> = iq.iter().flat_map(|x| [x.re, x.im]).map(|v| (v * 12.0 + 127.5).round().clamp(0.0, 255.0) as u8).collect();
         std::fs::write(format!("{dir}/demo_{FREQ}Hz_2400000sps.cu8"), raw).unwrap();
     }
 

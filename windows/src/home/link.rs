@@ -56,7 +56,6 @@ pub struct Frame {
     /// begin and end, seconds of signal
     pub start: f64,
     pub end: f64,
-    pub level_db: f32,
     pub snr_db: f32,
     /// where the transmitter's middle frequency was found, Hz
     pub freq: f64,
@@ -229,7 +228,6 @@ impl Link {
                 bytes,
                 start: begin / self.rate,
                 end: end / self.rate,
-                level_db,
                 snr_db: level_db - noise,
                 freq: self.freq + m.offset as f64,
                 deviation: m.deviation.abs(),
