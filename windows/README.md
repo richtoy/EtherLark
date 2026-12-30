@@ -18,6 +18,7 @@ band plans and online station lists are in the Android app only.
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
+| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -38,7 +39,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: HOME mode, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, HOME mode, the airband list,
 opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -601,6 +602,67 @@ texts, numbers and group calls) were also decoded with
 
 </details>
 
+### REMOTE mode (433 MHz remote controls)
+
+Shows what remote controls send when a button is pressed: which type it is, the button, the serial
+number and the code. It only receives; it can't send or copy a remote.
+
+1. Choose **REMOTE** and a frequency: **433** (most remotes in Europe), **868**, **315** or **390** MHz.
+   The app watches 1 MHz to either side, so there is no need to tune exactly. That takes a sample
+   rate of 2.4 MS/s; with less, the band is narrower.
+2. Press a button on a remote. Repeats of one press are shown as one line with a count.
+3. If nothing appears, look at the spectrum: a remote close by can overload the receiver. Turn the
+   gain down, or go a few metres away.
+4. **Cover codes** hides codes and serial numbers, for example in a screenshot.
+
+[![REMOTE mode with made-up codes](../docs/assets/windows/rfa-remote.jpg)](../docs/assets/windows/rfa-remote.jpg)
+
+*(The codes in this picture are made up.)*
+
+**One signal, several names.** Many remotes use nearly the same pulses and have no checksum. The app
+shows the type that fits best, and the others behind *Could also be*. Signals that it does not
+know are listed as *Unknown* with their pulse lengths.
+
+**Fixed and rolling codes.** With a fixed code, every press is the same. With a **rolling code**, each
+press is different, and part of it is encrypted. The app shows the readable part and leaves the
+encrypted part as it is: it contains no manufacturer keys.
+
+**Treat codes like keys.** They can be your neighbour's too. The app keeps the last 300 presses in
+memory only: it writes them to no file, and they are gone when you leave the mode. An IQ recording
+does contain them.
+
+<details>
+<summary><b>All types</b></summary>
+
+- **Gates and garage doors:** Alutech AT-4N, Allstar Firefly, Ansonic, Beninca ARC, BETT, CAME, CAME Atomo,
+  CAME TWEE, Chamberlain Code, Clemsa, Ditec GOL4, Doitrand, FAAC SLH, FAAC TM, Gate TX, HCS362,
+  Hörmann HSM, KeeLoq, KingGates Stylo 4k, Linear, Linear Delta 3, Marantec, Marantec 24,
+  Mastercode, MegaCode, Nice Flo, Nice Flor-S, V2 Phoenix, PPA, Prastel, Proteco, Revers RB2, Roger,
+  Security+ 1.0 and 2.0, SMC5326, Telcoma Edge
+- **Blinds:** AOK, BelKorn, Dooya, Jarolift, Nero Radio, Nero Sketch, Power Smart, Somfy Telis and
+  Keytis
+- **Sockets, lamps and switches:** Elplast, Feron, Intertechno V3, Legrand, Princeton (PT2262,
+  EV1527), Holtek, Holtek HT12X, Holtek HT6P20B, Dickert MAHS
+- **Alarms, sensors and other:** Doorbell, Freezer, Gangqi, Hay21, Hollarm, Honeywell 5800, Honeywell
+  doorbell, iDo 117/111, Keyfinder 1 and 2, Magellan, Nord Ice, Treadmill 37
+
+</details>
+
+<details>
+<summary><b>Where this comes from and how it was checked</b></summary>
+
+The choice of types, and what is known about their signals, come from the Sub-GHz part of the
+[Flipper Zero Unleashed firmware](https://github.com/DarkFlippers/unleashed-firmware) (GPL-3.0),
+with thanks to its authors. The decoder itself was written for this app.
+
+Its tests make a signal for each type, with uneven pulses and noise, and with invented codes. For
+about 50 types, real recordings from that project were decoded with the same result. The other types
+have only been tested with our own signals: Allstar, BelKorn, Beninca, Chamberlain, Ditec, Doorbell,
+FAAC TM, HCS362, Honeywell 5800, HT6P20B, Jarolift, Keyfinder 1 and 2, the rolling Nero Radio,
+Nord Ice, PPA, Prastel and Treadmill.
+
+</details>
+
 ### HOME mode (smart home radio at 868 MHz)
 
 Many European smart home devices don't use Wi-Fi but a radio of their own at 868 MHz. This mode
@@ -659,14 +721,14 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 </details>
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|pager|home` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|pager|home|remote` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`, with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
-texts are only counted, unless you add `--show-text`, and the addresses of
+texts and the codes of remotes are only counted, unless you add `--show-text`, and the addresses of
 smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet.
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
