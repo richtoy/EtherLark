@@ -63,27 +63,36 @@ pub fn find(iq: &[C32], rate: f64) -> Vec<Frame> {
     let smooth: Vec<f32> = power.windows(5).map(|w| w.iter().sum::<f32>() / 5.0).collect();
     let mut sorted = smooth.clone();
     let (_, noise, _) = sorted.select_nth_unstable_by(smooth.len() / 4, |a, b| a.total_cmp(b));
-    let limit = *noise * 2.0;
-    let mut out = Vec::new();
-    let mut start = None;
-    for (k, p) in smooth.iter().enumerate() {
-        match (*p > limit, start) {
-            (true, None) => start = Some(k),
-            (false, Some(s)) => {
-                start = None;
-                let us = (k - s) as f64 * n as f64 / rate * 1e6;
-                if (FRAME * 0.75..FRAME * 1.5).contains(&us)
-                    && let Some(bytes) = read(&iq[s * n..((k + 5) * n).min(iq.len())], rate)
-                {
-                    // without the edges
-                    let (a, b) = (s + 5, k - 1);
-                    let level = power[a..b].iter().sum::<f32>() / (b - a) as f32;
-                    out.push(Frame { at: (s * n) as f64 / rate, level_db: 10.0 * level.log10(), bytes });
+    // Wi-Fi is often there at the same time and hides the edges of a burst, if one looks just above
+    // the noise. A remote that is stronger than the Wi-Fi stands out at a higher limit.
+    let mut limit = *noise * 2.0;
+    let loudest = smooth.iter().fold(0.0, |a: f32, p| a.max(*p));
+    let mut out: Vec<Frame> = Vec::new();
+    while limit < loudest {
+        let mut start = None;
+        for (k, p) in smooth.iter().enumerate() {
+            match (*p > limit, start) {
+                (true, None) => start = Some(k),
+                (false, Some(s)) => {
+                    start = None;
+                    let us = (k - s) as f64 * n as f64 / rate * 1e6;
+                    let at = (s * n) as f64 / rate;
+                    if (FRAME * 0.75..FRAME * 1.5).contains(&us)
+                        && !out.iter().any(|f| (f.at - at).abs() < FRAME * 1e-6)
+                        && let Some(bytes) = read(&iq[s.saturating_sub(5) * n..((k + 10) * n).min(iq.len())], rate)
+                    {
+                        // without the edges
+                        let (a, b) = (s + 5, k - 1);
+                        let level = power[a..b].iter().sum::<f32>() / (b - a) as f32;
+                        out.push(Frame { at, level_db: 10.0 * level.log10(), bytes });
+                    }
                 }
+                _ => {}
             }
-            _ => {}
         }
+        limit *= 2.0;
     }
+    out.sort_by(|a, b| a.at.total_cmp(&b.at));
     out
 }
 

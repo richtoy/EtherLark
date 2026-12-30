@@ -804,6 +804,31 @@ fn weak_lamp_remote() {
     assert!(out[..3].iter().all(|n| *n >= 36), "{out:?}");
 }
 
+/// A strong press while Wi-Fi is busy most of the time.
+#[test]
+fn lamp_remote_during_wifi() {
+    let rate = 2_400_000.0;
+    let mut rng = Rng(12);
+    let mut iq = Vec::new();
+    while iq.len() < (1.2 * rate) as usize {
+        let (on, off) = (200e-6 + rng.next() * 2e-3, 30e-6 + rng.next() * 300e-6);
+        let amp = 0.01 + rng.next() * 0.04;
+        for (time, amp) in [(on, amp), (off, 0.002)] {
+            iq.extend((0..(time * rate) as usize).map(|_| C32::new((rng.gauss() * amp) as f32, (rng.gauss() * amp) as f32)));
+        }
+    }
+    let bits = lamp::tests::frame([1, 2, 3, 4, 5], 1, 9, 0x34, 0);
+    for n in 0..40 {
+        let (at, mut phase) = (((0.3 + n as f64 * 0.00598) * rate) as usize, 0.0f64);
+        for k in 0..(bits.len() as f64 * 1e-6 * rate) as usize {
+            phase += std::f64::consts::TAU * (10e3 + if bits[(k as f64 / rate * 1e6) as usize] { 273e3 } else { -273e3 }) / rate;
+            iq[at + k] += C32::new(phase.cos() as f32, phase.sin() as f32) * 0.3;
+        }
+    }
+    let found = lamp::find(&iq, rate).len();
+    assert!(found >= 36, "{found}");
+}
+
 #[test]
 fn unknown_signals_are_described() {
     let mut iq = noise(1.5, 0.004, 4);
