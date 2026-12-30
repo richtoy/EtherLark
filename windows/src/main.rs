@@ -21,6 +21,7 @@
 )]
 
 mod adsb;
+mod airband;
 mod app;
 mod audio;
 mod bt_survey;

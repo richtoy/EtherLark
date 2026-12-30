@@ -270,6 +270,17 @@ https://github.com/mutability/dump1090
 GNU General Public License, version 2 or later (GPL version 3 below also applies)
 
 ==========================================================================================
+Air station lists (windows/assets/airband)
+==========================================================================================
+
+ourairports.txt.gz: OurAirports, https://ourairports.com/data/, public domain
+lvnl.csv: Luchtverkeersleiding Nederland (LVNL), AIP Netherlands, https://eaip.lvnl.nl, not copyright
+protected; LVNL is named as the source and does not endorse this program
+milaip.csv: Netherlands Ministry of Defence, MilAIP Netherlands, https://www.ministryofdefence.nl
+Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+Rearranged and shortened. That file stays under this licence.
+
+==========================================================================================
 MinGW-w64 runtime and winpthreads
 ==========================================================================================
 

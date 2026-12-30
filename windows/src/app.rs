@@ -163,6 +163,15 @@ pub struct RfaApp {
     pub fm_scan: Option<crate::fmscan::FmScan>,
     pub fm_scan_status: crate::fmscan::FmScanStatus,
     pub show_fm_window: bool,
+    /// Airband window: what was heard, the rows shown, the watch while it runs, text fields
+    pub airband: crate::airband::Listener,
+    pub airband_rows: crate::airband::Rows,
+    pub airband_watch: Option<crate::airband::Watch>,
+    pub show_airband: bool,
+    /// --airband-watch: start the watch at the first frame
+    pub auto_airband: bool,
+    pub airband_code: String,
+    pub airband_own: (String, String),
     auto_fm_scan: bool,
     audio_retry_at: f64,
     next_settings_check: f64,
@@ -305,6 +314,13 @@ impl RfaApp {
             fm_scan: None,
             fm_scan_status: Default::default(),
             show_fm_window: false,
+            airband: crate::airband::Listener::load(),
+            airband_rows: Default::default(),
+            airband_watch: None,
+            show_airband: false,
+            auto_airband: false,
+            airband_code: String::new(),
+            airband_own: Default::default(),
             auto_fm_scan: false,
             audio_retry_at: 0.0,
             next_settings_check: 0.0,
@@ -369,6 +385,11 @@ impl RfaApp {
                 }
                 "--start" => start = true,
                 "--microscope" => self.microscope.open = true,
+                "--airband" => self.show_airband = true,
+                "--airband-watch" => {
+                    self.show_airband = true;
+                    self.auto_airband = true;
+                }
                 "--scan" => {
                     self.auto_scans = next.as_deref().and_then(|x| x.parse().ok()).unwrap_or(1);
                     self.auto_next_at = 3.0;
@@ -718,6 +739,7 @@ impl RfaApp {
         self.running = false;
         self.scan = None;
         self.scan_state.running = false;
+        self.stop_airband_watch();
     }
 
     pub fn toggle_run(&mut self) {
@@ -853,6 +875,7 @@ impl RfaApp {
         if self.fm_scan.is_some() {
             self.fm_scan_frames(&frames);
         }
+        self.airband_frames(&frames);
         let want_meas = self.tab == SideTab::Measure && self.s.show_side_panel;
         if want_meas {
             let now = self.now();
@@ -1682,6 +1705,9 @@ impl RfaApp {
                     if ui.button("FM stations (scan and presets)").clicked() {
                         self.show_fm_window = true;
                     }
+                    if ui.button("Airband (air stations around you)").clicked() {
+                        self.show_airband = true;
+                    }
                     if ui
                         .button("Microscope (inside a Wi-Fi packet)")
                         .on_hover_text("Shows step by step how the app decodes a Wi-Fi packet. Works without a radio.")
@@ -1795,6 +1821,7 @@ impl RfaApp {
             split: self.s.display.split,
             squelch_db: None,
             dab_label,
+            labels: self.airband_labels(),
             sa,
         };
         for a in self.view.show(ui, &p) {
@@ -1950,6 +1977,7 @@ impl eframe::App for RfaApp {
             self.start_fm_scan();
         }
         self.fm_scan_step();
+        self.airband_step();
         if self.fm_scan.is_some() || self.auto_fm_scan {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
@@ -2035,6 +2063,13 @@ impl eframe::App for RfaApp {
     }
 
     fn on_exit(&mut self) {
+        if self.airband_watch.is_some() {
+            // the settings hold the watch's frequency and rate: put back the user's
+            self.stop_airband_watch();
+            self.next_settings_check = 0.0;
+            self.autosave_settings();
+        }
+        self.airband.save(f64::INFINITY);
         self.engine.send(Cmd::Stop);
         std::thread::sleep(std::time::Duration::from_millis(150));
     }

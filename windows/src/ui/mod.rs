@@ -1,4 +1,5 @@
 pub mod adsb;
+pub mod airband;
 pub mod analyzer;
 pub mod catv;
 pub mod colormap;
