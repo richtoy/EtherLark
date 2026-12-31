@@ -80,6 +80,11 @@ impl Signal {
         }
     }
 
+    /// The newest block after the filter, for the Microscope. Its last sample is just before [`Self::end`].
+    pub fn filtered(&self) -> &[C32] {
+        &self.filtered
+    }
+
     /// Position just after the newest sample.
     pub fn end(&self) -> f64 {
         (self.first + self.sum.len() as u64 - 1) as f64
@@ -154,32 +159,4 @@ pub struct Match {
 /// The bits of a number as a pattern, highest first.
 pub fn pattern(bits: u64, n: usize) -> Vec<i8> {
     (0..n).rev().map(|i| if bits >> i & 1 == 1 { 1 } else { -1 }).collect()
-}
-
-#[cfg(test)]
-pub mod tests {
-    use super::*;
-    use crate::adsb::demod::tests::Rng;
-
-    /// FM signal at `rate` from frequencies per symbol, with noise at an SNR measured in the
-    /// ±7 kHz channel. `ppm`: error of the sender's clock.
-    pub fn modulate(symbols: &[(f64, f64)], rate: f64, offset: f64, snr_db: f64, seed: u64) -> Vec<C32> {
-        let mut rng = Rng(seed);
-        let sigma = (10f64.powf(-snr_db / 10.0) * rate / 14_000.0 / 2.0).sqrt();
-        let (mut out, mut phase, mut time, mut f) = (Vec::new(), 0.0f64, 0.0, 0.0);
-        // real transmitters round the edges a little: a one-pole filter of 4 kHz
-        let k = 1.0 - (-std::f64::consts::TAU * 4000.0 / rate).exp();
-        for &(freq, seconds) in symbols {
-            time += seconds;
-            while (out.len() as f64) < time * rate {
-                f += k * (freq - f);
-                phase += std::f64::consts::TAU * (f + offset) / rate;
-                out.push(C32::new(
-                    (phase.cos() + sigma * rng.gauss()) as f32,
-                    (phase.sin() + sigma * rng.gauss()) as f32,
-                ));
-            }
-        }
-        out
-    }
 }

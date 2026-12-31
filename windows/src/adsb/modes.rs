@@ -305,20 +305,21 @@ fn squawk(v: u32) -> u16 {
     1000 * digit(1, 3, 5) + 100 * digit(7, 9, 11) + 10 * digit(0, 2, 4) + digit(8, 10, 12)
 }
 
+/// Fills in the checksum (XOR `overlay`) of a message built by a test or the Microscope's example.
+pub fn seal(m: &mut [u8], overlay: u32) {
+    let n = m.len();
+    m[n - 3..].fill(0);
+    let c = (syndrome(m) ^ overlay).to_be_bytes();
+    m[n - 3..].copy_from_slice(&c[1..]);
+}
+
 #[cfg(test)]
 pub mod tests {
+    pub use super::seal;
     use super::*;
 
     pub fn hex(s: &str) -> Vec<u8> {
         (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
-    }
-
-    /// Fills in the checksum (XOR `overlay`) of a message built by a test.
-    pub fn seal(m: &mut [u8], overlay: u32) {
-        let n = m.len();
-        m[n - 3..].fill(0);
-        let c = (syndrome(m) ^ overlay).to_be_bytes();
-        m[n - 3..].copy_from_slice(&c[1..]);
     }
 
     // The messages below are the worked examples of "The 1090 Megahertz Riddle".

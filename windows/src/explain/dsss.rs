@@ -57,7 +57,13 @@ pub fn story(x: &[C32], start: usize, noise_db: f32, threshold_db: f32, at: f64)
     let slow = f.rate_kbps <= 2000;
     let mbps = f.rate_kbps as f32 / 1000.0;
 
-    let mut pages = vec![super::arrival(&x[begin - before..end], US, "Wi-Fi packet", whole, signal, noise_db, threshold_db)];
+    let mut pages = vec![super::arrival(
+        &x[begin - before..end],
+        Unit::us(US as f64 * 1e6),
+        "Wi-Fi packet",
+        whole,
+        &Arrival { signal_db: signal, noise_db, threshold_db: Some(threshold_db) },
+    )];
 
     // ---- the chips
     let n = 12 * 22;

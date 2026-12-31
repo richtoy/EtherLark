@@ -18,10 +18,14 @@
 //! * Whatever could tell who somebody is goes through [`secret`], so that a switch can hide it for
 //!   screenshots.
 
+pub mod adsb;
 pub mod arrow;
 pub mod bluetooth;
 pub mod dsss;
+pub mod fsk;
 pub mod mac;
+pub mod noise;
+pub mod pager;
 
 use crate::dsp::C32;
 use crate::freeze::Frozen;
@@ -361,6 +365,9 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "AM: a test tone", modes: &[Mode::Am], make: Some(arrow::am_example) },
     Example { name: "Single sideband: two tones", modes: &[Mode::Usb, Mode::Lsb], make: Some(arrow::ssb_example) },
     Example { name: "Morse code", modes: &[Mode::Cw], make: Some(arrow::morse_example) },
+    Example { name: "Aircraft (ADS-B)", modes: &[Mode::Adsb], make: Some(adsb::example) },
+    Example { name: "Pager message (POCSAG)", modes: &[], make: Some(pager::pocsag_example) },
+    Example { name: "Pager message (FLEX, as P2000)", modes: &[Mode::Pager], make: Some(pager::flex_example) },
 ];
 
 /// What the app was receiving when the signal was frozen.
@@ -390,15 +397,22 @@ pub fn live(mode: Mode) -> bool {
     matches!(mode, Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Lsb | Mode::Usb | Mode::Cw | Mode::Lab)
 }
 
+/// Does the mode forget what it received when it is left? Then the Microscope has to do the same.
+pub fn forgets(mode: Mode) -> bool {
+    matches!(mode, Mode::Pager | Mode::Remote | Mode::Sensor | Mode::Home | Mode::Ism)
+}
+
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    live(mode) || matches!(mode, Mode::Bt)
+    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Pager)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
 pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
     match l.mode {
         Mode::Bt => bluetooth::find(f),
+        Mode::Adsb => adsb::find(f),
+        Mode::Pager => pager::find(f, l.channel),
         m if live(m) => arrow::look(f, l).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -487,30 +501,58 @@ pub fn frequency(z: &[C32], rate: f32, lag: usize) -> Vec<f32> {
     (0..z.len()).map(|i| if i < lag { 0.0 } else { (z[i] * z[i - lag].conj()).arg() * k }).collect()
 }
 
-/// The first page about a short signal: it rises out of the noise. `x` has a little from before it;
-/// `per_us`: samples per µs.
-pub fn arrival(x: &[C32], per_us: usize, what: &str, long_us: f32, signal_db: f32, noise_db: f32, threshold_db: f32) -> Page {
-    let step = (x.len() / 600).max(per_us);
+/// A unit of time that suits a signal.
+#[derive(Clone, Copy)]
+pub struct Unit {
+    pub name: &'static str,
+    /// "that took 5 ..."
+    pub words: &'static str,
+    /// samples in it
+    pub samples: f32,
+}
+
+impl Unit {
+    pub fn us(rate: f64) -> Self {
+        Self { name: "µs", words: "millionths of a second", samples: (rate / 1e6) as f32 }
+    }
+    pub fn ms(rate: f64) -> Self {
+        Self { name: "ms", words: "thousandths of a second", samples: (rate / 1e3) as f32 }
+    }
+}
+
+/// How a signal rises out of the noise. Powers in dB.
+pub struct Arrival {
+    pub signal_db: f32,
+    pub noise_db: f32,
+    /// what the app asks for, above the noise. None: it decides otherwise.
+    pub threshold_db: Option<f32>,
+}
+
+/// The first page about a short signal: it rises out of the noise. `x` has a little from before it.
+/// `what`: such as "Wi-Fi packet"; `long`: how long it is.
+pub fn arrival(x: &[C32], unit: Unit, what: &str, long: f32, a: &Arrival) -> Page {
+    let step = (x.len() / 600).max(1);
     let y: Vec<f32> = x.chunks(step).map(|c| db(power(c))).collect();
-    let to = x.len() as f32 / per_us as f32;
+    let to = x.len() as f32 / unit.samples;
+    // (silence in a computed signal would make the axis endless)
+    let bottom = a.noise_db.max(a.signal_db - 70.0) - 6.0;
+    let mut g = Graph::of(y, (0.0, to), unit.name, "dB").range(bottom, a.signal_db + 8.0).level(a.noise_db.max(bottom), "noise", TEXT);
+    if let Some(t) = a.threshold_db {
+        g = g.level(a.noise_db + t, format!("{t:.0} dB above the noise"), SECOND);
+    }
+    let packet = what.contains("packet");
     Page {
-        title: "A packet arrives",
+        title: if packet { "A packet arrives" } else { "A signal arrives" },
         part: None,
-        pictures: vec![picture(
-            "Strength of the signal (dB)",
-            Drawn::Graph(
-                Graph::of(y, (0.0, to), "µs", "dB")
-                    .range(noise_db - 6.0, signal_db + 8.0)
-                    .level(noise_db, "noise", TEXT)
-                    .level(noise_db + threshold_db, format!("{threshold_db:.0} dB above the noise"), SECOND),
-            ),
-        )],
+        pictures: vec![picture("Strength of the signal (dB)", Drawn::Graph(g))],
         short: format!(
-            "Between packets the antenna hears only noise. Then the signal jumps up for {long_us:.0} millionths \
-             of a second. That is one {what}. The app cuts it out and looks closer."
+            "{} the antenna hears only noise. Then the signal jumps up for {long:.0} {}. That is one {what}. The app cuts \
+             it out and looks closer.",
+            if packet { "Between packets" } else { "Most of the time" },
+            unit.words
         ),
         curious: vec![
-            format!("It is {:.0} dB above the noise.", signal_db - noise_db),
+            format!("It is {:.0} dB above the noise.", a.signal_db - a.noise_db),
             "The strength is the average power of the samples, in dB below the most that the receiver can take.".into(),
         ],
     }

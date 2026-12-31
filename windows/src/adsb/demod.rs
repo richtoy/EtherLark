@@ -19,9 +19,9 @@
 use crate::dsp::C32;
 
 /// Length of a half bit ("chip"), seconds.
-const CHIP: f64 = 0.5e-6;
+pub const CHIP: f64 = 0.5e-6;
 /// Chips before the first bit.
-const PREAMBLE: usize = 16;
+pub const PREAMBLE: usize = 16;
 /// Messages less clear than this are not worth checking (see [`Candidate::clarity`]).
 const LEAST_CLARITY: f32 = 0.25;
 /// Lowest sample rate that can work.
@@ -295,51 +295,37 @@ impl Demod {
     }
 }
 
+/// Adds a transmission at `at` seconds. The pulses are made at 16 times the sample rate and
+/// averaged, which gives them the soft edges a receiver sees. For the tests and the Microscope's example.
+pub fn transmit(iq: &mut [C32], rate: f64, at: f64, msg: &[u8], amp: f64, offset_hz: f64) {
+    let mut chips = vec![false; PREAMBLE + msg.len() * 16];
+    for c in [0, 2, 7, 9] {
+        chips[c] = true;
+    }
+    for k in 0..msg.len() * 8 {
+        let one = msg[k / 8] & (0x80 >> (k % 8)) != 0;
+        chips[PREAMBLE + 2 * k + !one as usize] = true;
+    }
+    let (i0, i1) = ((at * rate) as usize, ((at + chips.len() as f64 * CHIP) * rate) as usize + 2);
+    for i in i0..i1.min(iq.len()) {
+        let on = (0..16)
+            .filter(|s| {
+                let c = ((i as f64 + *s as f64 / 16.0) / rate - at) / CHIP;
+                c >= 0.0 && chips.get(c as usize).copied().unwrap_or(false)
+            })
+            .count();
+        let a = std::f64::consts::TAU * offset_hz * i as f64 / rate;
+        iq[i] += C32::new(a.cos() as f32, a.sin() as f32) * (amp * on as f64 / 16.0) as f32;
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
+    pub use super::transmit;
+    pub use crate::explain::noise::{Rng, noise};
     use super::*;
     use crate::adsb::modes;
     use crate::adsb::modes::tests::hex;
-
-    /// Small deterministic random generator, so that tests repeat exactly.
-    pub struct Rng(pub u64);
-    impl Rng {
-        pub fn uniform(&mut self) -> f64 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            (self.0 >> 11) as f64 / (1u64 << 53) as f64
-        }
-        pub fn gauss(&mut self) -> f64 {
-            (-2.0 * (1.0 - self.uniform()).ln()).sqrt() * (std::f64::consts::TAU * self.uniform()).cos()
-        }
-    }
-
-    /// Adds a transmission at `at` seconds. The pulses are made at 16 times the sample rate and
-    /// averaged, which gives them the soft edges a receiver sees.
-    pub fn transmit(iq: &mut [C32], rate: f64, at: f64, msg: &[u8], amp: f64, offset_hz: f64) {
-        let mut chips = vec![false; PREAMBLE + msg.len() * 16];
-        for c in [0, 2, 7, 9] {
-            chips[c] = true;
-        }
-        for k in 0..msg.len() * 8 {
-            let one = msg[k / 8] & (0x80 >> (k % 8)) != 0;
-            chips[PREAMBLE + 2 * k + !one as usize] = true;
-        }
-        let (i0, i1) = ((at * rate) as usize, ((at + chips.len() as f64 * CHIP) * rate) as usize + 2);
-        for i in i0..i1.min(iq.len()) {
-            let on = (0..16)
-                .filter(|s| {
-                    let c = ((i as f64 + *s as f64 / 16.0) / rate - at) / CHIP;
-                    c >= 0.0 && chips.get(c as usize).copied().unwrap_or(false)
-                })
-                .count();
-            let a = std::f64::consts::TAU * offset_hz * i as f64 / rate;
-            iq[i] += C32::new(a.cos() as f32, a.sin() as f32) * (amp * on as f64 / 16.0) as f32;
-        }
-    }
-
-    pub fn noise(n: usize, sigma: f64, rng: &mut Rng) -> Vec<C32> {
-        (0..n).map(|_| C32::new((rng.gauss() * sigma) as f32, (rng.gauss() * sigma) as f32)).collect()
-    }
 
     /// Sends 100 messages at random moments, returns how many came back whole.
     fn received(rate: f64, snr_db: f64) -> usize {

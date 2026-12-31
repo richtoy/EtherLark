@@ -23,6 +23,11 @@ pub const RATE: u32 = 20_000_000;
 /// Samples per µs.
 const US: usize = 20;
 
+/// The first page. `z`: at 4 samples per µs.
+fn came(z: &[C32], what: &str, long_us: f32, signal_db: f32, noise_db: f32, threshold_db: f32) -> Page {
+    arrival(z, Unit::us(4e6), what, long_us, &Arrival { signal_db, noise_db, threshold_db: Some(threshold_db) })
+}
+
 /// A made-up kitchen scale that announces itself.
 pub fn example() -> Option<Story> {
     let pdu = adv_pdu([0xC2, 0x5A, 0x10, 0x20, 0x30, 0x40], "Kitchen scale");
@@ -107,7 +112,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
     let mhz = ble::adv_freq(p.channel) / 1_000_000;
 
     let mut pages = Vec::new();
-    let mut first = arrival(&t.z, 4, "Bluetooth packet", long as f32, p.rssi_db, noise_db, 10.0);
+    let mut first = came(&t.z, "Bluetooth packet", long as f32, p.rssi_db, noise_db, 10.0);
     first.curious.push(format!(
         "Bluetooth devices announce themselves on three channels only: 2402, 2426 and 2480 MHz, in the gaps \
          between the usual Wi-Fi channels. This was {mhz} MHz."
@@ -488,7 +493,7 @@ fn classic_story(
     }
     let mut strip = Strip::new(z, -start, 4.0, "µs", &parts);
     strip.until = (p.dur_us > shown).then_some(p.dur_us);
-    let mut pages = vec![arrival(z, 4, "Bluetooth packet", p.dur_us, p.rssi_db, noise_db, 10.0)];
+    let mut pages = vec![came(z, "Bluetooth packet", p.dur_us, p.rssi_db, noise_db, 10.0)];
 
     // ---- hopping: when and where the packets of this connection were
     let (t0, t1) = (hops[0].0, hops[hops.len() - 1].0.max(hops[0].0 + 1.0));
@@ -689,7 +694,7 @@ fn outside(f: &Frozen, o: Outside) -> Story {
     let n = (((start + o.preamble_us + 8.0) * 4.0) as usize).min(hz.len());
     let khz: Vec<f32> = hz[..n].iter().map(|v| (v / 1e3).clamp(-900.0, 900.0)).collect();
     let pages = vec![
-        arrival(&z, 4, "packet of a connection", o.long_us, o.strength_db, o.noise_db, 7.0),
+        came(&z, "packet of a connection", o.long_us, o.strength_db, o.noise_db, 7.0),
         Page {
             title: "Up is 1, down is 0",
             part: Some(0),

@@ -126,6 +126,13 @@ impl Microscope {
         }
     }
 
+    /// Forgets what must not outlive its mode, also while the window is closed.
+    fn keep_only(&mut self, mode: Mode) {
+        if self.finds.as_ref().is_some_and(|f| f.mode != mode && explain::forgets(f.mode)) {
+            self.empty();
+        }
+    }
+
     fn empty(&mut self) {
         let (open, hide) = (self.open, self.hide);
         *self = Self { open, hide, ..Default::default() };
@@ -299,6 +306,7 @@ impl RfaApp {
     }
 
     pub fn microscope_window(&mut self, ctx: &egui::Context) {
+        self.microscope.keep_only(self.s.mode);
         if !self.microscope.open {
             return;
         }
@@ -723,6 +731,18 @@ mod tests {
         // a mode without sound ends it
         m.follow(&ctx, Listening::new(Mode::Bt, 0.0), |_| None);
         assert!(m.live.is_none() && m.error.is_some());
+    }
+
+    /// Pager messages are gone when the mode is left, as in the mode itself.
+    #[test]
+    fn private_things_are_forgotten() {
+        let finds = |mode| Some(Finds { mode, about: String::new(), coming: None, all: vec![explain::pager::pocsag_example().unwrap()] });
+        let mut m = Microscope { finds: finds(Mode::Pager), ..Default::default() };
+        m.open_find(0);
+        m.keep_only(Mode::Pager);
+        assert!(m.subject.is_some());
+        m.keep_only(Mode::Wfm);
+        assert!(m.subject.is_none() && m.finds.is_none());
     }
 
     /// Without a signal, or in a mode without signals to take apart, it says so.

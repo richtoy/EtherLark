@@ -19,8 +19,8 @@ use super::bch;
 use super::fsk::{RATE, Signal, pattern};
 use super::{Kind, Message, System};
 
-const SYNC: u32 = 0x7CD2_15D8;
-const IDLE: u32 = 0x7A89_C197;
+pub const SYNC: u32 = 0x7CD2_15D8;
+pub const IDLE: u32 = 0x7A89_C197;
 const BAUDS: [f64; 3] = [512.0, 1200.0, 2400.0];
 /// Signal to keep: a batch at the lowest speed and a bit.
 pub const HISTORY: usize = (1.3 * RATE) as usize;
@@ -43,7 +43,26 @@ struct Open {
     words: Vec<Option<u32>>,
 }
 
+/// A word with its place in the signal, for the Microscope.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    /// position of its first bit, samples
+    pub at: f64,
+    /// samples per bit
+    pub len: f64,
+    /// see [`super::fsk::Match`]
+    pub offset: f32,
+    pub deviation: f32,
+    pub raw: u32,
+    /// after the repair, and how many bits were wrong
+    pub word: Option<(u32, u32)>,
+    /// 0 to 15: its place in the batch
+    pub place: u32,
+}
+
 pub struct Decoder {
+    /// Every word, for the Microscope. None = not wanted.
+    pub trace: Option<Vec<Seen>>,
     sync: Vec<i8>,
     at: f64,
     batch: Option<Batch>,
@@ -57,6 +76,7 @@ pub struct Decoder {
 impl Decoder {
     pub fn new() -> Self {
         Self {
+            trace: None,
             sync: pattern(SYNC as u64, 32),
             at: 0.0,
             batch: None,
@@ -130,6 +150,9 @@ impl Decoder {
             });
             self.words += 1;
             let word = bch::repair(raw);
+            if let Some(t) = &mut self.trace {
+                t.push(Seen { at: start, len, offset, deviation, raw, word, place: k });
+            }
             match word {
                 None => {
                     self.lost += 1;
@@ -212,48 +235,8 @@ fn contents(words: &[Option<u32>], function: u8) -> (Kind, String) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::pager::fsk::tests::modulate;
-
-    /// Bits of a message, 20 per word: `size` bits per character, lowest first.
-    fn pack(chars: impl Iterator<Item = u32>, size: u32, fill: &[u32]) -> Vec<u32> {
-        let mut bits: Vec<u32> = chars.flat_map(|c| (0..size).map(move |i| c >> i & 1)).collect();
-        while bits.len() % 20 != 0 {
-            bits.push(fill[bits.len() % fill.len()]);
-        }
-        bits.chunks(20).map(|c| c.iter().fold(0, |v, b| v << 1 | b)).collect()
-    }
-    fn text(s: &str) -> Vec<u32> {
-        pack(s.bytes().map(|b| b as u32), 7, &[0])
-    }
-    fn digits(s: &str) -> Vec<u32> {
-        pack(s.bytes().map(|c| b"0123456789.U -][".iter().position(|&x| x == c).unwrap() as u32), 4, &[0, 0, 1, 1])
-    }
-
-    /// Frequencies and durations of a transmission of (address, function, message words).
-    pub fn transmission(baud: f64, items: &[(u32, u32, Vec<u32>)], invert: bool) -> Vec<(f64, f64)> {
-        let mut words: Vec<u32> = Vec::new();
-        for (address, function, body) in items {
-            while words.len() % 16 / 2 != (address & 7) as usize {
-                words.push(IDLE);
-            }
-            words.push(bch::encode((address >> 3) << 2 | function));
-            words.extend(body.iter().map(|b| bch::encode(1 << 20 | b)));
-        }
-        words.push(IDLE);
-        while words.len() % 16 != 0 {
-            words.push(IDLE);
-        }
-        let mut stream = vec![0xAAAA_AAAA; 18];
-        for batch in words.chunks(16) {
-            stream.push(SYNC);
-            stream.extend(batch);
-        }
-        stream
-            .iter()
-            .flat_map(|w| (0..32).rev().map(move |i| w >> i & 1 == 1))
-            .map(|b| (if b != invert { -4500.0 } else { 4500.0 }, 1.0 / baud))
-            .collect()
-    }
+    use crate::pager::example::{digits, modulate, text};
+    pub use crate::pager::example::transmission;
 
     pub const TEXT: &str = "Test of the POCSAG decoder: this text runs over several batches, and has 0123456789 in it.";
 

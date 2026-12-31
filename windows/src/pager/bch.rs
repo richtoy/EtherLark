@@ -18,8 +18,7 @@ fn syndrome(word: u32) -> u32 {
     r
 }
 
-/// Adds check bits and parity to 21 bits of information (first bit = bit 20). The tests send with it.
-#[cfg(test)]
+/// Adds check bits and parity to 21 bits of information (first bit = bit 20). The examples send with it.
 pub fn encode(info: u32) -> u32 {
     let w = info << 11;
     let w = w | (syndrome(w) << 1);
