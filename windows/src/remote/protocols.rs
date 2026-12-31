@@ -32,6 +32,13 @@ pub struct Info {
     pub sure: bool,
 }
 
+impl Info {
+    /// Believed, and not just a list of pulse lengths (those of unknown signals have no other parts).
+    pub fn sure_code(&self) -> bool {
+        self.sure && (self.serial.is_some() || !self.button.is_empty())
+    }
+}
+
 pub struct Protocol {
     pub name: &'static str,
     /// what it is mostly found in
