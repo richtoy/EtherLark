@@ -251,7 +251,7 @@ impl RfaApp {
         let mut lock: Option<u64> = None;
         egui::ScrollArea::vertical()
             .id_salt("catv-carriers")
-            .max_height(260.0)
+            .max_height(super::layout::plot_height(ui, 260.0))
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 egui::Grid::new("catv-grid").striped(true).spacing(vec2(10.0, 3.0)).show(ui, |ui| {
@@ -313,7 +313,7 @@ impl RfaApp {
 /// clicked frequency.
 fn sweep_overview(ui: &mut egui::Ui, c: &CatvStatus, selected: u64) -> Option<u64> {
     let w = ui.available_width().max(200.0);
-    let h = 110.0;
+    let h = super::layout::plot_height(ui, 110.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h + 14.0), Sense::click());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 2.0, Color32::from_gray(18));
@@ -443,7 +443,7 @@ fn lock_view(ui: &mut egui::Ui, r: &ChannelReport) {
 /// Constellation plot: density of the last few thousand equalised symbols, with the decision
 /// grid of the detected order.
 fn constellation(ui: &mut egui::Ui, r: &ChannelReport) {
-    let size = 260.0;
+    let size = super::layout::plot_height(ui, 260.0).min(ui.available_width());
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 2.0, Color32::from_gray(12));

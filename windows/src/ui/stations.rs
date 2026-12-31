@@ -104,7 +104,7 @@ impl RfaApp {
 
     pub fn fm_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_fm_window;
-        egui::Window::new("FM stations").open(&mut open).default_size([1100.0, 640.0]).show(ctx, |ui| {
+        super::layout::window(ctx, "FM stations", "FM stations", &mut open, [1100.0, 640.0], |ui| {
             ui.horizontal_wrapped(|ui| {
                 if self.fm_scan.is_some() {
                     if ui.add(egui::Button::new(RichText::new("■ Stop scan").strong())).clicked() {

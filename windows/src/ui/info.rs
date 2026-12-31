@@ -34,7 +34,7 @@ const LICENSES: &str = include_str!("../../THIRD-PARTY-LICENSES.txt");
 fn licenses_window(ctx: &egui::Context, open: &mut bool) {
     static LINES: std::sync::LazyLock<Vec<&str>> =
         std::sync::LazyLock::new(|| LICENSES.lines().collect());
-    egui::Window::new("Licenses").open(open).default_size([820.0, 560.0]).show(ctx, |ui| {
+    super::layout::window(ctx, "Licenses", "Licenses", open, [820.0, 560.0], |ui| {
         let row = ui.text_style_height(&egui::TextStyle::Monospace);
         egui::ScrollArea::both().auto_shrink(false).show_rows(ui, row, LINES.len(), |ui, rows| {
             for line in &LINES[rows] {
@@ -226,11 +226,8 @@ impl RfaApp {
 
     fn rds_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_rds_window;
-        egui::Window::new("RDS details")
-            .open(&mut open)
-            .default_size([640.0, 720.0])
-            .vscroll(true)
-            .show(ctx, |ui| {
+        super::layout::window(ctx, "RDS details", "RDS details", &mut open, [640.0, 720.0], |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 let Some(r) = self.rds.clone() else {
                     ui.label("No RDS station yet.");
                     return;
@@ -408,6 +405,7 @@ impl RfaApp {
                 ui.label(RichText::new("RDS symbols (BPSK decision values)").strong());
                 symbol_view(ui, &self.rds_stats.symbols);
             });
+        });
         self.show_rds_window = open;
     }
 
@@ -704,11 +702,7 @@ impl RfaApp {
     fn dab_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_dab_window;
         let title = format!("DAB+ · {}", self.s.dab_channel);
-        egui::Window::new(title)
-            .id(egui::Id::unique("dabwin"))
-            .open(&mut open)
-            .default_size([760.0, 680.0])
-            .show(ctx, |ui| {
+        super::layout::window(ctx, title, "dabwin", &mut open, [760.0, 680.0], |ui| {
                 ui.horizontal(|ui| {
                     for (i, t) in ["Services", "Ensemble", "Signal", "Now playing"]
                         .iter()
@@ -833,7 +827,7 @@ impl RfaApp {
         self.microscope_window(ctx);
         if self.show_about {
             let mut open = true;
-            egui::Window::new("About Etherlark").open(&mut open).collapsible(false).show(ctx, |ui| {
+            egui::Window::new("About Etherlark").open(&mut open).collapsible(false).vscroll(true).show(ctx, |ui| {
                 ui.label(RichText::new("Etherlark for Windows").size(20.0).strong());
                 // Cargo wants three numbers; 1.0.0 is shown as 1.0, like in the Android app
                 let version = env!("CARGO_PKG_VERSION");
@@ -863,6 +857,7 @@ impl RfaApp {
             egui::Window::new("Keyboard and mouse")
                 .open(&mut open)
                 .collapsible(false)
+                .vscroll(true)
                 .show(ctx, |ui| {
                     egui::Grid::new("help")
                         .num_columns(2)
@@ -887,7 +882,9 @@ impl RfaApp {
                             kv(ui, "Page Up / Down", "10 steps");
                             kv(ui, "F5 or Space", "Start / stop");
                             kv(ui, "M", "Mute");
-                            kv(ui, "Ctrl + / Ctrl -", "UI size");
+                            kv(ui, "Ctrl + / Ctrl -", "UI size (Ctrl 0: the usual size)");
+                            kv(ui, "🗖, then Esc", "Enlarge a panel, the spectrum or a window; back again");
+                            kv(ui, "Drag a panel's edge", "Change its width (double-click: the usual width)");
                         });
                 });
             self.show_help = open;
@@ -1182,7 +1179,7 @@ fn sparkline(ui: &mut egui::Ui, data: &[f32], lo: f32, hi: f32, label: &str, inv
 /// the pilot (19), stereo subcarrier (38) and RDS (57 kHz).
 fn mpx_view(ui: &mut egui::Ui, db: &[f32]) {
     let w = ui.available_width().min(600.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(w, 140.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(w, super::layout::plot_height(ui, 140.0)), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, Color32::from_gray(25));
     for (f, name) in [(19.0, "19"), (38.0, "38"), (57.0, "57")] {

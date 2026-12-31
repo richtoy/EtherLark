@@ -433,6 +433,10 @@ pub struct DisplayConfig {
     /// Fraction of the plot area given to the spectrum (rest is waterfall)
     pub split: f32,
     pub ui_scale: f32,
+    /// Go below `ui_scale` in a window that is too small for it
+    pub fit_window: bool,
+    /// Widths of the panels the user dragged, by name (`ui::layout`)
+    pub panels: std::collections::BTreeMap<String, f32>,
     pub dark: bool,
 }
 
@@ -449,6 +453,8 @@ impl Default for DisplayConfig {
             fill_spectrum: true,
             split: 0.4,
             ui_scale: 1.25,
+            fit_window: true,
+            panels: Default::default(),
             dark: true,
         }
     }
