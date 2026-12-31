@@ -400,6 +400,8 @@ impl Worker {
 
     /// Main loop: drain commands, then process one IQ block.
     fn run(&mut self) {
+        // since when a running RTL-SDR sends nothing
+        let mut silent: Option<Instant> = None;
         loop {
             // commands. With a source running, poll without blocking so IQ keeps flowing;
             // when idle, block up to 200 ms waiting for a command. A closed channel (the UI
@@ -426,6 +428,7 @@ impl Worker {
             };
             match iq_rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(blk) => {
+                    silent = None;
                     let backlog = iq_rx.len();
                     // a web receiver's come in bursts after a pause of the network, and all count
                     if backlog > 30 && self.cfg.kind != crate::settings::SourceKind::Kiwi {
@@ -437,8 +440,20 @@ impl Worker {
                     }
                     self.process(blk);
                 }
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    // it streams all the time, so silence is a fault that it doesn't report. The
+                    // app then opens it again.
+                    if self.cfg.kind == crate::settings::SourceKind::RtlSdr
+                        && silent.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(3)
+                    {
+                        silent = None;
+                        self.stop_source();
+                        self.status.lock().error = Some("The source stopped (the RTL-SDR sends no data).".into());
+                        (self.repaint)();
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => {
+                    silent = None;
                     let why = self.source.as_ref().and_then(|s| s.refused());
                     self.stop_source();
                     let mut st = self.status.lock();
