@@ -127,7 +127,7 @@ fn figures(ui: &mut egui::Ui, c: &SlowConfig, e: &Eye) {
         ui.label(format!("{} symbols, {:.4} per second", e.symbols, e.baud));
         let place = format!("{} {:+.3} Hz, drift {:+.2} Hz/min", if matches!(k.kind, Kind::Fsk2 | Kind::Fsk4) { "middle" } else { "carrier" }, e.offset, e.drift);
         let r = ui.label(place);
-        if matches!(k.kind, Kind::Dbpsk | Kind::Dqpsk | Kind::D8psk) {
+        if k.kind.differential() {
             r.on_hover_text(format!("A differential signal looks the same with a carrier {} beside it: it may be that one.", hz(k.baud / k.kind.phases().unwrap_or(2) as f64)));
         }
     });

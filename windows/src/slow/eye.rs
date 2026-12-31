@@ -94,7 +94,7 @@ impl Kind {
     fn ask(self) -> bool {
         matches!(self, Kind::Ask2 | Kind::Ask4)
     }
-    fn differential(self) -> bool {
+    pub fn differential(self) -> bool {
         matches!(self, Kind::Dbpsk | Kind::Dqpsk | Kind::D8psk)
     }
     /// Phases of a PSK. The others have levels on one axis.
