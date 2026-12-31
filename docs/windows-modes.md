@@ -119,13 +119,18 @@ they are. It doesn't show what they say.
 
 Shows signals that take a second or minutes for one symbol, such as time signals and
 very slow Morse: a waterfall fine enough to tell hundredths of a hertz apart, and their
-phase, frequency and level over time. It can follow a drifting carrier. It doesn't decode them.
+phase, frequency and level over time. It can follow a drifting carrier. An eye pattern
+shows how well the symbols of FSK, ASK and PSK signals can be told apart. It doesn't decode them.
 
 **Receiver:** RTL-SDR, HackRF, or a public Web-888 or KiwiSDR receiver on the internet. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)
 
 [![Fine waterfall, and phase, frequency and level over five minutes](assets/windows/rfa-slow.jpg)](assets/windows/rfa-slow.jpg)
 
 *This signal is simulated.*
+
+[![Eye patterns of a QPSK and a 4-FSK signal](assets/windows/rfa-slow-eye.jpg)](assets/windows/rfa-slow-eye.jpg)
+
+*Eye patterns of two simulated signals, with two symbols per second.*
 
 ---
 

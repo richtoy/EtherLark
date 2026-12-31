@@ -21,7 +21,7 @@ band plans and online station lists are in the Android app only.
 | [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells; a lamp remote at 2.4 GHz | any |
 | [SENSOR](#sensor-mode-weather-stations-and-tyre-sensors) | Weather stations and tyre pressure sensors at 433, 868 and 315 MHz | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
-| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time | any |
+| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, eye patterns | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Microscope](#microscope-inside-a-wi-fi-packet) | A Wi-Fi packet taken apart, step by step | none needed |
@@ -790,7 +790,7 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 ### SLOW mode (very slow signals)
 
 For signals that take a second or minutes for one symbol: time signals, slow Morse (QRSS), WSPR, or your
-own phase and frequency modulation. It shows them; it doesn't decode them. Such signals are only a
+own phase and frequency modulation. It shows them, down to the eye pattern of their symbols; it doesn't decode them. Such signals are only a
 few hertz wide or less, so even very weak ones stand out once the picture is fine enough.
 
 [![SLOW mode with a made-up signal](../docs/assets/windows/rfa-slow.jpg)](../docs/assets/windows/rfa-slow.jpg)
@@ -810,6 +810,26 @@ few hertz wide or less, so even very weak ones stand out once the picture is fin
 
 The app keeps the last two hours of these 300 Hz. A change of width, resolution or filter also applies
 to what was received before, so there is no need to wait for the signal to come again.
+
+**Eye pattern.** Tick **Eye pattern** to lay the newest symbols over one another. An open middle means that
+they can be told apart.
+
+[![Eye patterns of a QPSK and a 4-FSK signal](../docs/assets/windows/rfa-slow-eye.jpg)](../docs/assets/windows/rfa-slow-eye.jpg)
+
+*(Two simulated signals of 2 symbols per second: QPSK with root raised cosine shaping, and 4-FSK with Gaussian shaping.)*
+
+- Choose the kind of signal: 2-FSK, 4-FSK, 2-ASK (also on/off keying), 4-ASK, 2-PM and 4-PM (small phase steps
+  that leave a carrier), BPSK, QPSK, 8-PSK, or a differential PSK.
+- Give the symbols per second, from 0.01 to 10. The app looks for the exact rate up to 2 % either side.
+- Choose the shaping: none, Gaussian (BT), root raised cosine or raised cosine (roll-off). The wrong one closes
+  the eye. **Receive filter** off shows the signal as it comes, which suits time signals: try DCF77 as 2-ASK
+  with 1 symbol per second and a filter of 20 Hz.
+- Put the filter on the middle of the signal, and make it wide enough. If it is too narrow, the app says so.
+- Drift and fading are taken out by themselves. **Follow drift** has no influence here.
+
+It needs at least 22 symbols, and about 100 for a good picture: 100 s at 1 symbol per second, 17 minutes at 0.1.
+**No clear symbols** means that noise would look the same. A PSK doesn't tell which of its phases is 0°, so the
+circle may be turned.
 
 **What to expect.** On long wave the phase stays usable for minutes. On shortwave the ionosphere
 moves: tests on 5 MHz with four web receivers kept the phase over 1 to 2 s well, over 5 s only
@@ -846,6 +866,8 @@ texts and the codes of remotes are only counted, and the numbers of tyre sensors
 smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet, or for
 sensors every transmission and the signals that no decoder knows.
 For `slow`, add `--freq`, and `--offset`, `--width`, `--track`, `--time` or `--capture` as on the screen.
+`--eye 4fsk --baud 1.4648 --shape gauss:0.5` adds the figures of an eye pattern (shapes `none`, `gauss:BT`, `rrc:ROLLOFF`,
+`rc:ROLLOFF`; with `--symbols N` and `--no-filter`).
 
 Shortcuts: F5/Space start/stop, arrows step, PgUp/PgDn big steps, M mute.
 

@@ -10,11 +10,11 @@ use crate::slow::{self, COLUMNS, PLOT_TIMES, PRESETS, RESOLUTIONS, ROWS, SPANS, 
 use crate::ui::freq::parse_frequency;
 use eframe::egui::{self, Align2, Color32, ColorImage, FontId, Rect, RichText, Sense, Stroke, TextureHandle, TextureOptions, pos2, vec2};
 
-const GOOD: Color32 = Color32::from_rgb(46, 157, 87);
-const WARN: Color32 = Color32::from_rgb(208, 138, 0);
-const PHASE: Color32 = Color32::from_rgb(110, 170, 240);
-const FREQ: Color32 = Color32::from_rgb(242, 190, 70);
-const DIM: Color32 = Color32::from_gray(150);
+pub(super) const GOOD: Color32 = Color32::from_rgb(46, 157, 87);
+pub(super) const WARN: Color32 = Color32::from_rgb(208, 138, 0);
+pub(super) const PHASE: Color32 = Color32::from_rgb(110, 170, 240);
+pub(super) const FREQ: Color32 = Color32::from_rgb(242, 190, 70);
+pub(super) const DIM: Color32 = Color32::from_gray(150);
 
 /// What the panel itself remembers.
 #[derive(Default)]
@@ -27,11 +27,11 @@ pub struct View {
 }
 
 /// "0.5 Hz", "20 mHz".
-fn hz(v: f64) -> String {
+pub(super) fn hz(v: f64) -> String {
     if v < 0.1 { format!("{} mHz", (v * 1e4).round() / 10.0) } else { format!("{v} Hz") }
 }
 
-fn time(s: f64) -> String {
+pub(super) fn time(s: f64) -> String {
     if s >= 3600.0 {
         format!("{} h", (s / 360.0).round() / 10.0)
     } else if s >= 60.0 {
@@ -42,7 +42,7 @@ fn time(s: f64) -> String {
 }
 
 /// A step of 1, 2 or 5 × 10ⁿ that gives about `n` lines over `range`.
-fn step(range: f64, n: f64) -> f64 {
+pub(super) fn step(range: f64, n: f64) -> f64 {
     let raw = (range / n).max(1e-9);
     let p = 10f64.powf(raw.log10().floor());
     [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * p).find(|&s| s >= raw * 0.999).unwrap_or(10.0 * p)
@@ -52,7 +52,7 @@ fn time_step(range: f64) -> f64 {
     [5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0, 3600.0].into_iter().find(|s| range / s <= 7.0).unwrap_or(7200.0)
 }
 
-fn choose(ui: &mut egui::Ui, id: &str, value: &mut f64, all: &[f64], text: impl Fn(f64) -> String) {
+pub(super) fn choose(ui: &mut egui::Ui, id: &str, value: &mut f64, all: &[f64], text: impl Fn(f64) -> String) {
     egui::ComboBox::from_id_salt(id).selected_text(text(*value)).width(82.0).show_ui(ui, |ui| {
         for &v in all {
             ui.selectable_value(value, v, text(v));
@@ -72,6 +72,7 @@ impl RfaApp {
         self.slow_waterfall(ui, s);
         ui.separator();
         self.slow_line(ui, s);
+        self.slow_eye(ui, s);
         self.slow_plots(ui, s);
         self.slow_calibration(ui, s);
         self.slow = taken;
