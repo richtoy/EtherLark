@@ -800,12 +800,16 @@ fn fit_levels(v: &[C32], kind: Kind) -> Fit {
     // Noise can be sorted into levels too, the better the fewer symbols there are. This is more
     // than the best of 60 tries with noise (tests, noise_table)
     let enough = if count == 2 { 1.8 + 38.0 / n as f64 } else { 1.8 + 45.0 / n as f64 };
-    let used = (0..count).filter(|c| class.contains(c)).count();
+    // One odd symbol far from all others is not a level: a time signal leaves out one pulse a
+    // minute, which stands out more than the symbols do. So the second most used level counts.
+    let mut share: Vec<f64> = (0..count).map(|c| class.iter().filter(|&&k| k == c).count() as f64 / n as f64).collect();
+    share.sort_by(|a, b| b.total_cmp(a));
+    let used = share[1] >= LEAST_SHARE;
     Fit {
-        quality: if used > 1 { quality } else { 0.0 },
+        quality: quality * (share[1] / LEAST_SHARE).powi(2).min(1.0),
         score: quality,
         // phase steps of more than ±90° leave no carrier to measure from: that is noise turning
-        found: used > 1 && quality > enough && !(matches!(kind, Kind::Pm2 | Kind::Pm4) && d * (count - 1) as f64 > 190.0),
+        found: used && quality > enough && !(matches!(kind, Kind::Pm2 | Kind::Pm4) && d * (count - 1) as f64 > 190.0),
         shift,
         gain,
         turn: Vec::new(),
@@ -815,6 +819,9 @@ fn fit_levels(v: &[C32], kind: Kind) -> Fit {
         noise,
     }
 }
+
+/// Share of the symbols that a level must have to count as one.
+const LEAST_SHARE: f64 = 0.08;
 
 /// Phase `c` out of `m`. Turned so that four and eight lie beside the axes: their eyes then have
 /// two and four levels.

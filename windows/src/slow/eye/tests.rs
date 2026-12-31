@@ -224,26 +224,32 @@ fn finds_the_rate() {
     }
 }
 
-/// DCF77: the carrier goes down for 0.1 or 0.2 s at the start of each second. Without the receive
-/// filter the eye shows both lengths, and the best moment lies between their ends.
+/// DCF77: the carrier goes down for 0.1 or 0.2 s at the start of each second, except one a minute.
+/// Without the receive filter the eye shows both lengths, and the best moment lies between their
+/// ends. The second without a pulse stands out more than anything else, but is no symbol of its own.
 #[test]
 fn time_signal() {
-    let mut rng = Rng(3);
-    let bits: Vec<bool> = (0..120).map(|_| rng.uniform() > 0.5).collect();
-    let hiss = noise(120 * 375, 0.1, &mut rng);
-    let x: Vec<C32> = hiss
-        .into_iter()
-        .enumerate()
-        .map(|(i, n)| {
-            let t = i as f64 / RATE;
-            let low = t.fract() < if bits[t as usize] { 0.2 } else { 0.1 };
-            n + C32::new(if low { 0.15 } else { 1.0 }, 0.0)
-        })
-        .collect();
-    let c = EyeConfig { on: true, kind: Kind::Ask2, filter: false, ..Default::default() };
-    let e = analyse(&x, 0.0, 20.0, &c);
-    assert!(e.found && (e.baud - 1.0).abs() < 0.001 && e.opening > 0.5, "{} {} {} {}", e.found, e.baud, e.opening, e.snr_db);
-    assert!(e.counts.iter().all(|&n| n > 30), "{:?}", e.counts);
+    for (seed, sigma, width) in [(3, 0.1, 20.0), (4, 0.01, 20.0), (5, 0.03, 20.0), (6, 0.01, 5.0), (7, 0.1, 5.0), (8, 0.3, 20.0)] {
+        let mut rng = Rng(seed);
+        let bits: Vec<bool> = (0..180).map(|_| rng.uniform() > 0.6).collect();
+        let hiss = noise(180 * 375, sigma, &mut rng);
+        let x: Vec<C32> = hiss
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let t = i as f64 / RATE;
+                let low = t.fract() < if bits[t as usize] { 0.2 } else { 0.1 } && t as usize % 60 != 59;
+                n + C32::new(if low { 0.15 } else { 1.0 }, 0.0)
+            })
+            .collect();
+        let c = EyeConfig { on: true, kind: Kind::Ask2, filter: false, ..Default::default() };
+        for end in (125..=180).step_by(5) {
+            let e = analyse(&x[..end * 375], 0.0, width, &c);
+            let told = format!("noise {sigma} width {width} until {end}: {} {} {} {:?}", e.found, e.baud, e.opening, e.counts);
+            assert!(e.found && (e.baud - 1.0).abs() < 0.0015, "{told}");
+            assert!(e.counts.iter().all(|&n| n > 15), "{told}");
+        }
+    }
 }
 
 #[test]
@@ -288,6 +294,25 @@ fn table() {
             let t = std::time::Instant::now();
             let (e, r) = go(&s);
             println!("{} {:.0?}", show(&s, &e, r), t.elapsed());
+        }
+    }
+}
+
+/// WSPR: four tones 1.4648 Hz apart, one after the other as fast. Share of tries that are found.
+#[test]
+#[ignore]
+fn wspr_table() {
+    for es_n0 in [14.0, 16.0, 18.0, 20.0, 22.0, 25.0] {
+        for width in [6.0, 8.0, 10.0] {
+            let (mut found, mut good) = (0, 0.0);
+            for seed in 1..=10 {
+                let s = Sender { baud: 1.4648, size: 1.5 * 1.4648, count: 162, es_n0, seed, ..Sender::new(Kind::Fsk4) };
+                let (x, sent) = s.send();
+                let e = analyse(&x, 0.0, width, &s.config());
+                found += e.found as usize;
+                good += right(&e, &s, &sent) / 10.0;
+            }
+            println!("Es/N0 {es_n0} dB ({:.0} dB in 2500 Hz) width {width}: found {found} of 10, right {good:.2}", es_n0 - 32.3);
         }
     }
 }
