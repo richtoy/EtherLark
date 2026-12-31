@@ -11,7 +11,8 @@
 #[allow(unused_imports)]
 use super::{IqBlock, SendPtr, Source, convert_u8, hw_freq, load_library};
 use crate::settings::{FileFormat, SourceConfig};
-use crossbeam_channel::Sender;
+use crossbeam_channel::{SendTimeoutError, Sender};
+use parking_lot::Mutex;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -41,6 +42,7 @@ struct Api {
     reset_buffer: unsafe extern "C" fn(Dev) -> c_int,
     read_async: unsafe extern "C" fn(Dev, ReadAsyncCb, *mut c_void, u32, u32) -> c_int,
     cancel_async: unsafe extern "C" fn(Dev) -> c_int,
+    clear_halt: Option<unsafe extern "C" fn(Dev) -> c_int>,
     set_bias_tee: Option<unsafe extern "C" fn(Dev, c_int) -> c_int>,
     get_tuner_type: unsafe extern "C" fn(Dev) -> c_int,
 }
@@ -63,6 +65,7 @@ mod linked {
         pub fn rtlsdr_set_agc_mode(d: Dev, on: c_int) -> c_int;
         pub fn rtlsdr_set_direct_sampling(d: Dev, on: c_int) -> c_int;
         pub fn rtlsdr_reset_buffer(d: Dev) -> c_int;
+        pub fn rtlsdr_clear_halt(d: Dev) -> c_int;
         pub fn rtlsdr_read_async(
             d: Dev,
             cb: super::ReadAsyncCb,
@@ -95,6 +98,7 @@ impl Api {
             set_agc_mode: rtlsdr_set_agc_mode,
             set_direct_sampling: rtlsdr_set_direct_sampling,
             reset_buffer: rtlsdr_reset_buffer,
+            clear_halt: Some(rtlsdr_clear_halt),
             read_async: rtlsdr_read_async,
             cancel_async: rtlsdr_cancel_async,
             set_bias_tee: Some(rtlsdr_set_bias_tee),
@@ -119,6 +123,8 @@ impl Api {
                         .map_err(|e| format!("rtlsdr.dll: missing {}: {e}", $name))?
                 };
             }
+            // only in this repository's version of the library
+            let clear_halt = lib.get(b"rtlsdr_clear_halt\0").ok().map(|s| *s);
             let set_bias_tee = lib.get(b"rtlsdr_set_bias_tee\0").ok().map(|s| *s);
             Ok(Api {
                 get_device_count: sym!("rtlsdr_get_device_count"),
@@ -134,6 +140,7 @@ impl Api {
                 set_agc_mode: sym!("rtlsdr_set_agc_mode"),
                 set_direct_sampling: sym!("rtlsdr_set_direct_sampling"),
                 reset_buffer: sym!("rtlsdr_reset_buffer"),
+                clear_halt,
                 read_async: sym!("rtlsdr_read_async"),
                 cancel_async: sym!("rtlsdr_cancel_async"),
                 get_tuner_type: sym!("rtlsdr_get_tuner_type"),
@@ -176,6 +183,9 @@ pub struct RtlSdrSource {
     freq: Arc<AtomicU64>,
     rate: Arc<AtomicU32>,
     thread: Option<JoinHandle<()>>,
+    /// Where the samples go, kept to start the reader again after a rate change. The reader
+    /// empties it when the device is lost: the engine notices that by the channel closing.
+    tx: Arc<Mutex<Option<Sender<IqBlock>>>>,
     name: String,
     tuner: i32,
 }
@@ -223,6 +233,7 @@ impl RtlSdrSource {
                 freq: Arc::new(AtomicU64::new(hw_freq(cfg))),
                 rate: Arc::new(AtomicU32::new(cfg.sample_rate)),
                 thread: None,
+                tx: Arc::new(Mutex::new(None)),
                 name,
                 tuner,
             };
@@ -263,44 +274,11 @@ impl RtlSdrSource {
             .min_by_key(|x| (x - g).abs())
             .unwrap_or(g)
     }
-}
 
-/// What the async callback needs; lives on the reader thread's stack while read_async runs.
-struct RxCtx {
-    tx: Sender<IqBlock>,
-    freq: Arc<AtomicU64>,
-    rate: Arc<AtomicU32>,
-    running: Arc<AtomicBool>,
-    api: Arc<Api>,
-    dev: Dev,
-}
-
-/// librtlsdr calls this on its event thread with each filled transfer (the buffer is only
-/// valid during the call, so it is copied out).
-unsafe extern "C" fn rx_callback(buf: *mut u8, len: u32, ctx: *mut c_void) {
-    let c = unsafe { &*(ctx as *const RxCtx) };
-    if !c.running.load(Ordering::Relaxed) || buf.is_null() || len == 0 {
-        return;
-    }
-    let raw = unsafe { std::slice::from_raw_parts(buf, len as usize) }.to_vec();
-    let mut samples = Vec::new();
-    convert_u8(&raw, &mut samples);
-    let blk = IqBlock {
-        samples,
-        raw,
-        frequency: c.freq.load(Ordering::Relaxed),
-        rate: c.rate.load(Ordering::Relaxed),
-        jumped: false,
-    };
-    if c.tx.send(blk).is_err() {
-        // receiver gone: end streaming
-        c.running.store(false, Ordering::SeqCst);
-        unsafe { (c.api.cancel_async)(c.dev) };
-    }
-}
-
-impl Source for RtlSdrSource {
-    fn start(&mut self, tx: Sender<IqBlock>) -> Result<(), String> {
+    /// Starts the reader thread, which sends the samples to `self.tx`.
+    fn start_reader(&mut self) -> Result<(), String> {
+        let keep = self.tx.clone();
+        let Some(tx) = keep.lock().clone() else { return Ok(()) };
         let api = self.api.clone();
         let dev = SendPtr(self.dev.0);
         let running = self.running.clone();
@@ -309,6 +287,10 @@ impl Source for RtlSdrSource {
         let low_latency = self.cfg.low_latency;
         running.store(true, Ordering::SeqCst);
         unsafe {
+            // a transfer that broke earlier can leave the endpoint halted
+            if let Some(f) = api.clear_halt {
+                f(dev.0);
+            }
             (api.reset_buffer)(dev.0);
         }
         self.thread = Some(
@@ -342,42 +324,106 @@ impl Source for RtlSdrSource {
                             len as u32,
                         );
                     }
-                    running.store(false, Ordering::SeqCst);
+                    // still wanted: the device is gone
+                    if running.swap(false, Ordering::SeqCst) {
+                        *keep.lock() = None;
+                    }
                 })
                 .map_err(|e| e.to_string())?,
         );
         Ok(())
     }
 
-    fn stop(&mut self) {
+    /// Ends the reader thread. False if it doesn't end: then the device can't be used any more.
+    fn stop_reader(&mut self) -> bool {
         self.running.store(false, Ordering::SeqCst);
-        if let Some(t) = self.thread.take() {
-            // cancel until the thread ends: a cancel that lands just before read_async has
-            // started would otherwise be missed and leave it blocked (give up after ~2 s)
-            for _ in 0..200 {
-                unsafe {
-                    (self.api.cancel_async)(self.dev.0);
-                }
-                if t.is_finished() {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(10));
+        let Some(t) = self.thread.take() else { return true };
+        // cancel until the thread ends: a cancel that lands just before read_async has
+        // started would otherwise be missed and leave it blocked (give up after ~2 s)
+        for _ in 0..200 {
+            unsafe {
+                (self.api.cancel_async)(self.dev.0);
             }
             if t.is_finished() {
                 let _ = t.join();
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+}
+
+/// What the async callback needs; lives on the reader thread's stack while read_async runs.
+struct RxCtx {
+    tx: Sender<IqBlock>,
+    freq: Arc<AtomicU64>,
+    rate: Arc<AtomicU32>,
+    running: Arc<AtomicBool>,
+    api: Arc<Api>,
+    dev: Dev,
+}
+
+/// librtlsdr calls this on its event thread with each filled transfer (the buffer is only
+/// valid during the call, so it is copied out).
+unsafe extern "C" fn rx_callback(buf: *mut u8, len: u32, ctx: *mut c_void) {
+    let c = unsafe { &*(ctx as *const RxCtx) };
+    if !c.running.load(Ordering::Relaxed) || buf.is_null() || len == 0 {
+        return;
+    }
+    let raw = unsafe { std::slice::from_raw_parts(buf, len as usize) }.to_vec();
+    let mut samples = Vec::new();
+    convert_u8(&raw, &mut samples);
+    let mut blk = IqBlock {
+        samples,
+        raw,
+        frequency: c.freq.load(Ordering::Relaxed),
+        rate: c.rate.load(Ordering::Relaxed),
+        jumped: false,
+    };
+    // The engine reads this channel, and it is also the one that waits for this thread to end: with
+    // a full channel it must not find us waiting for room.
+    while let Err(e) = c.tx.send_timeout(blk, std::time::Duration::from_millis(50)) {
+        match e {
+            SendTimeoutError::Timeout(b) if c.running.load(Ordering::Relaxed) => blk = b,
+            SendTimeoutError::Timeout(_) => return, // stopping: drop it
+            SendTimeoutError::Disconnected(_) => {
+                // receiver gone: end streaming
+                c.running.store(false, Ordering::SeqCst);
+                unsafe { (c.api.cancel_async)(c.dev) };
+                return;
             }
         }
+    }
+}
+
+impl Source for RtlSdrSource {
+    fn start(&mut self, tx: Sender<IqBlock>) -> Result<(), String> {
+        *self.tx.lock() = Some(tx);
+        self.start_reader()
+    }
+
+    fn stop(&mut self) {
+        self.stop_reader();
+        *self.tx.lock() = None;
     }
 
     fn apply(&mut self, cfg: &SourceConfig) -> Result<(), String> {
         let d = self.dev.0;
         let a = self.api.clone();
         let old = self.cfg.clone();
+        // A new rate needs an empty USB buffer. Emptying it under a running transfer can break
+        // that transfer, and on Windows the device then stays silent until it is plugged in again:
+        // so stop reading, change, and read on.
+        let restart = cfg.sample_rate != old.sample_rate && self.thread.is_some();
+        if restart && !self.stop_reader() {
+            *self.tx.lock() = None;
+            return Err("The RTL-SDR doesn't respond. Unplug it and plug it in again.".into());
+        }
         unsafe {
             if cfg.sample_rate != old.sample_rate {
                 (a.set_sample_rate)(d, cfg.sample_rate);
                 self.rate.store(cfg.sample_rate, Ordering::Relaxed);
-                (a.reset_buffer)(d);
             }
             if cfg.rtl_direct_sampling != old.rtl_direct_sampling {
                 (a.set_direct_sampling)(d, cfg.rtl_direct_sampling as c_int);
@@ -407,6 +453,9 @@ impl Source for RtlSdrSource {
             }
         }
         self.cfg = cfg.clone();
+        if restart {
+            self.start_reader()?;
+        }
         Ok(())
     }
 
@@ -438,5 +487,81 @@ impl Drop for RtlSdrSource {
         unsafe {
             (self.api.close)(self.dev.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossbeam_channel::Receiver;
+    use std::time::{Duration, Instant};
+
+    /// Samples per second arriving during `s` seconds, and whether the stream is still open.
+    fn arriving(rx: &Receiver<IqBlock>, s: f64) -> (f64, bool) {
+        let t0 = Instant::now();
+        let (mut n, mut open) = (0, true);
+        while t0.elapsed().as_secs_f64() < s {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(b) => n += b.samples.len(),
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
+                    open = false;
+                    break;
+                }
+                Err(_) => {}
+            }
+        }
+        (n as f64 / s, open)
+    }
+
+    /// Needs an RTL-SDR. Changes the sample rate again and again while streaming, like the airband
+    /// watch and Listen do. With RTL_OLD=1 it does so the way versions up to 1.0.1 did.
+    ///
+    ///     cargo test --release rtl_rate_changes -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn rtl_rate_changes() {
+        let old = std::env::var_os("RTL_OLD").is_some();
+        let mut cfg = SourceConfig { sample_rate: 2_048_000, frequency: 125_000_000, ppm: 5, ..Default::default() };
+        let mut s = RtlSdrSource::open(&cfg).expect("an RTL-SDR that no other program uses");
+        let (tx, rx) = crossbeam_channel::unbounded();
+        s.start(tx).unwrap();
+        let (n, open) = arriving(&rx, 1.5);
+        println!("start: {n:.0} samples/s, open: {open}");
+        assert!(n > 1e6 && open, "no samples from the start");
+        let mut broken = None;
+        for k in 1..=40 {
+            cfg.sample_rate = if k % 2 == 1 { 2_400_000 } else { 2_048_000 };
+            cfg.frequency = 118_000_000 + k * 400_000;
+            if old {
+                unsafe {
+                    (s.api.set_sample_rate)(s.dev.0, cfg.sample_rate);
+                    (s.api.reset_buffer)(s.dev.0);
+                    (s.api.set_center_freq)(s.dev.0, cfg.frequency as u32);
+                }
+            } else {
+                s.apply(&cfg).unwrap();
+            }
+            let t0 = Instant::now();
+            while rx.try_recv().is_ok() {}
+            let (n, open) = arriving(&rx, 0.8);
+            println!("change {k}: {n:.0} samples/s, open: {open}, {:.2} s", t0.elapsed().as_secs_f64());
+            if n < 0.7 * cfg.sample_rate as f64 || !open {
+                broken = Some(k);
+                break;
+            }
+        }
+        drop(s);
+        // can the app recover by itself?
+        for attempt in 1..=3 {
+            let (tx, rx) = crossbeam_channel::unbounded();
+            match RtlSdrSource::open(&cfg).and_then(|mut s| s.start(tx).map(|_| s)) {
+                Ok(s) => {
+                    println!("opened again, attempt {attempt}: {:?}", arriving(&rx, 1.5));
+                    drop(s);
+                }
+                Err(e) => println!("opened again, attempt {attempt}: {e}"),
+            }
+        }
+        assert_eq!(broken, None, "the stream broke at this change");
     }
 }

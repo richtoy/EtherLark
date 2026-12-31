@@ -1855,6 +1855,17 @@ int rtlsdr_reset_buffer(rtlsdr_dev_t *dev)
 	return 0;
 }
 
+// RF Analyzer helper start ------
+// Puts the data endpoint in order again after a broken transfer. Only while no transfer runs.
+int rtlsdr_clear_halt(rtlsdr_dev_t *dev)
+{
+	if (!dev)
+		return -1;
+
+	return libusb_clear_halt(dev->devh, 0x81);
+}
+// RF Analyzer helper end ------
+
 int rtlsdr_read_sync(rtlsdr_dev_t *dev, void *buf, int len, int *n_read)
 {
 	if (!dev)
