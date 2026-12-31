@@ -19,7 +19,9 @@
 //! `slow` prints the strongest line within `--capture` (5) Hz of `--freq` + `--offset` every 10 s,
 //! measured over `--time` (30) s, and the unrest of its phase in a `--width` (1) Hz filter over the
 //! last 5 minutes, with the drift taken out if `--track` is given. `--web` receives from a Web-888
-//! or KiwiSDR.
+//! or KiwiSDR. `--eye` 2fsk, 4fsk, 2ask, 4ask, 2pm, 4pm, bpsk, qpsk, 8psk, dbpsk, dqpsk or d8psk adds
+//! an eye pattern's figures of the last `--symbols` (100) at `--baud` (1), with `--shape` none,
+//! gauss:0.5, rrc:0.35 or rc:0.35, and without the receive filter with `--no-filter`.
 //!
 //! The release exe is a GUI program, so redirect its output to see it.
 
@@ -48,7 +50,7 @@ enum Decoder {
     Adsb(adsb::Receiver, adsb::AdsbStatus),
     Home(home::Receiver, home::HomeStatus),
     Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
-    Slow { center: f64, rx: Box<slow::Receiver>, next: u64 },
+    Slow { center: f64, rx: Box<slow::Receiver>, next: u64, eye: slow::eye::EyeConfig },
     Remote { offset: f64, freq: f64, rx: remote::Receiver, last: remote::RemoteStatus },
     Ism(ism::Receiver),
     Sensor { offset: f64, freq: f64, rx: sensor::Receiver, last: sensor::SensorStatus },
@@ -122,6 +124,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut dec = if is_adsb {
         Decoder::Adsb(adsb::Receiver::new(rate), Default::default())
     } else if is_slow {
+        let eye = eye_config(value("--eye").unwrap_or_default(), value("--shape").unwrap_or_default(), num("--baud", 1.0)?, num("--symbols", 100.0)?, !flag("--no-filter"))?;
         let c = slow::SlowConfig {
             freq,
             offset: num("--offset", 0.0)?,
@@ -131,7 +134,7 @@ fn decode(args: &[String]) -> Result<(), String> {
             capture: num("--capture", 5.0)?.clamp(0.1, 50.0),
             ..Default::default()
         };
-        Decoder::Slow { center: cfg.frequency as f64, rx: Box::new(slow::Receiver::new(rate, c)), next: 10 }
+        Decoder::Slow { center: cfg.frequency as f64, rx: Box::new(slow::Receiver::new(rate, c)), next: 10, eye }
     } else if is_remote {
         Decoder::Remote { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
     } else if is_sensor {
@@ -179,10 +182,13 @@ fn decode(args: &[String]) -> Result<(), String> {
                     *last = s;
                 }
             }
-            Decoder::Slow { center, rx, next } => {
+            Decoder::Slow { center, rx, next, eye } => {
                 rx.process(x, rate, *center);
                 if (samples_in + x.len() as u64) / rate as u64 >= *next {
                     slow_report(freq, *next, &rx.status(false));
+                    if eye.on {
+                        eye_report(&rx.eye_now(eye));
+                    }
                     *next += 10;
                 }
             }
@@ -261,6 +267,46 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Sensor { last, .. } => sensor_report(last, flag("--show-text")),
     }
     Ok(())
+}
+
+/// `--eye qpsk --baud 0.5 --shape rrc:0.35`
+fn eye_config(kind: &str, shape: &str, baud: f64, symbols: f64, filter: bool) -> Result<slow::eye::EyeConfig, String> {
+    use slow::eye::{BAUDS, EyeConfig, Kind, Shape};
+    let mut c = EyeConfig { filter, baud: baud.clamp(*BAUDS.start(), *BAUDS.end()), symbols: symbols.clamp(20.0, 800.0) as usize, ..Default::default() };
+    if kind.is_empty() {
+        return Ok(c);
+    }
+    c.on = true;
+    c.kind = Kind::parse(kind).ok_or("--eye needs 2fsk, 4fsk, 2ask, 4ask, 2pm, 4pm, bpsk, qpsk, 8psk, dbpsk, dqpsk or d8psk")?;
+    let (name, amount) = shape.split_once(':').unwrap_or((shape, ""));
+    c.shape = match name {
+        "" | "none" => Shape::Hard,
+        "gauss" => Shape::Gauss,
+        "rrc" => Shape::RootRaised,
+        "rc" => Shape::Raised,
+        _ => return Err("--shape needs none, gauss:BT, rrc:ROLLOFF or rc:ROLLOFF".into()),
+    };
+    if !amount.is_empty() {
+        let v: f64 = amount.parse().map_err(|_| "--shape needs a number after the colon")?;
+        if c.shape == Shape::Gauss { c.bt = v.clamp(0.2, 2.0) } else { c.rolloff = v.clamp(0.05, 1.0) }
+    }
+    Ok(c)
+}
+
+fn eye_report(e: &slow::eye::Eye) {
+    let levels: Vec<String> = e.levels.iter().map(|l| format!("{l:.3}")).collect();
+    println!(
+        "        eye: {}  {} symbols at {:.5} Bd  opening {:.0} %  SNR {:.1} dB  centre {:+.4} Hz  drift {:+.3} Hz/min  levels {}  counts {:?}",
+        if e.found { "open  " } else { "nothing sure" },
+        e.symbols,
+        e.baud,
+        e.opening * 100.0,
+        e.snr_db,
+        e.offset,
+        e.drift,
+        if levels.is_empty() { "-".into() } else { levels.join(" ") },
+        e.counts
+    );
 }
 
 fn slow_report(freq: u64, at: u64, s: &slow::SlowStatus) {

@@ -4,6 +4,7 @@
 //! IQ ──▶ shift (f64) ──▶ filter and decimate ──▶ history at 375 S/s, up to 2 hours
 //!                                                  ├▶ long FFTs ─▶ waterfall rows
 //!                                                  ├▶ FFT peak around the filter ─▶ line: frequency, drift
+//!                                                  ├▶ newest symbols ─▶ eye pattern ([`eye`], on a thread of its own)
 //!                                                  └▶ drift removed ─▶ narrow filter ─▶ phase, frequency, level
 //! ```
 //!
@@ -13,6 +14,8 @@
 //! Three kinds of frequency occur here, all in Hz from the tuned one:
 //! *raw* is what the history holds; *true* is raw less the receiver's own error (`bias`); the
 //! settings and the status hold true ones.
+
+pub mod eye;
 
 use crate::dsp::C32;
 use crate::dsp::filters::lowpass_taps;
@@ -78,6 +81,9 @@ pub struct SlowConfig {
     pub plot_s: f64,
     /// phase as one line instead of folded into ±180°
     pub unwrap: bool,
+    /// plots shown: phase, frequency, level
+    pub plots: [bool; 3],
+    pub eye: eye::EyeConfig,
 }
 
 impl Default for SlowConfig {
@@ -94,6 +100,8 @@ impl Default for SlowConfig {
             error_ppm: 0.0,
             plot_s: 300.0,
             unwrap: true,
+            plots: [true; 3],
+            eye: Default::default(),
         }
     }
 }
@@ -158,6 +166,8 @@ pub struct SlowStatus {
     pub points: Vec<Point>,
     /// phase left after taking out a steady frequency error, degrees rms
     pub phase_rms: Option<f64>,
+    /// the last eye pattern, once there is one for these settings
+    pub eye: Option<Arc<eye::Eye>>,
     /// still catching up after a change of settings
     pub busy: bool,
 }
@@ -211,8 +221,24 @@ pub struct Receiver {
     next_point: usize,
     points: VecDeque<(usize, C32)>,
 
+    eye: Option<Arc<eye::Eye>>,
+    eye_job: Option<EyeJob>,
+    /// what the last one was made for and of (end of the signal), and when to make the next
+    eye_made: Option<(EyeKey, usize)>,
+    eye_due: Instant,
+
     published: Instant,
     serial: u64,
+}
+
+/// Settings an eye pattern depends on: its own, and centre (raw) and width of the filter.
+type EyeKey = (eye::EyeConfig, f64, f64);
+
+/// An eye pattern being worked out. It can take a second, which the receiver can't wait.
+struct EyeJob {
+    key: EyeKey,
+    begin: Instant,
+    thread: std::thread::JoinHandle<eye::Eye>,
 }
 
 impl Receiver {
@@ -238,6 +264,10 @@ impl Receiver {
             step: 1,
             next_point: 0,
             points: VecDeque::new(),
+            eye: None,
+            eye_job: None,
+            eye_made: None,
+            eye_due: Instant::now(),
             published: Instant::now() - Duration::from_secs(1),
             serial: 0,
             cfg,
@@ -371,6 +401,7 @@ impl Receiver {
             }
         }
         self.advance_points();
+        self.advance_eye();
         if self.published.elapsed() < Duration::from_millis(250) && !cfg!(test) {
             return None;
         }
@@ -540,6 +571,41 @@ impl Receiver {
         }
     }
 
+    /// Takes the eye pattern that is ready, and starts the next.
+    fn advance_eye(&mut self) {
+        let key: EyeKey = (self.cfg.eye, self.cfg.offset + self.bias(), self.cfg.width);
+        if self.eye_made.is_some_and(|m| m.0 != key) || !key.0.on {
+            (self.eye, self.eye_made) = (None, None);
+        }
+        if let Some(job) = self.eye_job.take_if(|j| j.thread.is_finished()) {
+            let took = job.begin.elapsed();
+            // settings changed meanwhile: not wanted any more
+            if let (true, Ok(mut e)) = (job.key == key, job.thread.join()) {
+                e.offset -= self.bias();
+                self.eye = Some(Arc::new(e));
+                // never more than a quarter of one processor core
+                self.eye_due = Instant::now() + (took * 3).max(Duration::from_millis(700));
+            }
+        }
+        let new = self.eye_made.is_none_or(|m| m.1 != self.end());
+        if !key.0.on || self.eye_job.is_some() || !new || (self.eye.is_some() && Instant::now() < self.eye_due) {
+            return;
+        }
+        let want = (key.0.seconds(key.2) * RATE) as usize;
+        let x = self.hist[self.hist.len().saturating_sub(want)..].to_vec();
+        self.eye_made = Some((key, self.end()));
+        let thread = std::thread::spawn(move || eye::analyse(&x, key.1, key.2, &key.0));
+        self.eye_job = Some(EyeJob { key, begin: Instant::now(), thread });
+    }
+
+    /// An eye pattern of the newest symbols, at once: for the command line.
+    pub fn eye_now(&self, cfg: &eye::EyeConfig) -> eye::Eye {
+        let want = (cfg.seconds(self.cfg.width) * RATE) as usize;
+        let mut e = eye::analyse(&self.hist[self.hist.len().saturating_sub(want)..], self.cfg.offset + self.bias(), self.cfg.width, cfg);
+        e.offset -= self.bias();
+        e
+    }
+
     fn line(&self) -> Option<Line> {
         let f = self.fixes.back().filter(|f| f.snr_db >= MIN_SNR_DB)?;
         // slope of a straight line through the last eight measurements
@@ -594,6 +660,7 @@ impl Receiver {
             line: self.line(),
             points,
             phase_rms: (n >= 20).then(|| straightness(&phase) * 360.0),
+            eye: self.eye.clone(),
             busy,
         }
     }
@@ -741,6 +808,35 @@ pub mod tests {
         let s = run(&mut r, &[]);
         assert!(s.line.unwrap().offset.abs() < 0.002, "{:?}", s.line);
         assert!(s.points.last().unwrap().offset.abs() < 0.05);
+    }
+
+    /// Frequency symbols through the whole receiver, whose error of 1 Hz is corrected. Another
+    /// kind of symbol makes a new eye from the same history.
+    #[test]
+    fn eye_from_the_history() {
+        let tone = |k: usize| if (k * k / 3 + k / 5) % 2 == 0 { -0.5 } else { 0.5 };
+        let phase = |t: f64| (0..t as usize).map(tone).sum::<f64>() + tone(t as usize) * t.fract() + 2.0 * t;
+        // the sum over all symbols before is slow for every sample: keep it short
+        let iq = signal(70.0, 0.1, phase, |_| 1.0);
+        let on = eye::EyeConfig { on: true, symbols: 50, ..Default::default() };
+        let cfg = SlowConfig { offset: 1.0, width: 5.0, error_ppm: 1e6 / 4_998_000.0, eye: on, ..config() };
+        let mut r = Receiver::new(FS, SlowConfig { error_ppm: 0.0, ..cfg.clone() });
+        run(&mut r, &iq);
+        let mut wait = |cfg: &SlowConfig| {
+            r.set(cfg);
+            for _ in 0..500 {
+                if let Some(e) = r.process(&[], FS, TUNED).and_then(|s| s.eye) {
+                    return e;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("no eye");
+        };
+        let e = wait(&cfg);
+        assert!(e.found && e.symbols == 50 && (e.offset - 1.0).abs() < 0.1, "{} {} {}", e.found, e.symbols, e.offset);
+        assert!((e.levels[1] - e.levels[0] - 1.0).abs() < 0.08, "{:?}", e.levels);
+        let e = wait(&SlowConfig { eye: eye::EyeConfig { kind: eye::Kind::Qpsk, ..on }, ..cfg });
+        assert!(e.levels.is_empty() && !e.q.is_empty());
     }
 
     #[test]
