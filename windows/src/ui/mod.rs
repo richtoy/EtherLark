@@ -17,6 +17,7 @@ pub mod remote;
 pub mod sensor;
 pub mod side;
 pub mod slow;
+pub mod slow_eye;
 pub mod spectrum;
 pub mod stations;
 pub mod wireless;
