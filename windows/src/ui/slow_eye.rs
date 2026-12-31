@@ -3,13 +3,12 @@
 //! Levels (FSK, ASK, PM) get one eye with a histogram beside it. A PSK gets an eye each for the two
 //! axes of its circle, and the circle itself.
 
-use super::slow::{DIM, FREQ, GOOD, PHASE, WARN, choose, hz, step, time};
+use super::slow::{DIM, EYE, FREQ, GOOD, PHASE, WARN, choose, hz, step, time};
 use crate::app::RfaApp;
 use crate::slow::eye::{BAUDS, Eye, EyeConfig, Kind, MIN_SYMBOLS, SYMBOLS, Shape};
 use crate::slow::{SlowConfig, SlowStatus, WIDTHS};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 
-const HEIGHT: f32 = 210.0;
 const LEVEL: Color32 = Color32::from_rgb(60, 200, 120);
 const BARS: usize = 48;
 
@@ -26,13 +25,18 @@ fn fitting(c: &SlowConfig, e: Option<&Eye>) -> f64 {
 
 impl RfaApp {
     pub(super) fn slow_eye(&mut self, ui: &mut egui::Ui, s: &SlowStatus) {
+        let tall = EYE * self.slow_view.fit[1];
         let c = &mut self.s.slow;
-        ui.checkbox(&mut c.eye.on, RichText::new("Eye pattern").strong())
-            .on_hover_text("Lays the newest symbols over one another. A wide open middle means that they can be told apart. The app must know the kind of signal, its symbol rate and its shaping.");
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut c.eye.on, RichText::new("Eye pattern").strong())
+                .on_hover_text("Lays the newest symbols over one another. A wide open middle means that they can be told apart. The app must know the kind of signal, its symbol rate and its shaping.");
+            if c.eye.on {
+                controls(ui, &mut c.eye);
+            }
+        });
         if !c.eye.on {
             return;
         }
-        controls(ui, &mut c.eye);
         let eye = s.eye.as_deref();
         let fit = fitting(c, eye);
         if c.width < fit {
@@ -60,57 +64,57 @@ impl RfaApp {
             let (w, gap) = (ui.available_width(), ui.spacing().item_spacing.x);
             let baud = e.baud;
             if c.eye.kind.phases().is_some() {
-                let circle = HEIGHT.min(w * 0.36);
+                let circle = tall.min(w * 0.36);
+                let size = |w| vec2(w, tall);
                 let each = (w - circle - 2.0 * gap) / 2.0;
-                eye_plot(ui, each, "I", FREQ, &e.i, (-1.7, 1.7), &[], "", baud);
-                eye_plot(ui, each, "Q", PHASE, &e.q, (-1.7, 1.7), &[], "", baud);
-                circle_plot(ui, circle, e, c.eye.kind.phases().unwrap_or(2));
+                eye_plot(ui, size(each), "I", FREQ, &e.i, (-1.7, 1.7), &[], "", baud);
+                eye_plot(ui, size(each), "Q", PHASE, &e.q, (-1.7, 1.7), &[], "", baud);
+                circle_plot(ui, size(circle), e, c.eye.kind.phases().unwrap_or(2));
             } else {
                 let d = e.levels[1] - e.levels[0];
                 let range = (e.levels[0] - 0.8 * d, e.levels[e.levels.len() - 1] + 0.8 * d);
                 let side = (w * 0.24).min(150.0);
-                eye_plot(ui, w - side - gap, if c.eye.kind.unit().is_empty() { "Eye" } else { "" }, FREQ, &e.i, range, &e.levels, c.eye.kind.unit(), baud);
-                histogram(ui, side, e, range);
+                let size = |w| vec2(w, tall);
+                eye_plot(ui, size(w - side - gap), if c.eye.kind.unit().is_empty() { "Eye" } else { "" }, FREQ, &e.i, range, &e.levels, c.eye.kind.unit(), baud);
+                histogram(ui, size(side), e, range);
             }
         });
     }
 }
 
 fn controls(ui: &mut egui::Ui, c: &mut EyeConfig) {
-    ui.horizontal_wrapped(|ui| {
-        egui::ComboBox::from_id_salt("eye-kind").selected_text(c.kind.label()).width(105.0).show_ui(ui, |ui| {
-            for k in Kind::ALL {
-                ui.selectable_value(&mut c.kind, k, k.label()).on_hover_text(k.about());
-            }
-        });
-        ui.label("Symbols per second");
-        ui.add(egui::DragValue::new(&mut c.baud).speed(0.005).range(BAUDS).max_decimals(5))
-            .on_hover_text("Need not be exact: the app looks for the true rate up to 2 % either side. WSPR sends 1.4648 per second.");
-        ui.label("Shaping");
-        egui::ComboBox::from_id_salt("eye-shape").selected_text(c.shape.label()).width(140.0).show_ui(ui, |ui| {
-            for k in Shape::ALL {
-                ui.selectable_value(&mut c.shape, k, k.label());
-            }
-        });
-        match c.shape {
-            Shape::Hard => {}
-            Shape::Gauss => {
-                ui.label("BT");
-                ui.add(egui::DragValue::new(&mut c.bt).speed(0.005).range(0.2..=2.0).max_decimals(2))
-                    .on_hover_text("Bandwidth of the sender's Gaussian filter × duration of a symbol. Smaller is rounder.");
-            }
-            Shape::RootRaised | Shape::Raised => {
-                ui.label("Roll-off");
-                ui.add(egui::DragValue::new(&mut c.rolloff).speed(0.005).range(0.05..=1.0).max_decimals(2))
-                    .on_hover_text("How much wider the signal is than the least it could be: 0.35 is 35 %.");
-            }
+    egui::ComboBox::from_id_salt("eye-kind").selected_text(c.kind.label()).width(105.0).show_ui(ui, |ui| {
+        for k in Kind::ALL {
+            ui.selectable_value(&mut c.kind, k, k.label()).on_hover_text(k.about());
         }
-        ui.checkbox(&mut c.filter, "Receive filter").on_hover_text("On: the filter that belongs to the shaping, which removes the most noise and opens the eye. Off: the signal as it comes, only through the filter above. Good for time signals, whose pulses are shorter than a second.");
-        ui.label("Newest");
-        let mut n = c.symbols as f64;
-        choose(ui, "eye-symbols", &mut n, &SYMBOLS.map(|n| n as f64), |n| format!("{n} symbols"));
-        c.symbols = n as usize;
     });
+    ui.label("Symbols/s");
+    ui.add(egui::DragValue::new(&mut c.baud).speed(0.005).range(BAUDS).max_decimals(5))
+        .on_hover_text("Need not be exact: the app looks for the true rate up to 2 % either side. WSPR sends 1.4648 per second.");
+    ui.label("Shaping");
+    egui::ComboBox::from_id_salt("eye-shape").selected_text(c.shape.label()).width(140.0).show_ui(ui, |ui| {
+        for k in Shape::ALL {
+            ui.selectable_value(&mut c.shape, k, k.label());
+        }
+    });
+    match c.shape {
+        Shape::Hard => {}
+        Shape::Gauss => {
+            ui.label("BT");
+            ui.add(egui::DragValue::new(&mut c.bt).speed(0.005).range(0.2..=2.0).max_decimals(2))
+                .on_hover_text("Bandwidth of the sender's Gaussian filter × duration of a symbol. Smaller is rounder.");
+        }
+        Shape::RootRaised | Shape::Raised => {
+            ui.label("Roll-off");
+            ui.add(egui::DragValue::new(&mut c.rolloff).speed(0.005).range(0.05..=1.0).max_decimals(2))
+                .on_hover_text("How much wider the signal is than the least it could be: 0.35 is 35 %.");
+        }
+    }
+    ui.checkbox(&mut c.filter, "Receive filter").on_hover_text("On: the filter that belongs to the shaping, which removes the most noise and opens the eye. Off: the signal as it comes, only through the filter above. Good for time signals, whose pulses are shorter than a second.");
+    ui.label("Newest");
+    let mut n = c.symbols as f64;
+    choose(ui, "eye-symbols", &mut n, &SYMBOLS.map(|n| n as f64), |n| format!("{n} symbols"));
+    c.symbols = n as usize;
 }
 
 fn figures(ui: &mut egui::Ui, c: &SlowConfig, e: &Eye) {
@@ -124,8 +128,8 @@ fn figures(ui: &mut egui::Ui, c: &SlowConfig, e: &Eye) {
                 .on_hover_text("With these settings the values don't stand apart better than noise would. Check the kind of signal, the symbol rate and the filter's place and width.");
         }
         ui.label(format!("SNR {:.0} dB", e.snr_db)).on_hover_text("Strength of the symbols over their scatter, after the receive filter. With few symbols or a poor signal it reads too high.");
-        ui.label(format!("{} symbols, {:.4} per second", e.symbols, e.baud));
-        let place = format!("{} {:+.3} Hz, drift {:+.2} Hz/min", if matches!(k.kind, Kind::Fsk2 | Kind::Fsk4) { "middle" } else { "carrier" }, e.offset, e.drift);
+        ui.label(format!("{} symbols, {:.4}/s", e.symbols, e.baud));
+        let place = format!("{} {:+.3} Hz, {:+.2} Hz/min", if matches!(k.kind, Kind::Fsk2 | Kind::Fsk4) { "middle" } else { "carrier" }, e.offset, e.drift);
         let r = ui.label(place);
         if k.kind.differential() {
             r.on_hover_text(format!("A differential signal looks the same with a carrier {} beside it: it may be that one.", hz(k.baud / k.kind.phases().unwrap_or(2) as f64)));
@@ -155,8 +159,8 @@ fn figures(ui: &mut egui::Ui, c: &SlowConfig, e: &Eye) {
 }
 
 /// Frame, heading and level lines. Returns the painter and where a value lies.
-fn frame(ui: &mut egui::Ui, w: f32, name: &str, range: (f64, f64)) -> (egui::Painter, Rect, impl Fn(f64) -> f32 + use<>) {
-    let (rect, _) = ui.allocate_exact_size(vec2(w.max(20.0), HEIGHT), Sense::hover());
+fn frame(ui: &mut egui::Ui, size: egui::Vec2, name: &str, range: (f64, f64)) -> (egui::Painter, Rect, impl Fn(f64) -> f32 + use<>) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size.x.max(20.0), size.y), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 0.0, Color32::from_gray(18));
     p.text(rect.left_top() + vec2(5.0, 3.0), Align2::LEFT_TOP, name, FontId::proportional(12.0), DIM);
@@ -165,8 +169,8 @@ fn frame(ui: &mut egui::Ui, w: f32, name: &str, range: (f64, f64)) -> (egui::Pai
 }
 
 #[allow(clippy::too_many_arguments)]
-fn eye_plot(ui: &mut egui::Ui, w: f32, name: &str, color: Color32, traces: &[Vec<f32>], range: (f64, f64), levels: &[f64], unit: &str, baud: f64) {
-    let (p, rect, y_of) = frame(ui, w, name, range);
+fn eye_plot(ui: &mut egui::Ui, size: egui::Vec2, name: &str, color: Color32, traces: &[Vec<f32>], range: (f64, f64), levels: &[f64], unit: &str, baud: f64) {
+    let (p, rect, y_of) = frame(ui, size, name, range);
     let font = FontId::monospace(10.0);
     let clip = p.with_clip_rect(rect);
     let grid = Stroke::new(1.0, Color32::from_gray(50));
@@ -201,8 +205,8 @@ fn eye_plot(ui: &mut egui::Ui, w: f32, name: &str, color: Color32, traces: &[Vec
 }
 
 /// How often each value occurs in the middle of the eye, at the same height as there.
-fn histogram(ui: &mut egui::Ui, w: f32, e: &Eye, range: (f64, f64)) {
-    let (p, rect, y_of) = frame(ui, w, "Middle", range);
+fn histogram(ui: &mut egui::Ui, size: egui::Vec2, e: &Eye, range: (f64, f64)) {
+    let (p, rect, y_of) = frame(ui, size, "Middle", range);
     let mut bars = [0usize; BARS];
     for v in &e.values {
         let k = (v.re as f64 - range.0) / (range.1 - range.0) * BARS as f64;
@@ -222,8 +226,8 @@ fn histogram(ui: &mut egui::Ui, w: f32, e: &Eye, range: (f64, f64)) {
 }
 
 /// The symbols on the circle of phases, the newest brightest.
-fn circle_plot(ui: &mut egui::Ui, w: f32, e: &Eye, phases: usize) {
-    let (p, rect, _) = frame(ui, w, "Phase and strength", (-1.0, 1.0));
+fn circle_plot(ui: &mut egui::Ui, size: egui::Vec2, e: &Eye, phases: usize) {
+    let (p, rect, _) = frame(ui, size, "Phase and strength", (-1.0, 1.0));
     let r = rect.width().min(rect.height()) / 2.0;
     let at = |x: f32, y: f32| rect.center() + vec2(x, -y) * (r / 1.7);
     let grid = Stroke::new(1.0, Color32::from_gray(50));

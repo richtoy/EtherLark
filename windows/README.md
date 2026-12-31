@@ -862,6 +862,10 @@ they can be told apart.
 - Put the filter on the middle of the signal, and make it wide enough. If it is too narrow, the app says so.
 - Drift and fading are taken out by themselves. **Follow drift** has no influence here.
 
+The pictures share the height of the window. When it gets tight beside an eye pattern, only the plot that suits
+the signal stays; click **Phase**, **Frequency** or **Level** to choose another. Drag the panel wide to see
+waterfall and eye side by side.
+
 It needs at least 22 symbols, and about 100 for a good picture: 100 s at 1 symbol per second, 17 minutes at 0.1.
 **No clear symbols** means that noise would look the same. A PSK doesn't tell which of its phases is 0°, so the
 circle may be turned.

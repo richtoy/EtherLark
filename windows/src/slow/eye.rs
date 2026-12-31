@@ -109,6 +109,10 @@ impl Kind {
     fn levels(self) -> usize {
         if matches!(self, Kind::Fsk4 | Kind::Ask4 | Kind::Pm4) { 4 } else { 2 }
     }
+    /// Which plot over time shows these symbols best: 0 phase, 1 frequency, 2 level.
+    pub fn plot(self) -> usize {
+        if self.fsk() { 1 } else if self.ask() { 2 } else { 0 }
+    }
     /// Unit of the eye's height.
     pub fn unit(self) -> &'static str {
         match self {

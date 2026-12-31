@@ -81,6 +81,8 @@ pub struct SlowConfig {
     pub plot_s: f64,
     /// phase as one line instead of folded into ±180°
     pub unwrap: bool,
+    /// plots shown: phase, frequency, level
+    pub plots: [bool; 3],
     pub eye: eye::EyeConfig,
 }
 
@@ -98,6 +100,7 @@ impl Default for SlowConfig {
             error_ppm: 0.0,
             plot_s: 300.0,
             unwrap: true,
+            plots: [true; 3],
             eye: Default::default(),
         }
     }

@@ -24,7 +24,23 @@ pub struct View {
     made_of: Option<(usize, u64, u64, ColorMap)>,
     freq: String,
     true_freq: String,
+    /// what the pictures' heights are multiplied with, so that all fit the window: for the part
+    /// with the waterfall, and the one with the eye and the plots
+    pub(super) fit: [f32; 2],
+    /// height of everything in them that isn't a picture, as it was last time
+    texts: [f32; 2],
 }
+
+/// Heights of the pictures at a fit of 1.
+const WATERFALL: f32 = 330.0;
+pub(super) const EYE: f32 = 240.0;
+const PLOT: f32 = 128.0;
+/// Smaller than this they say nothing (the panel then scrolls); larger, and they only fill space.
+const FIT: std::ops::RangeInclusive<f32> = 0.45..=2.5;
+/// From this width on, the two parts stand side by side.
+const WIDE: f32 = 1000.0;
+/// With an eye pattern and less room than this, only the plot that suits its signal is shown.
+const TIGHT: f32 = 0.8;
 
 /// "0.5 Hz", "20 mHz".
 pub(super) fn hz(v: f64) -> String {
@@ -69,13 +85,58 @@ impl RfaApp {
         self.slow_tuning(ui);
         self.slow_state(ui, s);
         ui.separator();
-        self.slow_waterfall(ui, s);
-        ui.separator();
-        self.slow_line(ui, s);
-        self.slow_eye(ui, s);
-        self.slow_plots(ui, s);
-        self.slow_calibration(ui, s);
+        // The pictures share what the texts leave of the height that can be seen. (Not
+        // available_height: in a scrolling panel that has no end.)
+        let has_eye = self.s.slow.eye.on && s.eye.as_ref().is_some_and(|e| !e.i.is_empty());
+        let eye = if has_eye { EYE } else { 0.0 };
+        let top = ui.cursor().top();
+        let room = ui.clip_rect().bottom() - ui.clip_rect().top() - (top - ui.min_rect().top()) - 4.0;
+        let wide = ui.available_width() >= WIDE;
+        let texts = self.slow_view.texts;
+        let fit = |plots: usize| {
+            let lower = eye + plots as f32 * PLOT;
+            let f = if wide {
+                [(room - texts[0]) / WATERFALL, (room - texts[1]) / lower.max(1.0)]
+            } else {
+                [(room - texts[0] - texts[1]) / (WATERFALL + lower); 2]
+            };
+            f.map(|f| f.clamp(*FIT.start(), *FIT.end()))
+        };
+        let mut shown = self.s.slow.plots;
+        let count = |shown: &[bool; 3]| shown.iter().filter(|p| **p).count();
+        if has_eye && count(&shown) > 1 && fit(count(&shown))[1] < TIGHT {
+            let best = self.s.slow.eye.kind.plot();
+            let keep = if shown[best] { best } else { shown.iter().position(|p| *p).unwrap_or(0) };
+            shown = std::array::from_fn(|k| k == keep);
+        }
+        self.slow_view.fit = fit(count(&shown));
+        let pictures = [WATERFALL * self.slow_view.fit[0], (eye + count(&shown) as f32 * PLOT) * self.slow_view.fit[1]];
+        let used = if wide {
+            ui.columns(2, |c| {
+                self.slow_waterfall(&mut c[0], s);
+                c[0].separator();
+                self.slow_line(&mut c[0], s);
+                self.slow_calibration(&mut c[0], s);
+                self.slow_eye(&mut c[1], s);
+                self.slow_plots(&mut c[1], s, shown);
+                [c[0].cursor().top() - top, c[1].cursor().top() - top]
+            })
+        } else {
+            self.slow_waterfall(ui, s);
+            ui.separator();
+            self.slow_line(ui, s);
+            let middle = ui.cursor().top();
+            self.slow_eye(ui, s);
+            self.slow_plots(ui, s, shown);
+            self.slow_calibration(ui, s);
+            [middle - top, ui.cursor().top() - middle]
+        };
         self.slow = taken;
+        let texts: [f32; 2] = std::array::from_fn(|k| used[k] - pictures[k]);
+        if (0..2).any(|k| (texts[k] - self.slow_view.texts[k]).abs() > 0.5) {
+            self.slow_view.texts = texts;
+            ui.ctx().request_repaint();
+        }
     }
 
     fn slow_tuning(&mut self, ui: &mut egui::Ui) {
@@ -129,11 +190,11 @@ impl RfaApp {
                 if r > 0.0 { hz(r) } else { format!("auto ({})", hz(slow::SlowConfig { span: auto, resolution: 0.0, ..Default::default() }.res())) }
             });
             let (long, every) = c.row_time();
-            ui.label(RichText::new(format!("each row covers {}, a new one every {}", time(long), time(every))).weak());
+            ui.label(RichText::new(format!("{} per row", time(long))).weak()).on_hover_text(format!("Each row covers {} of signal, and there is a new one every {}", time(long), time(every)));
         });
         self.slow_picture(ui.ctx(), s);
         let left = 58.0;
-        let (all, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 330.0), Sense::click());
+        let (all, resp) = ui.allocate_exact_size(vec2(ui.available_width(), WATERFALL * self.slow_view.fit[0]), Sense::click());
         let rect = Rect::from_min_max(pos2(all.left() + left, all.top()), pos2(all.right() - 4.0, all.bottom() - 20.0));
         let p = ui.painter_at(all);
         p.rect_filled(rect, 0.0, Color32::BLACK);
@@ -218,13 +279,13 @@ impl RfaApp {
     fn slow_line(&mut self, ui: &mut egui::Ui, s: &SlowStatus) {
         let c = &mut self.s.slow;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Strongest line near the filter").strong());
+            ui.label(RichText::new("Strongest line").strong()).on_hover_text("Near the filter: within the ± given below");
             let Some(l) = s.line else {
                 ui.label(RichText::new("none found yet").weak());
                 return;
             };
             ui.label(RichText::new(format!("{:.3} Hz", c.freq as f64 + l.offset)).monospace().color(GOOD));
-            ui.label(format!("{:+.3} Hz, {:.0} dBFS, {:.0} dB over the noise", l.offset, l.level_db, l.snr_db));
+            ui.label(format!("{:+.3} Hz, {:.0} dBFS, SNR {:.0} dB", l.offset, l.level_db, l.snr_db));
             if let Some(d) = l.drift {
                 ui.label(format!("drift {:+.2} Hz/min", d)).on_hover_text("From the last two to three measuring times. On shortwave this is mostly the moving ionosphere.");
             }
@@ -245,7 +306,9 @@ impl RfaApp {
         });
     }
 
-    fn slow_plots(&mut self, ui: &mut egui::Ui, s: &SlowStatus) {
+    /// `shown`: the plots there is room for, out of those that are switched on.
+    fn slow_plots(&mut self, ui: &mut egui::Ui, s: &SlowStatus, shown: [bool; 3]) {
+        let tall = PLOT * self.slow_view.fit[1];
         let c = &mut self.s.slow;
         ui.horizontal_wrapped(|ui| {
             ui.label("Show");
@@ -254,9 +317,21 @@ impl RfaApp {
             if real < c.plot_s * 0.99 {
                 ui.label(RichText::new(format!("(at this filter width at most {})", time(real))).weak());
             }
-            ui.checkbox(&mut c.unwrap, "Phase as one line").on_hover_text("On: a steady slope is taken out, so that symbols stand out. Off: as it is, folded into ±180°");
+            for (k, name) in ["Phase", "Frequency", "Level"].into_iter().enumerate() {
+                let hidden = c.plots[k] && !shown[k];
+                let text = if hidden { RichText::new(name).weak().strikethrough() } else { RichText::new(name) };
+                let r = ui.selectable_label(shown[k], text);
+                if r.clicked() {
+                    // a click on one that has no room: that one instead of the others
+                    c.plots = if hidden { std::array::from_fn(|j| j == k) } else { std::array::from_fn(|j| c.plots[j] ^ (j == k)) };
+                }
+                if hidden {
+                    r.on_hover_text("No room for this one beside the eye pattern: enlarge the window, or click to see it instead of the other");
+                }
+            }
+            ui.checkbox(&mut c.unwrap, "One line").on_hover_text("The phase. On: a steady slope is taken out, so that symbols stand out. Off: as it is, folded into ±180°");
             if let Some(r) = s.phase_rms {
-                ui.label(format!("Phase unrest {r:.0}° rms")).on_hover_text("What is left after a steady slope. Below about 30° a carrier is clean enough to tell two or four phases apart.");
+                ui.label(format!("Unrest {r:.0}°")).on_hover_text("Unrest of the phase, rms: what is left after a steady slope. Below about 30° a carrier is clean enough to tell two or four phases apart.");
             }
         });
         let span = c.plot_time();
@@ -270,11 +345,17 @@ impl RfaApp {
         let (a, b) = s.points.iter().fold((0.0, 0.0), |m, p| (m.0 + (p.at - t0) * (p.phase - p0), m.1 + (p.at - t0).powi(2)));
         let slope = if b > 0.0 { a / b } else { 0.0 };
         let phase: Vec<(f64, f64)> = s.points.iter().map(|p| (p.at - newest, if fold { wrap(p.phase) } else { p.phase - p0 - slope * (p.at - t0) })).collect();
-        plot(ui, "Phase", "°", PHASE, &phase, span, if fold { Range::Fixed(-180.0, 180.0) } else { Range::AtLeast(90.0) });
+        if shown[0] {
+            plot(ui, tall, "Phase", "°", PHASE, &phase, span, if fold { Range::Fixed(-180.0, 180.0) } else { Range::AtLeast(90.0) });
+        }
         let freq: Vec<(f64, f64)> = s.points.iter().map(|p| (p.at - newest, p.offset)).collect();
-        plot(ui, "Frequency", " Hz", FREQ, &freq, span, Range::AtLeast(c.width / 2.0));
+        if shown[1] {
+            plot(ui, tall, "Frequency", " Hz", FREQ, &freq, span, Range::AtLeast(c.width / 2.0));
+        }
         let level: Vec<(f64, f64)> = s.points.iter().map(|p| (p.at - newest, p.db as f64)).collect();
-        plot(ui, "Level", " dB", DIM, &level, span, Range::AtLeast(10.0));
+        if shown[2] {
+            plot(ui, tall, "Level", " dB", DIM, &level, span, Range::AtLeast(10.0));
+        }
         let late = (s.now - newest).max(0.0);
         if !s.points.is_empty() && late > 1.0 {
             ui.label(RichText::new(format!("The plots run {} behind: that long the filter{} needs.", time(late.round()), if c.track { " and the drift measurement" } else { "" })).weak().small());
@@ -314,8 +395,9 @@ enum Range {
 }
 
 /// A line over time: `points` are (seconds before the newest, value).
-fn plot(ui: &mut egui::Ui, name: &str, unit: &str, color: Color32, points: &[(f64, f64)], span: f64, range: Range) {
-    let (all, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::hover());
+#[allow(clippy::too_many_arguments)]
+fn plot(ui: &mut egui::Ui, tall: f32, name: &str, unit: &str, color: Color32, points: &[(f64, f64)], span: f64, range: Range) {
+    let (all, resp) = ui.allocate_exact_size(vec2(ui.available_width(), tall), Sense::hover());
     let rect = Rect::from_min_max(pos2(all.left() + 58.0, all.top() + 4.0), pos2(all.right() - 4.0, all.bottom() - 18.0));
     let p = ui.painter_at(all);
     p.rect_filled(rect, 0.0, Color32::from_gray(18));
