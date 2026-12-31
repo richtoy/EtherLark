@@ -24,6 +24,7 @@
     MkDocs with the Material theme in rfa-tools\mkdocs beside this repository, for the app's manual
     PlatformIO in %USERPROFILE%\.platformio (only for -Esp32)
 #>
+[CmdletBinding()]      # stops at an option it does not know, instead of ignoring it
 param(
     [ValidateSet("All", "Windows", "Android")]
     [string]$Target = "All",
