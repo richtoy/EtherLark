@@ -12,6 +12,7 @@
 //! * `adsb` – ADS-B mode: aircraft on 1090 MHz. `pager` – PAGER mode: FLEX (P2000) and POCSAG.
 //! * `remote` – REMOTE mode: remote controls around 433 MHz.
 //! * `sensor` – SENSOR mode: weather stations and tyre pressure sensors.
+//! * `ism` – ISM mode: the decoders of `remote`, `sensor` and `home` together, in one table.
 //! * `home` – HOME mode: smart home radio at 868 MHz, Z-Wave and Tado.
 //!   `decode_cli` – both without a window (--decode).
 //! * `wireless` – WIFI and BT modes (crate `nativewireless/rust`). `wifi_survey` – headless Wi-Fi survey (--wifi-survey).
@@ -36,6 +37,7 @@ mod engine;
 mod fmscan;
 mod folders;
 mod home;
+mod ism;
 mod link;
 mod measure;
 mod packets;

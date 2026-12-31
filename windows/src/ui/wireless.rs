@@ -65,7 +65,7 @@ pub fn mono(s: impl Into<String>) -> RichText {
 }
 
 /// Cuts a text to `max` characters, the last one an ellipsis.
-fn shorten(s: &str, max: usize) -> String {
+pub(super) fn shorten(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.into();
     }

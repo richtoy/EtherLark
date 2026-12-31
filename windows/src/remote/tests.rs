@@ -10,7 +10,7 @@ use super::pulse::{LONG, OFF, ON, Order, reverse, tests::train};
 use super::*;
 use crate::dsp::C32;
 
-type Wave = Vec<(bool, f32)>;
+pub type Wave = Vec<(bool, f32)>;
 
 /// Random numbers, the same ones every time.
 struct Rng(u64);
@@ -30,7 +30,7 @@ fn bits(d: u128, n: usize) -> impl Iterator<Item = bool> {
 }
 
 /// `count` frames of a table format, and silence.
-fn send(p: &Protocol, code: u128, n: usize, count: usize) -> Wave {
+pub fn send(p: &Protocol, code: u128, n: usize, count: usize) -> Wave {
     let w = &p.pwm;
     let mut out = vec![(OFF, 30_000.0)];
     for _ in 0..count {
@@ -671,7 +671,7 @@ fn receive(iq: &[C32]) -> RemoteStatus {
     last
 }
 
-fn table(name: &str) -> &'static Protocol {
+pub fn table(name: &str) -> &'static Protocol {
     PROTOCOLS.iter().find(|p| p.name == name).unwrap()
 }
 

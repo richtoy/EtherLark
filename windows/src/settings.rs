@@ -42,12 +42,14 @@ pub enum Mode {
     Sensor,
     /// Smart home radio around 868 MHz: Z-Wave and Tado (RTL-SDR or HackRF)
     Home,
+    /// Everything in one short-range band: the decoders of Remote, Sensor and Home together
+    Ism,
     /// Very slow signals: waterfall of down to a few mHz, phase and frequency over time
     Slow,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 19] = [
+    pub const ALL: [Mode; 20] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -66,6 +68,7 @@ impl Mode {
         Mode::Remote,
         Mode::Sensor,
         Mode::Home,
+        Mode::Ism,
         Mode::Slow,
     ];
     /// Fits in the 12 to 36 kHz that a web receiver sends.
@@ -100,6 +103,7 @@ impl Mode {
             Mode::Remote => "REMOTE",
             Mode::Sensor => "SENSOR",
             Mode::Home => "HOME",
+            Mode::Ism => "ISM",
             Mode::Slow => "SLOW",
         }
     }
@@ -131,6 +135,7 @@ impl Mode {
             Mode::Sensor => "Weather stations and tyre pressure sensors at 433, 868 and 315 MHz",
             Mode::Remote => "Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells",
             Mode::Home => "Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom",
+            Mode::Ism => "REMOTE, SENSOR and HOME together: everything at 433 or 868 MHz in one table, with filters",
             Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
         }
     }
@@ -149,6 +154,7 @@ impl Mode {
             Mode::Remote => 2_400_000,
             Mode::Sensor => 2_400_000,
             Mode::Home => 2_400_000,
+            Mode::Ism => 2_400_000,
             Mode::Slow => crate::slow::RATE as u32,
         }
     }
@@ -171,6 +177,7 @@ impl Mode {
             Mode::Remote => (1_000_000, 1_000_000),
             Mode::Sensor => (1_000_000, 1_000_000),
             Mode::Home => (830_000, 830_000),
+            Mode::Ism => (1_080_000, 1_080_000),
             Mode::Slow => (150, 150),
         }
     }
@@ -192,6 +199,7 @@ impl Mode {
             Mode::Remote => 1_000_000,
             Mode::Sensor => 1_000_000,
             Mode::Home => 830_000,
+            Mode::Ism => 1_080_000,
             Mode::Slow => 150,
         }
     }
@@ -214,6 +222,7 @@ impl Mode {
             Mode::Remote => &[10_000, 100_000, 1_000_000],
             Mode::Sensor => &[10_000, 100_000, 1_000_000],
             Mode::Home => &[1_000_000],
+            Mode::Ism => &[1_000_000],
             Mode::Slow => &[1, 10, 50, 100, 500, 1_000],
         }
     }
@@ -236,6 +245,7 @@ impl Mode {
             Mode::Remote => 100_000,
             Mode::Sensor => 100_000,
             Mode::Home => 1_000_000,
+            Mode::Ism => 1_000_000,
             Mode::Slow => 10,
         }
     }
@@ -246,7 +256,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Slow => (-w, w),
+            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Ism | Mode::Slow => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -539,6 +549,8 @@ pub struct Settings {
     pub sensor: SensorConfig,
     /// HOME mode
     pub home: HomeConfig,
+    /// ISM mode
+    pub ism: IsmConfig,
     /// SLOW mode
     pub slow: crate::slow::SlowConfig,
     /// The airband window
@@ -686,6 +698,78 @@ impl Default for HomeConfig {
             names: Default::default(),
             gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 30 },
             restore: None,
+        }
+    }
+}
+
+/// A device that the user doesn't want to see.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenDevice {
+    pub type_name: String,
+    /// see `ism::Id::mark`: not the number of the device
+    pub mark: u16,
+    /// for the list of hidden devices: its name or channel, and the day; without its number
+    pub label: String,
+}
+
+/// Settings for the ISM mode, with gains of its own like HOME.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IsmConfig {
+    /// one of `ism::BANDS`, Hz
+    pub freq: u64,
+    /// show blocks instead of codes, numbers and addresses
+    pub cover: bool,
+    /// one row per device instead of one per message
+    pub per_device: bool,
+    pub filter: IsmFilter,
+    pub gains: Gains,
+    /// the source before entering the mode (rate, frequency, gains), put back on leaving
+    pub restore: Option<(u32, u64, Gains)>,
+}
+
+impl Default for IsmConfig {
+    fn default() -> Self {
+        Self {
+            freq: crate::ism::BANDS[0].1,
+            cover: false,
+            per_device: true,
+            filter: IsmFilter::default(),
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 24 },
+            restore: None,
+        }
+    }
+}
+
+/// What the table of the ISM mode shows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IsmFilter {
+    pub home: bool,
+    pub weather: bool,
+    pub tyres: bool,
+    pub remotes: bool,
+    pub unknown: bool,
+    /// smart home packets of these kinds
+    pub confirmations: bool,
+    pub wake_ups: bool,
+    /// types that are hidden, such as "Tado"
+    pub types: std::collections::BTreeSet<String>,
+    pub devices: Vec<HiddenDevice>,
+}
+
+impl Default for IsmFilter {
+    fn default() -> Self {
+        Self {
+            home: true,
+            weather: true,
+            tyres: true,
+            remotes: true,
+            unknown: true,
+            confirmations: true,
+            wake_ups: true,
+            types: Default::default(),
+            devices: Vec::new(),
         }
     }
 }
@@ -1059,6 +1143,7 @@ impl Default for Settings {
             remote: RemoteConfig::default(),
             sensor: SensorConfig::default(),
             home: HomeConfig::default(),
+            ism: IsmConfig::default(),
             slow: Default::default(),
             airband: Default::default(),
             sa: SaConfig::default(),

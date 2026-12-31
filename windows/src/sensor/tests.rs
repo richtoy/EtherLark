@@ -132,7 +132,7 @@ fn fahrenheit(tenths: i64) -> i64 {
 // ---- sending them ----
 
 /// Pulses as (on, µs)
-type P = Vec<(bool, f32)>;
+pub type P = Vec<(bool, f32)>;
 
 /// One level per bit
 fn nrz(bits: &M, us: f32) -> P {
@@ -914,7 +914,7 @@ fn weather_sensors_fsk() {
 // ---- the whole way: radio signal in, list out ----
 
 /// A radio signal with several senders and noise. Senders: frequency (Hz from the centre), start (s), strength, FSK?, pulses.
-fn on_air(rate: f64, seconds: f64, noise: f32, senders: &[(f64, f64, f32, bool, P)]) -> Vec<C32> {
+pub fn on_air(rate: f64, seconds: f64, noise: f32, senders: &[(f64, f64, f32, bool, P)]) -> Vec<C32> {
     let mut dice = Dice(99);
     // the sum of a few random numbers has the bell shape of real noise
     let mut bell = || (0..4).map(|_| dice.roll()).sum::<f32>() * 0.87 * noise;
@@ -947,11 +947,11 @@ fn list(s: &SensorStatus) -> Vec<String> {
     l
 }
 
-fn nexus(id: i64, tenths: i64) -> P {
+pub fn nexus(id: i64, tenths: i64) -> P {
     short(8, m().n(id, 8).n(0b1001, 4).n(tenths, 12).n(15, 4).n(45, 8))
 }
 /// Citroën: its checksum has 8 bits, too few to believe it at once
-fn citroen(id: i64) -> P {
+pub fn citroen(id: i64) -> P {
     usual(&m().n(0x42, 8).and(&m().n(id, 32).n(0x11, 8).n(161, 8).n(71, 8).n(0x35, 8).with_xor()))
 }
 
@@ -1220,4 +1220,13 @@ fn recordings() {
             });
         }
     });
+}
+
+/// For the tests of the ISM mode: an Oregon sensor, and a LaCrosse TX29 (FSK)
+pub fn thgr122n() -> P {
+    let one = oregon2(&[1, 0xD, 2, 0, 1, 0xB, 5, 0, 4, 0, 2, 0, 3, 3], 15);
+    [one.clone(), vec![(false, 9_000.0)], one].concat()
+}
+pub fn tx29() -> P {
+    frame(&m().n(9, 4).n(0x1B, 6).n(0, 2).n(dec(615), 12).n(1, 1).n(45, 7).with_crc(0x31, 0), 58.0)
 }

@@ -6,6 +6,7 @@ pub mod colormap;
 pub mod freq;
 pub mod home;
 pub mod info;
+pub mod ism;
 pub mod lab;
 pub mod microscope;
 pub mod packet_list;
