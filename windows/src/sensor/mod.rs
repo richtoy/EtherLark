@@ -1,4 +1,4 @@
-//! SENSOR mode: weather stations and tyre pressure sensors around 433.92, 868.3 and 315 MHz. Receive only.
+//! ISM mode: weather stations and tyre pressure sensors around 433.92, 868.3 and 315 MHz. Receive only.
 //!
 //! ```text
 //! engine thread: IQ ──▶ radio (find signals, cut them into pulses) ──▶ bits ──▶ weather + tyres ──▶ best ──▶ one entry per sensor

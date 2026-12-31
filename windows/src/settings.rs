@@ -36,20 +36,16 @@ pub enum Mode {
     Adsb,
     /// Pager messages: FLEX (P2000) and POCSAG
     Pager,
-    /// Remote controls around 433 MHz (and 315, 390, 868 MHz)
-    Remote,
-    /// Weather stations and tyre pressure sensors at 433, 868 and 315 MHz
-    Sensor,
-    /// Smart home radio around 868 MHz: Z-Wave and Tado (RTL-SDR or HackRF)
-    Home,
-    /// Everything in one short-range band: the decoders of Remote, Sensor and Home together
+    /// Everything in one short-range band: remotes, weather and tyre sensors, smart home. Remote, Sensor and Home
+    /// were modes of their own, and are still in older settings and bookmarks
+    #[serde(alias = "Remote", alias = "Sensor", alias = "Home")]
     Ism,
     /// Very slow signals: waterfall of down to a few mHz, phase and frequency over time
     Slow,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 20] = [
+    pub const ALL: [Mode; 17] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -65,9 +61,6 @@ impl Mode {
         Mode::Catv,
         Mode::Adsb,
         Mode::Pager,
-        Mode::Remote,
-        Mode::Sensor,
-        Mode::Home,
         Mode::Ism,
         Mode::Slow,
     ];
@@ -100,9 +93,6 @@ impl Mode {
             Mode::Catv => "CATV",
             Mode::Adsb => "ADS-B",
             Mode::Pager => "PAGER",
-            Mode::Remote => "REMOTE",
-            Mode::Sensor => "SENSOR",
-            Mode::Home => "HOME",
             Mode::Ism => "ISM",
             Mode::Slow => "SLOW",
         }
@@ -132,10 +122,7 @@ impl Mode {
             }
             Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
-            Mode::Sensor => "Weather stations and tyre pressure sensors at 433, 868 and 315 MHz",
-            Mode::Remote => "Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells",
-            Mode::Home => "Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom",
-            Mode::Ism => "REMOTE, SENSOR and HOME together: everything at 433 or 868 MHz in one table, with filters",
+            Mode::Ism => "Remotes, weather and tyre sensors, and smart home: everything at 433 or 868 MHz in one table, with filters",
             Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
         }
     }
@@ -151,9 +138,6 @@ impl Mode {
             Mode::Wifi | Mode::Bt | Mode::Catv => 20_000_000,
             Mode::Adsb => 2_400_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
-            Mode::Remote => 2_400_000,
-            Mode::Sensor => 2_400_000,
-            Mode::Home => 2_400_000,
             Mode::Ism => 2_400_000,
             Mode::Slow => crate::slow::RATE as u32,
         }
@@ -174,9 +158,6 @@ impl Mode {
             Mode::Catv => (4_000_000, 4_000_000),
             Mode::Adsb => (1_000_000, 1_000_000),
             Mode::Pager => (7_000, 7_000),
-            Mode::Remote => (1_000_000, 1_000_000),
-            Mode::Sensor => (1_000_000, 1_000_000),
-            Mode::Home => (830_000, 830_000),
             Mode::Ism => (1_080_000, 1_080_000),
             Mode::Slow => (150, 150),
         }
@@ -196,9 +177,6 @@ impl Mode {
             Mode::Catv => 4_000_000,
             Mode::Adsb => 1_000_000,
             Mode::Pager => 7_000,
-            Mode::Remote => 1_000_000,
-            Mode::Sensor => 1_000_000,
-            Mode::Home => 830_000,
             Mode::Ism => 1_080_000,
             Mode::Slow => 150,
         }
@@ -219,9 +197,6 @@ impl Mode {
             Mode::Catv => &[250_000, 1_000_000, 8_000_000],
             Mode::Adsb => &[1_000_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
-            Mode::Remote => &[10_000, 100_000, 1_000_000],
-            Mode::Sensor => &[10_000, 100_000, 1_000_000],
-            Mode::Home => &[1_000_000],
             Mode::Ism => &[1_000_000],
             Mode::Slow => &[1, 10, 50, 100, 500, 1_000],
         }
@@ -242,9 +217,6 @@ impl Mode {
             Mode::Catv => 8_000_000,
             Mode::Adsb => 1_000_000,
             Mode::Pager => 12_500,
-            Mode::Remote => 100_000,
-            Mode::Sensor => 100_000,
-            Mode::Home => 1_000_000,
             Mode::Ism => 1_000_000,
             Mode::Slow => 10,
         }
@@ -256,7 +228,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Ism | Mode::Slow => (-w, w),
+            | Mode::Adsb | Mode::Pager | Mode::Ism | Mode::Slow => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -549,11 +521,7 @@ pub struct Settings {
     pub adsb: AdsbConfig,
     /// PAGER mode
     pub pager: PagerConfig,
-    /// REMOTE mode
-    pub remote: RemoteConfig,
-    /// SENSOR mode
-    pub sensor: SensorConfig,
-    /// HOME mode
+    /// smart home devices
     pub home: HomeConfig,
     /// ISM mode
     pub ism: IsmConfig,
@@ -644,68 +612,12 @@ impl Default for PagerConfig {
     }
 }
 
-/// Settings for the REMOTE mode.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct RemoteConfig {
-    /// middle of the band that is watched, Hz
-    pub freq: u64,
-    /// show blocks instead of codes and serial numbers
-    pub cover: bool,
-}
-
-impl Default for RemoteConfig {
-    fn default() -> Self {
-        Self { freq: crate::remote::CHANNELS[0].1, cover: false }
-    }
-}
-
-/// Settings for the SENSOR mode.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SensorConfig {
-    /// middle of the band that is watched, Hz
-    pub freq: u64,
-    /// show blocks instead of the numbers of tyre sensors
-    pub cover: bool,
-    /// show weather stations, tyre sensors
-    pub weather: bool,
-    pub tyres: bool,
-}
-
-impl Default for SensorConfig {
-    fn default() -> Self {
-        Self { freq: crate::sensor::CHANNELS[0].1, cover: false, weather: true, tyres: true }
-    }
-}
-
-/// Settings for the HOME mode. Its gains are its own: the devices are close by, so less is enough.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Smart home devices.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HomeConfig {
-    /// show dots instead of addresses, for screenshots
-    pub cover: bool,
-    /// packets of these kinds in the list
-    pub confirmations: bool,
-    pub wake_ups: bool,
     /// names the user gave to devices; they stay in this file. The key is `Device::key`.
     pub names: std::collections::BTreeMap<String, String>,
-    pub gains: Gains,
-    /// the source before entering the mode (rate, frequency, gains), put back on leaving
-    pub restore: Option<(u32, u64, Gains)>,
-}
-
-impl Default for HomeConfig {
-    fn default() -> Self {
-        Self {
-            cover: false,
-            confirmations: true,
-            wake_ups: true,
-            names: Default::default(),
-            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 30 },
-            restore: None,
-        }
-    }
 }
 
 /// A device that the user doesn't want to see.
@@ -718,16 +630,18 @@ pub struct HiddenDevice {
     pub label: String,
 }
 
-/// Settings for the ISM mode, with gains of its own like HOME.
+/// Settings for the ISM mode. Its gains are its own: many of the devices are close by, so less is enough.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IsmConfig {
-    /// one of `ism::BANDS`, Hz
+    /// middle of the band, Hz: one of `ism::BANDS`, or a frequency that was typed
     pub freq: u64,
     /// show blocks instead of codes, numbers and addresses
     pub cover: bool,
     /// one row per device instead of one per message
     pub per_device: bool,
+    /// the smart home devices with their time line and counters, instead of the table
+    pub smart_home: bool,
     pub filter: IsmFilter,
     pub gains: Gains,
     /// the source before entering the mode (rate, frequency, gains), put back on leaving
@@ -740,6 +654,7 @@ impl Default for IsmConfig {
             freq: crate::ism::BANDS[0].1,
             cover: false,
             per_device: true,
+            smart_home: false,
             filter: IsmFilter::default(),
             gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 24 },
             restore: None,
@@ -1146,8 +1061,6 @@ impl Default for Settings {
             catv: CatvConfig::default(),
             adsb: AdsbConfig::default(),
             pager: PagerConfig::default(),
-            remote: RemoteConfig::default(),
-            sensor: SensorConfig::default(),
             home: HomeConfig::default(),
             ism: IsmConfig::default(),
             slow: Default::default(),
@@ -1161,10 +1074,11 @@ impl Settings {
     /// Reads the settings file. What can't be read keeps its default, and the second value is
     /// false. None: the text isn't JSON.
     pub fn read(js: &str) -> Option<(Self, bool)> {
-        if let Ok(s) = serde_json::from_str(js) {
+        let file: Value = serde_json::from_str(js).ok()?;
+        if let Ok(mut s) = Self::deserialize(&file) {
+            s.from_old_modes(&file);
             return Some((s, true));
         }
-        let file: Value = serde_json::from_str(js).ok()?;
         if !file.is_object() {
             return None;
         }
@@ -1172,7 +1086,33 @@ impl Settings {
         // still be read then.
         let mut all = serde_json::to_value(Self::default()).ok()?;
         take_over(&mut all, &mut Vec::new(), &file);
-        Some((serde_json::from_value(all).ok()?, false))
+        let mut s: Self = serde_json::from_value(all).ok()?;
+        s.from_old_modes(&file);
+        Some((s, false))
+    }
+
+    /// Takes over what matters from a file with the REMOTE, SENSOR and HOME modes, which are now one: ISM. Their
+    /// sections are gone after the next save.
+    fn from_old_modes(&mut self, file: &Value) {
+        // who covered numbers in one of them doesn't want to see them here
+        self.ism.cover |= ["remote", "sensor", "home"].iter().any(|k| file[*k]["cover"] == true);
+        // closed in one of them: go on in the same band
+        self.ism.freq = match file["mode"].as_str() {
+            Some("Remote") => file["remote"]["freq"].as_u64(),
+            Some("Sensor") => file["sensor"]["freq"].as_u64(),
+            Some("Home") => {
+                self.ism.smart_home = true;
+                Some(crate::home::FREQ)
+            }
+            _ => None,
+        }
+        .map_or(self.ism.freq, crate::ism::preset);
+        // HOME had set the source for itself
+        if let Ok(Some((rate, freq, gains))) = Option::<(u32, u64, Gains)>::deserialize(&file["home"]["restore"]) {
+            self.source.sample_rate = rate;
+            self.source.frequency = freq;
+            gains.apply(&mut self.source);
+        }
     }
 
     pub fn width(&self, mode: Mode) -> u32 {
@@ -1228,5 +1168,31 @@ mod tests {
 
         assert_eq!(Settings::read("{ half a file"), None);
         assert_eq!(Settings::read("[1, 2]"), None);
+    }
+
+    /// REMOTE, SENSOR and HOME became one mode.
+    #[test]
+    fn old_modes_open_as_ism() {
+        let mut v = serde_json::to_value(Settings::default()).unwrap();
+        v["bookmarks"] = serde_json::json!([{ "name": "gate", "frequency": 434_500_000, "mode": "Remote", "width": 1, "notes": "" }]);
+        v["remote"] = serde_json::json!({ "freq": 868_350_000, "cover": true });
+        v["sensor"] = serde_json::json!({ "freq": 315_000_000, "cover": false, "weather": true, "tyres": true });
+        v["home"]["names"]["Tado/1"] = "valve kitchen".into();
+        for (mode, freq, home) in [("Remote", 868_800_000, false), ("Sensor", 315_000_000, false), ("Home", 868_800_000, true), ("Pager", 433_920_000, false)] {
+            v["mode"] = mode.into();
+            let (s, complete) = Settings::read(&v.to_string()).unwrap();
+            assert!(complete && s.ism.cover);
+            assert_eq!((s.mode == Mode::Ism, s.ism.freq, s.ism.smart_home), (mode != "Pager", freq, home));
+            assert_eq!((s.bookmarks[0].mode, s.home.names.len()), (Mode::Ism, 1));
+            // once saved, nothing is taken over again
+            let again = Settings::read(&serde_json::to_string(&s).unwrap());
+            assert_eq!(again, Some((s, true)));
+        }
+
+        // closed in HOME, with its gains: back to those from before
+        let old = Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 77, amp: true, lna: 8, vga: 10 };
+        v["home"]["restore"] = serde_json::json!([1_024_000, 97_300_000, old]);
+        let s = Settings::read(&v.to_string()).unwrap().0;
+        assert_eq!((s.source.sample_rate, s.source.frequency, Gains::of(&s.source)), (1_024_000, 97_300_000, old));
     }
 }

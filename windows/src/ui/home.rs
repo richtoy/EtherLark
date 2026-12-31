@@ -1,16 +1,15 @@
-//! HOME panel (right side): the channels, who was on the air in the last half minute, the devices
-//! and the packets.
+//! The smart home view of the ISM panel: the channels, who was on the air in the last half minute, the
+//! devices and the packets.
 //!
-//! Everything comes from `self.home`, the engine's snapshot. "Cover addresses" replaces them, for a
-//! screenshot. Contents are never shown (see `crate::home`).
+//! "Cover numbers" replaces addresses, for a screenshot. Contents are never shown (see `crate::home`).
 
 use super::wireless::{ago, hdr, mono};
 use crate::app::RfaApp;
-use crate::engine::Cmd;
 use crate::home::ieee802154::Address;
 use crate::home::{Class, Device, HomeStatus, Packet, Seen, System, To};
-use crate::settings::SourceKind;
+use crate::ism::{home_id, packet_row};
 use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Stroke, pos2, vec2};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 const GOOD: Color32 = Color32::from_rgb(46, 157, 87);
@@ -64,97 +63,75 @@ impl Names<'_> {
     }
 }
 
+/// The field for the name of a device. Some: it was changed.
+pub(super) fn name_field(ui: &mut egui::Ui, d: &Device, names: &Names) -> Option<String> {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Name of this device:");
+        let mut name = names.names.get(&d.key()).cloned().unwrap_or_default();
+        let hint = if d.system == System::Tado { "for example: valve kitchen" } else { "for example: lamp hall" };
+        let changed = ui.add(egui::TextEdit::singleline(&mut name).id_salt("home-name").hint_text(hint).desired_width(180.0)).changed();
+        ui.label(RichText::new("only on this PC; also shown when numbers are covered").weak().small());
+        changed.then_some(name)
+    })
+    .inner
+}
+
 impl RfaApp {
-    pub fn home_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        let empty = HomeStatus::default();
-        // taken out for the time of drawing: copying all packets every frame would be a waste
-        let taken = self.home.take();
-        let s = taken.as_ref().unwrap_or(&empty);
-        ui.horizontal_wrapped(|ui| {
-            let heard = s.devices.iter().filter(|d| d.last.is_some()).count();
-            ui.label(RichText::new(format!("{heard} smart home device{}", if heard == 1 { "" } else { "s" })).size(18.0).strong());
-            ui.label(RichText::new(format!("{} packets at 868 MHz", s.received)).weak());
-        });
-        if !self.running {
-            ui.label(RichText::new("Press Start to listen.").color(WARN));
+    pub(super) fn name_device(&mut self, d: &Device, name: String) {
+        let names = &mut self.s.home.names;
+        if name.is_empty() {
+            names.remove(&d.key());
+        } else {
+            names.insert(d.key(), name);
         }
+    }
+
+    /// `all`: also the devices that are hidden in the table
+    pub(super) fn smart_home(&mut self, ui: &mut egui::Ui, all: &HomeStatus) {
+        // what is hidden in the table is hidden here
+        let filter = &self.s.ism.filter;
+        let s = &if filter.types.is_empty() && filter.devices.is_empty() {
+            Cow::Borrowed(all)
+        } else {
+            Cow::Owned(HomeStatus {
+                packets: all.packets.iter().filter(|p| !filter.hides_any(&packet_row(p))).cloned().collect(),
+                devices: all.devices.iter().filter(|d| !filter.hides(&home_id(&d.device))).cloned().collect(),
+                ..all.clone()
+            })
+        };
         channels(ui, s);
-
-        // ---- controls
-        ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut self.s.home.cover, "Cover addresses").on_hover_text("Numbers in place of addresses, for a screenshot");
-            if ui.small_button("Reset").on_hover_text("Forget all devices and packets").clicked() {
-                self.engine.send(Cmd::DecoderReset);
-            }
-            if self.s.source.kind == SourceKind::HackRf {
-                ui.separator();
-                let src = &mut self.s.source;
-                ui.checkbox(&mut src.hackrf_amp, "RF amplifier");
-                ui.label("LNA");
-                ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
-                ui.label("VGA");
-                ui.add(egui::Slider::new(&mut src.hackrf_vga, 0..=62).step_by(2.0).suffix(" dB"));
-            } else if self.s.source.kind != SourceKind::File {
-                ui.label(RichText::new(format!("Gain {:.1} dB (Source tab). This mode keeps its own gain settings.", self.s.source.rtl_gain as f32 / 10.0)).weak().small());
-            }
-        });
         ui.add_space(4.0);
-
         if s.packets.is_empty() {
             ui.label(RichText::new("Nothing yet. These devices are silent most of the time: Tado valves talk every few minutes, a Z-Wave switch when it is used. An antenna of 8 cm (upright, near the devices) is right for 868 MHz.").weak());
-            self.home = taken;
             return;
         }
-        let names = Names { names: &self.s.home.names, cover: self.s.home.cover, devices: &s.devices };
+        let names = Names { names: &self.s.home.names, cover: self.s.ism.cover, devices: &all.devices };
         timeline(ui, s, &names);
         ui.add_space(6.0);
         if let Some(d) = devices(ui, s, &names, self.home_selected) {
             self.home_selected = d;
         }
-
-        // ---- selected device
-        if let Some(d) = self.home_selected.filter(|d| s.devices.iter().any(|x| x.device == *d)) {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Name of this device:");
-                let key = d.key();
-                let mut name = self.s.home.names.get(&key).cloned().unwrap_or_default();
-                let hint = if d.system == System::Tado { "for example: valve kitchen" } else { "for example: lamp hall" };
-                if ui.add(egui::TextEdit::singleline(&mut name).hint_text(hint).desired_width(180.0)).changed() {
-                    if name.is_empty() {
-                        self.s.home.names.remove(&key);
-                    } else {
-                        self.s.home.names.insert(key, name);
-                    }
-                }
-                ui.label(RichText::new("only on this PC; also shown when addresses are covered").weak().small());
-            });
-        }
+        // may have been hidden meanwhile
+        let selected = self.home_selected.filter(|d| s.devices.iter().any(|x| x.device == *d));
+        let renamed = selected.and_then(|d| Some((d, name_field(ui, &d, &names)?)));
         ui.separator();
 
         // ---- packets
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Packets").strong());
-            ui.checkbox(&mut self.s.home.confirmations, "confirmations");
-            ui.checkbox(&mut self.s.home.wake_ups, "wake-up calls");
-            if self.home_selected.is_some() {
+            ui.checkbox(&mut self.s.ism.filter.confirmations, "confirmations");
+            ui.checkbox(&mut self.s.ism.filter.wake_ups, "wake-up calls");
+            if selected.is_some() {
                 ui.label(RichText::new("only of the selected device").color(WARN));
                 if ui.small_button("show all").clicked() {
                     self.home_selected = None;
                 }
             }
         });
-        let names = Names { names: &self.s.home.names, cover: self.s.home.cover, devices: &s.devices };
-        let conf = &self.s.home;
+        let filter = &self.s.ism.filter;
         let wanted = |p: &&Packet| {
-            let kind = match p.class {
-                Class::Message => true,
-                Class::Confirmation => conf.confirmations,
-                Class::WakeUp => conf.wake_ups,
-            };
-            kind && self.home_selected.is_none_or(|d| {
-                d.system == p.system && d.network == p.network && (p.from == Some(d.address) || p.to == To::One(d.address))
-            })
+            filter.class(p.class)
+                && selected.is_none_or(|d| d.system == p.system && d.network == p.network && (p.from == Some(d.address) || p.to == To::One(d.address)))
         };
         egui::Grid::new("home-packets").striped(true).num_columns(8).spacing([10.0, 2.0]).show(ui, |ui| {
             hdr(ui, &["Time", "System", "From", "To", "What", "Bytes", "On air", "Signal"]);
@@ -163,8 +140,10 @@ impl RfaApp {
             }
         });
         ui.add_space(4.0);
-        ui.label(RichText::new("Only the outside of a message is shown, never what it says. Nothing is saved, and it is gone when you leave this mode.").weak().small());
-        self.home = taken;
+        ui.label(RichText::new("Only the outside of a message is shown, never what it says. Only the names you give are saved; the rest is gone when you leave this mode.").weak().small());
+        if let Some((d, name)) = renamed {
+            self.name_device(&d, name);
+        }
     }
 }
 
