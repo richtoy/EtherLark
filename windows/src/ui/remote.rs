@@ -17,11 +17,11 @@ const BLUE: Color32 = Color32::from_rgb(110, 160, 220);
 const SHOWN: usize = 100;
 
 /// Hides a code or number, but not how long it is.
-fn covered(s: String, cover: bool) -> String {
+pub(super) fn covered(s: String, cover: bool) -> String {
     if cover { "█".repeat(s.chars().count()) } else { s }
 }
 
-fn matches(m: &Message, search: &str) -> bool {
+pub(super) fn matches(m: &Message, search: &str) -> bool {
     let has = |s: &str| s.to_lowercase().contains(search);
     has(m.name) || has(m.used) || m.known() && has(&m.code_text()) || m.info.serial.is_some_and(|n| has(&format!("{n:X}")))
 }
@@ -90,7 +90,7 @@ impl RfaApp {
     }
 }
 
-fn press(ui: &mut egui::Ui, m: &Message, cover: bool) {
+pub(super) fn press(ui: &mut egui::Ui, m: &Message, cover: bool) {
     let i = &m.info;
     ui.horizontal_wrapped(|ui| {
         ui.label(mono(&m.clock));

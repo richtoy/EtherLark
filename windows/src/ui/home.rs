@@ -33,14 +33,14 @@ fn class_color(c: Class) -> Color32 {
 }
 
 /// How devices are called on the screen.
-struct Names<'a> {
-    names: &'a BTreeMap<String, String>,
-    cover: bool,
-    devices: &'a [Seen],
+pub(super) struct Names<'a> {
+    pub names: &'a BTreeMap<String, String>,
+    pub cover: bool,
+    pub devices: &'a [Seen],
 }
 
 impl Names<'_> {
-    fn of(&self, d: &Device) -> String {
+    pub fn of(&self, d: &Device) -> String {
         if let Some(n) = self.names.get(&d.key()) {
             return n.clone();
         }
@@ -51,10 +51,10 @@ impl Names<'_> {
         }
         d.address_text()
     }
-    fn from(&self, p: &Packet) -> String {
+    pub fn from(&self, p: &Packet) -> String {
         p.from.map_or("?".into(), |address| self.of(&Device { system: p.system, network: p.network, address }))
     }
-    fn to(&self, p: &Packet) -> String {
+    pub fn to(&self, p: &Packet) -> String {
         match p.to {
             To::One(address) => self.of(&Device { system: p.system, network: p.network, address }),
             To::Several => "several".into(),

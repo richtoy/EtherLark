@@ -16,12 +16,12 @@ const BLUE: Color32 = Color32::from_rgb(110, 160, 220);
 /// Sensors laid out at most, for each kind; the rest is found with the search box.
 const SHOWN: usize = 100;
 
-fn number(s: &Sensor, cover: bool) -> Option<String> {
+pub(super) fn number(s: &Sensor, cover: bool) -> Option<String> {
     let n = format!("{:X}", s.reading.id?);
     Some(if cover { "█".repeat(n.len()) } else { n })
 }
 
-fn matches(s: &Sensor, search: &str) -> bool {
+pub(super) fn matches(s: &Sensor, search: &str) -> bool {
     let has = |t: &str| t.to_lowercase().contains(search);
     has(s.name) || has(s.used) || number(s, false).is_some_and(|n| has(&n))
 }
@@ -109,7 +109,7 @@ impl RfaApp {
     }
 }
 
-fn entry(ui: &mut egui::Ui, s: &Sensor, cover: bool) {
+pub(super) fn entry(ui: &mut egui::Ui, s: &Sensor, cover: bool) {
     let r = &s.reading;
     ui.horizontal_wrapped(|ui| {
         ui.label(mono(&s.clock));

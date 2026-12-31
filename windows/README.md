@@ -21,6 +21,7 @@ band plans and online station lists are in the Android app only.
 | [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells; a lamp remote at 2.4 GHz | any |
 | [SENSOR](#sensor-mode-weather-stations-and-tyre-sensors) | Weather stations and tyre pressure sensors at 433, 868 and 315 MHz | any |
 | [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
+| [ISM](#ism-mode-remotes-sensors-and-smart-home-in-one-table) | REMOTE, SENSOR and HOME together: everything at 433 or 868 MHz in one table, with filters | any |
 | [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, eye patterns | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -41,7 +42,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, SLOW mode, web receivers, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, ISM mode, SLOW mode, web receivers, the airband list,
 opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -787,6 +788,40 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 
 </details>
 
+### ISM mode (remotes, sensors and smart home in one table)
+
+REMOTE, SENSOR and HOME listen in the same bands. This mode runs all three decoders at the same time and
+puts what they hear in one table. What you don't want to see, you hide. An RTL-SDR is enough.
+
+1. Choose **ISM** and a band: **433** (most of it in Europe), **868** (Tado, Z-Wave, newer weather stations and gates),
+   **315** or **390** MHz. The app sets the sample rate, and the mode has gains of its own; your earlier
+   settings come back when you leave it. The table starts again when you change the band.
+2. **Devices** shows one row per device, with the latest it sent. **Messages** shows every transmission,
+   newest first.
+3. Click the type in a row to see the details, and to hide it: **Hide this device** for a single one,
+   such as the neighbour's weather station, or **Hide all** of that type.
+4. The switches after **Show** hide whole groups: smart home, weather, tyres, remotes and unknown signals. For
+   the messages, the confirmations and wake-up calls of smart home devices can be left out as well.
+
+[![ISM mode with made-up devices: the filters, the details of a tyre sensor and the table](../docs/assets/windows/rfa-ism.jpg)](../docs/assets/windows/rfa-ism.jpg)
+
+*(The devices in this picture are made up.)*
+
+**Hidden devices** stay hidden after a restart. The list **Hidden types and devices** shows them again. Hiding only
+changes the table: the app goes on receiving. Messages *to* a hidden smart home device are hidden too. A
+weather sensor chooses a new number with new batteries, and then appears again. A remote with
+rolling codes and no readable number can only be hidden by type.
+
+**What is saved.** The filters are saved, but not the code, number or address of a hidden device: only its type and a
+short check value that thousands of numbers share. In rare cases, another device of the same type has the same
+value and is hidden too.
+
+**One signal, one row.** The pulses of a weather sensor often look like an unknown remote as well. When a
+sensor is recognised at the same moment and frequency, the table shows only the sensor.
+
+The other three modes are still there. They show more about one kind of device, such as the time line of
+HOME, where you also give smart home devices their names. The lamp remote at 2.4 GHz is only in REMOTE.
+
 ### SLOW mode (very slow signals)
 
 For signals that take a second or minutes for one symbol: time signals, slow Morse (QRSS), WSPR, or your
@@ -855,16 +890,17 @@ allow only their own web page. The app then says so and doesn't insist. When a c
 tries again three times.
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote|sensor|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote|sensor|ism|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|pager|home|remote|sensor|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|pager|home|remote|sensor|ism|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`; `--web host:port` for slow signals; with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
 texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
 smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet, or for
-sensors every transmission and the signals that no decoder knows.
+sensors every transmission and the signals that no decoder knows. `ism` prints a line per device, or with
+`--list` per message, always without numbers.
 For `slow`, add `--freq`, and `--offset`, `--width`, `--track`, `--time` or `--capture` as on the screen.
 `--eye 4fsk --baud 1.4648 --shape gauss:0.5` adds the figures of an eye pattern (shapes `none`, `gauss:BT`, `rrc:ROLLOFF`,
 `rc:ROLLOFF`; with `--symbols N` and `--no-filter`).

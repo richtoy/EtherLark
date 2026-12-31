@@ -96,7 +96,7 @@ pub enum Cmd {
     AdsbHome(Option<(f64, f64)>),
     /// SLOW mode settings.
     Slow(crate::slow::SlowConfig),
-    /// ADS-B / PAGER / HOME / REMOTE / SLOW: forget everything received.
+    /// ADS-B / PAGER / HOME / REMOTE / SENSOR / ISM / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -193,6 +193,8 @@ pub struct Status {
     pub sensor: Option<crate::sensor::SensorStatus>,
     /// HOME mode: devices and packets
     pub home: Option<crate::home::HomeStatus>,
+    /// ISM mode: what the three decoders heard
+    pub ism: Option<crate::ism::IsmStatus>,
     /// SLOW mode: waterfall, line and phase
     pub slow: Option<crate::slow::SlowStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
@@ -290,6 +292,7 @@ struct Worker {
     /// sample rate that `remote` and `sensor` were made for
     remote_rate: u32,
     home: Option<crate::home::Receiver>,
+    ism: Option<crate::ism::Receiver>,
     slow: Option<crate::slow::Receiver>,
     slow_cfg: crate::slow::SlowConfig,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
@@ -372,6 +375,7 @@ impl Worker {
             sensor: None,
             remote_rate: 0,
             home: None,
+            ism: None,
             slow: None,
             slow_cfg: Default::default(),
             rds: None,
@@ -547,6 +551,7 @@ impl Worker {
                     self.remote = None;
                     self.sensor = None;
                     self.home = None;
+                    self.ism = None;
                     self.slow = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
@@ -554,6 +559,7 @@ impl Worker {
                     st.remote = None;
                     st.sensor = None;
                     st.home = None;
+                    st.ism = None;
                     st.slow = None;
                     st.rds = None;
                     st.fm = FmStats::default();
@@ -675,6 +681,7 @@ impl Worker {
                 self.remote = None;
                 self.sensor = None;
                 self.home = None;
+                self.ism = None;
                 self.slow = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
@@ -682,6 +689,7 @@ impl Worker {
                 st.remote = None;
                 st.sensor = None;
                 st.home = None;
+                st.ism = None;
                 st.slow = None;
             }
             Cmd::Slow(c) => {
@@ -926,6 +934,22 @@ impl Worker {
                 if let Some(s) = rx.process(&blk.samples, center) {
                     self.status.lock().home = Some(s);
                     (self.repaint)();
+                }
+            }
+            Mode::Ism => {
+                // the decoders watch 1 MHz to either side of the middle, whatever the band is
+                if (p.channel_freq as f64 - center).abs() < rate / 2.0 {
+                    let rx = match &mut self.ism {
+                        Some(r) if r.fits(blk.rate, center) => r,
+                        r => {
+                            self.status.lock().ism = None;
+                            r.insert(crate::ism::Receiver::new(blk.rate, center))
+                        }
+                    };
+                    if let Some(s) = rx.process(&blk.samples) {
+                        self.status.lock().ism = Some(s);
+                        (self.repaint)();
+                    }
                 }
             }
             Mode::Slow => {

@@ -1,7 +1,7 @@
-//! ADS-B, pager, smart home, remote control, weather and tyre sensor and slow signal reception without a window, for tests and comparisons. Receive only.
+//! ADS-B, pager, smart home, remote control, combined (ISM), weather and tyre sensor and slow signal reception without a window, for tests and comparisons. Receive only.
 //!
 //! ```text
-//! etherlark --decode adsb|pager|home|remote|sensor|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
+//! etherlark --decode adsb|pager|home|remote|sensor|ism|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
 //!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
 //!           [--record file]
 //! ```
@@ -29,7 +29,7 @@ use crate::app::fmt_hz;
 use crate::dsp::resampler::Channelizer;
 use crate::settings::{SourceConfig, SourceKind};
 use crate::ui::freq::parse_frequency;
-use crate::{adsb, home, pager, remote, sensor, slow, source};
+use crate::{adsb, home, ism, pager, remote, sensor, slow, source};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -52,6 +52,7 @@ enum Decoder {
     Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
     Slow { center: f64, rx: Box<slow::Receiver>, next: u64, eye: slow::eye::EyeConfig },
     Remote { offset: f64, freq: f64, rx: remote::Receiver, last: remote::RemoteStatus },
+    Ism(ism::Receiver),
     Sensor { offset: f64, freq: f64, rx: sensor::Receiver, last: sensor::SensorStatus },
 }
 
@@ -60,20 +61,22 @@ fn decode(args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
     let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
     let what = value("--decode").unwrap_or("");
-    if !["adsb", "pager", "home", "remote", "sensor", "slow"].contains(&what) {
-        return Err("--decode needs adsb, pager, home, remote, sensor or slow".into());
+    if !["adsb", "pager", "home", "remote", "sensor", "ism", "slow"].contains(&what) {
+        return Err("--decode needs adsb, pager, home, remote, sensor, ism or slow".into());
     }
     let is_adsb = what == "adsb";
     let is_remote = what == "remote";
     let is_slow = what == "slow";
     let is_sensor = what == "sensor";
     let is_home = what == "home";
+    let is_ism = what == "ism";
     let freq = match value("--freq") {
         Some(f) => parse_frequency(f).ok_or("--freq: not a frequency")?,
         None if is_adsb => adsb::FREQ,
         None if is_remote => remote::CHANNELS[0].1,
         None if is_sensor => sensor::CHANNELS[0].1,
         None if is_home => home::FREQ,
+        None if is_ism => ism::BANDS[0].1,
         None if is_slow => slow::PRESETS[0].1,
         None => pager::CHANNELS[0].1,
     };
@@ -89,8 +92,8 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut cfg = SourceConfig {
         kind,
         // pagers: keep the receiver's own carrier out of the channel
-        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_home || is_remote || is_sensor { freq } else { freq - 300_000 },
-        sample_rate: match (kind, is_adsb || is_home) {
+        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_home || is_remote || is_sensor || is_ism { freq } else { freq - 300_000 },
+        sample_rate: match (kind, is_adsb || is_home || is_ism) {
             (SourceKind::HackRf, true) => 4_000_000,
             (SourceKind::HackRf, false) if !is_remote && !is_sensor => 2_000_000,
             (SourceKind::Kiwi, _) => 12_000,
@@ -101,7 +104,7 @@ fn decode(args: &[String]) -> Result<(), String> {
         ppm: num("--ppm", 0.0)? as i32,
         rtl_gain: (num("--gain", if is_adsb { 49.6 } else { 28.0 })? * 10.0).round() as i32,
         hackrf_amp: flag("--amp"),
-        hackrf_lna: num("--lna", if is_home { 24.0 } else { 32.0 })? as u32,
+        hackrf_lna: num("--lna", if is_home || is_ism { 24.0 } else { 32.0 })? as u32,
         hackrf_vga: num("--vga", 30.0)? as u32,
         ..Default::default()
     };
@@ -136,6 +139,8 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Remote { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
     } else if is_sensor {
         Decoder::Sensor { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
+    } else if is_ism {
+        Decoder::Ism(ism::Receiver::new(rate, cfg.frequency as f64))
     } else if is_home {
         Decoder::Home(home::Receiver::new(rate), Default::default())
     } else {
@@ -147,7 +152,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -166,6 +171,9 @@ fn decode(args: &[String]) -> Result<(), String> {
                 if let Some(s) = rx.process(x, cfg.frequency as f64) {
                     *last = s;
                 }
+            }
+            Decoder::Ism(rx) => {
+                rx.process(x);
             }
             Decoder::Pager { channel, rx, last } => {
                 let mut bb = Vec::new();
@@ -245,7 +253,12 @@ fn decode(args: &[String]) -> Result<(), String> {
         clipped as f64 * 100.0 / samples_in.max(1) as f64,
         busy / secs.max(1e-3) * 100.0
     );
+    if let Decoder::Ism(rx) = dec {
+        ism_report(&rx.finish(), list);
+        return Ok(());
+    }
     match &mut dec {
+        Decoder::Ism(_) => {}
         Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
         Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
         Decoder::Slow { .. } => {}
@@ -405,6 +418,22 @@ fn home_report(s: &home::HomeStatus, list: bool, show: bool, headers: bool) {
                 println!("            {}", p.head.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
             }
         }
+    }
+}
+
+/// The table of the ISM mode: devices, or every message with `--list`. Without codes, numbers and addresses.
+fn ism_report(s: &ism::IsmStatus, list: bool) {
+    let rows = if list { ism::messages(s) } else { ism::devices(s) };
+    println!("{} {}", rows.len(), if list { "messages, newest first" } else { "devices" });
+    for r in rows {
+        let (freq, level) = match r.item {
+            ism::Item::Press(m) => (m.freq_hz, format!("{:.0} dBFS", m.level_db)),
+            ism::Item::Sensor(x) => (x.freq_hz, format!("{:.0} dBFS", x.level_db)),
+            ism::Item::Packet(p) => (p.freq, format!("{:.0} dB SNR", p.snr_db)),
+            ism::Item::Device(d) => (0.0, format!("{:.0} dB SNR", d.snr_db)),
+        };
+        let freq = if freq > 0.0 { format!("{:.3} MHz", freq / 1e6) } else { String::new() };
+        println!("{:8.2} s  {:10} {:32} x{:<4} {freq:12} {level}", r.at, r.group.name(), r.id.type_name, r.count);
     }
 }
 

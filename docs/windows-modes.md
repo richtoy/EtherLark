@@ -18,6 +18,7 @@ below, and each section links to the full description on GitHub.
 | [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
 | [Weather and Tyre Sensors](#weather-and-tyre-sensors) | Weather stations and tyre pressure sensors nearby |
 | [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
+| [Remotes, Sensors and Smart Home Together](#remotes-sensors-and-smart-home-together) | The three above in one table, with filters |
 | [Slow Signals](#slow-signals) | Signals with symbols of a second to minutes |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
 | [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
@@ -110,6 +111,20 @@ they are. It doesn't show what they say.
 **Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#home-mode-smart-home-radio-at-868-mhz)
 
 [![Channels, time line, device table and packets of made-up devices](assets/windows/rfa-home.jpg)](assets/windows/rfa-home.jpg)
+
+*The devices in this picture are made up.*
+
+---
+
+## Remotes, Sensors and Smart Home Together
+
+Runs the three modes above at the same time and shows everything in one band in one table.
+Hide what you don't want to see: a whole group, a type, or a single device such as the
+neighbour's weather station. The app remembers what is hidden.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ism-mode-remotes-sensors-and-smart-home-in-one-table)
+
+[![The filters, the details of a tyre sensor, and the table of devices](assets/windows/rfa-ism.jpg)](assets/windows/rfa-ism.jpg)
 
 *The devices in this picture are made up.*
 
