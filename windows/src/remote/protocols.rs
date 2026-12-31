@@ -281,9 +281,12 @@ fn holtek(d: u128, _: usize) -> Option<Info> {
 }
 
 fn ht12(d: u128, _: usize) -> Option<Info> {
-    // pressed = 0
-    let b: Vec<_> = (0..4).filter(|k| d >> (3 - k) & 1 == 0).map(|k| (k + 1).to_string()).collect();
-    Some(Info { button: b.join(" + "), note: switches(d >> 4 & 0xFF, 8), ..Default::default() })
+    // pressed = 0. Some remotes have more than four buttons, or for other reasons a pattern for each. One press then
+    // looks like several, so only a single 0 is a button's number.
+    let keys = d & 15;
+    let low: Vec<u32> = (0..4).filter(|k| keys >> (3 - k) & 1 == 0).collect();
+    let button = if let [k] = low[..] { (k + 1).to_string() } else { format!("pattern {keys:04b}") };
+    Some(Info { button, note: switches(d >> 4 & 0xFF, 8), ..Default::default() })
 }
 
 fn ht6p20(d: u128, _: usize) -> Option<Info> {
