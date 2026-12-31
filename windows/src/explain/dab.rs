@@ -332,7 +332,7 @@ impl Tuner {
         let sum = |b: usize| (0..wide).map(|k| fold[(b + k) % fold.len()]).sum::<f32>() / wide as f32;
         let (b, low) = (0..fold.len()).map(|b| (b, sum(b))).min_by(|a, b| a.1.total_cmp(&b.1))?;
         let mean = fold.iter().sum::<f32>() / fold.len() as f32;
-        if low > mean * 0.7 || mean <= 0.0 {
+        if low > mean * 0.85 || mean <= 0.0 {
             return None;
         }
         let first = (b * STEP + SILENCE + GUARD) % FRAME;
@@ -526,6 +526,21 @@ impl Known {
     }
 }
 
+/// Removes steady carriers and what is beside the block, as the mode does before decoding. Without this
+/// a carrier fills the silence, and no frame is found. Returns how many carriers there were.
+fn clean(x: Vec<C32>) -> (Vec<C32>, usize) {
+    #[cfg(feature = "dab")]
+    {
+        let mut c = crate::dab::condition::Conditioner::new();
+        // it needs a moment to notice the carriers, so it hears the first second twice
+        x[..x.len().min(INPUT_RATE as usize)].chunks(65_536).for_each(|b| drop(c.process(b)));
+        let y = x.chunks(65_536).flat_map(|b| c.process(b)).collect();
+        (y, c.carriers().len())
+    }
+    #[cfg(not(feature = "dab"))]
+    (x, 0)
+}
+
 pub fn find(f: &Frozen, channel: f64) -> Vec<Story> {
     let rate = f.tuning.rate as f64;
     let offset = channel - f.tuning.center;
@@ -546,6 +561,7 @@ pub fn find(f: &Frozen, channel: f64) -> Vec<Story> {
     if x.len() < 2 * FRAME {
         return Vec::new();
     }
+    let (x, removed) = clean(x);
     let Some(r) = tuner.rhythm(&x) else {
         return Vec::new();
     };
@@ -585,7 +601,7 @@ pub fn find(f: &Frozen, channel: f64) -> Vec<Story> {
     let y = &x[from..(begin + FRAME + around).min(x.len())];
     let pages = vec![
         frame(&x, begin, &r),
-        carriers(&t, &r),
+        carriers(&t, &r, removed),
         paths(&t),
         turns(&t, &order),
         repair(&c, arrived, blocks),
@@ -637,7 +653,7 @@ fn frame(x: &[C32], begin: usize, r: &Rhythm) -> Page {
     }
 }
 
-fn carriers(t: &Taken, r: &Rhythm) -> Page {
+fn carriers(t: &Taken, r: &Rhythm, removed: usize) -> Page {
     // the mean of all symbols, from bin -1024 on
     let y: Vec<f32> = (0..USEFUL)
         .map(|k| db(t.symbols.iter().map(|s| s[(k + USEFUL / 2) % USEFUL].norm_sqr()).sum::<f32>() / SYMBOLS as f32))
@@ -648,6 +664,15 @@ fn carriers(t: &Taken, r: &Rhythm) -> Page {
     let y = y.iter().map(|v| v - mid).collect();
     let weakest = inside[CARRIERS / 50] - mid;
     let g = Graph::of(y, (-1.024, 1.024), "MHz", "dB").range(-30.0, 12.0).span(-0.768, 0.768, "1536 carriers", part_color(3));
+    let mut curious = vec![
+        format!("The weakest carriers are {:.0} dB below the middle one.", -weakest),
+        format!("The signal is {:.2} kHz beside the tuned frequency, by the receiver's own clock. The app has corrected that.", r.off / 1e3),
+        "The method is called OFDM. Wi-Fi, 4G and 5G use it as well. The FFT, a way of computing, takes the carriers apart in one go.".into(),
+    ];
+    if removed > 0 {
+        let what = if removed == 1 { "1 steady carrier that doesn't".to_string() } else { format!("{removed} steady carriers that don't") };
+        curious.insert(0, format!("The app has taken out {what} belong to the station. They come from the receiver itself or from devices nearby."));
+    }
     Page {
         title: "1536 small transmitters side by side",
         part: Some(3),
@@ -655,11 +680,7 @@ fn carriers(t: &Taken, r: &Rhythm) -> Page {
         short: "The channel is not one fast signal but 1536 slow ones, exactly 1 kHz apart. Echoes from houses and hills weaken a few of \
                 them, but never all. All stations are spread over all of them."
             .into(),
-        curious: vec![
-            format!("The weakest carriers are {:.0} dB below the middle one.", -weakest),
-            format!("The signal is {:.2} kHz beside the tuned frequency, by the receiver's own clock. The app has corrected that.", r.off / 1e3),
-            "The method is called OFDM. Wi-Fi, 4G and 5G use it as well. The FFT, a way of computing, takes the carriers apart in one go.".into(),
-        ],
+        curious,
     }
 }
 
@@ -869,6 +890,45 @@ mod tests {
         assert_eq!(s[0].says, "Ether One, Lark Classics, Radio Nowhere");
         let nothing = noise::noise(3 * FRAME, 0.1, &mut rng);
         assert!(find(&Frozen::from_samples(&nothing, INPUT_RATE, 200e6), 200e6).is_empty());
+    }
+
+    /// As on 12A in practice: the receiver's own carrier in the middle and two strangers, together
+    /// stronger than the station. They also fill the silence. The mode removes them, so this has to.
+    #[test]
+    fn strong_carriers_in_the_block() {
+        let mut rng = noise::Rng(21);
+        let sent = transmit(&made_up(), 24, &mut rng);
+        // the receiver's clock runs 25 ppm fast, and its tuning is off by as much
+        let ppm = 25e-6;
+        let n = (sent.len() as f64 / (1.0 + ppm)) as usize - 20;
+        let mut x = noise::noise(n, 0.02, &mut rng);
+        let turn = |k: usize, hz: f64| C32::from_polar(1.0, ((k as f64 * hz / INPUT_RATE as f64).fract() * std::f64::consts::TAU) as f32);
+        let beside = noise::noise(n, 0.05, &mut rng);
+        let mut slow = C32::new(0.0, 0.0);
+        for k in 0..n {
+            let at = k as f64 * (1.0 + ppm);
+            let (whole, part) = (at as usize, at.fract());
+            // a value between two samples, from 16 neighbours
+            for j in 0..16usize {
+                let d = j as f64 - 7.0 - part;
+                let sinc = if d.abs() < 1e-9 { 1.0 } else { (std::f64::consts::PI * d).sin() / (std::f64::consts::PI * d) };
+                let window = (std::f64::consts::PI * d / 16.0).cos().powi(2);
+                if let Some(v) = (whole + j).checked_sub(7).and_then(|i| sent.get(i)) {
+                    x[k] += *v * (sinc * window) as f32 * turn(k, 223.936e6 * ppm);
+                }
+            }
+            for (hz, level) in [(0.0, 0.05), (64_300.0, 0.04), (73_550.0, 0.15)] {
+                x[k] += turn(k, hz) * level;
+            }
+            // the edge of another station, 900 kHz higher
+            slow += (beside[k] - slow) * 0.1;
+            x[k] += slow * turn(k, 900_000.0) * 4.0;
+        }
+        let all = find(&Frozen::from_samples(&x, INPUT_RATE, 223.936e6), 223.936e6);
+        let s = all.first().expect("a DAB signal");
+        s.check();
+        assert_eq!(s.says, "Ether One, Lark Classics, Radio Nowhere");
+        assert!(s.texts(false).contains("3 steady carriers"), "{}", s.texts(false));
     }
 
     /// The app's real decoder reads the same from this signal. So what is shown here is what it does.
