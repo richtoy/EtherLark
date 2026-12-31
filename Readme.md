@@ -167,6 +167,11 @@ these decoders ([`nativewireless/rust`](nativewireless/rust/src/lib.rs)).
 
 The Windows app has its own [building instructions](windows/README.md#building).
 
+On a Windows PC, `build-all.cmd` updates the clone to the latest `master` and
+builds both apps into `out\`; `build-windows.cmd` and `build-android.cmd` build
+one of them. [`tools/build.ps1`](tools/build.ps1) lists the options and the
+programs they expect.
+
 ## License
 
 This software is free software; you can redistribute it and/or
