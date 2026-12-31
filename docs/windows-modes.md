@@ -24,7 +24,7 @@ below, and each section links to the full description on GitHub.
 | [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
 | [Test Signals](#test-signals) | FSK, ASK, OOK and Morse, and their quality |
 | [Measurements](#measurements) | Frequency, noise, bandwidth, hopping |
-| [Microscope](#microscope) | A Wi-Fi packet, step by step |
+| [Microscope](#microscope) | Any signal, step by step |
 
 The Windows app can be
 [downloaded](https://github.com/richtoy/Etherlark/releases/latest). The newest modes
@@ -163,9 +163,10 @@ Measures the frequency, noise, bandwidth and hopping of a signal.
 
 ## Microscope
 
-Takes a Wi-Fi packet apart in eight steps, from the radio signal to the name of
-the network. It has a built-in example, and opens your own recordings.
+Takes a signal apart, step by step, from the radio wave to what it says: from
+a moving arrow for AM and FM to the bits of DAB+, Bluetooth or a remote control.
+Every mode has a built-in example. **Freeze** opens what you are receiving.
 
-**Receiver:** none for the example, a HackRF for recordings. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-wi-fi-packet)
+**Receiver:** none for the examples, otherwise what the mode needs. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-signal)
 
 [![Step 7 of 8: the dots of one symbol and the bits they stand for](assets/windows/rfa-microscope.jpg)](assets/windows/rfa-microscope.jpg)

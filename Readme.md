@@ -32,7 +32,7 @@ from Google Play or F-Droid.
 | [Remotes, sensors and smart home in one table](windows/README.md#ism-mode-remotes-sensors-and-smart-home), with filters | | ✓ |
 | [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, eye patterns | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
-| [Microscope](windows/README.md#microscope-inside-a-wi-fi-packet): a Wi-Fi packet taken apart, step by step | | ✓ |
+| [Microscope](windows/README.md#microscope-inside-a-signal): any signal taken apart, step by step | | ✓ |
 
 FM, DAB+, aircraft, airband, pagers, remote controls, weather and tyre sensors, and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
 [Decoders of this fork](docs/decoders.md) lists what each one shows and which receiver it needs.
