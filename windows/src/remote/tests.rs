@@ -623,6 +623,7 @@ fn other_contents() {
     assert_eq!((i.serial, i.button.as_str(), i.note.as_str()), (Some(0xE1DC03), "Stop", "single channel"));
     let i = info("Holtek HT12X", 0b1010_0101_1101, 12);
     assert_eq!((i.button.as_str(), i.note.as_str()), ("3", "switches 10100101"));
+    assert_eq!(info("Holtek HT12X", 0b1010_0101_0011, 12).button, "pattern 0011");
     let i = info("BETT", 0b11_10_00_11_10_00_11_10_00, 18);
     assert_eq!(i.note, "switches +0−+0−+0−");
     let philips = |d| info("Philips fan", d, 40);

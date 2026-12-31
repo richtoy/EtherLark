@@ -124,6 +124,20 @@ fn saved_without_numbers() {
 }
 const MARK: u16 = 7497;
 
+/// Buttons of one remote are one device, also when only its switches tell which remote it is.
+#[test]
+fn one_remote_four_buttons() {
+    let press = |code: u128| {
+        let info = (table("Holtek HT12X").read)(code, 12).unwrap();
+        Message { name: "Holtek HT12X", bits: 12, code, info, ..Default::default() }
+    };
+    let mut s = IsmStatus::default();
+    s.remote.messages = [0xA57, 0xA5B, 0xA5D, 0xA5E].map(press).into();
+    assert_eq!(list(&devices(&s)), [(Group::Remote, "Holtek HT12X", 4)]);
+    s.remote.messages.push_back(press(0xA6E));
+    assert_eq!(devices(&s).len(), 2, "other switches: another remote");
+}
+
 /// A remote that looks like a sensor, at the same time and place.
 #[test]
 fn sensor_or_remote() {

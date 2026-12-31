@@ -279,9 +279,16 @@ pub struct Row<'a> {
     pub item: Item<'a>,
 }
 
+/// The setting of the switches in a remote without a number, where the button is known apart from them.
+pub fn switches(m: &Message) -> Option<&str> {
+    m.info.note.strip_prefix("switches ").filter(|_| m.info.serial.is_none() && !m.info.button.is_empty())
+}
+
 fn press_row(m: &Message) -> Row<'_> {
     let key = match m.info.serial {
         Some(n) => Some(format!("{n:X}")),
+        // the switches inside are the same for all buttons
+        None if m.known() && switches(m).is_some() => switches(m).map(String::from),
         // a new code at every press doesn't tell which remote it is
         None if m.rolling || !m.known() => None,
         None => Some(format!("{:X}/{}", m.info.same.unwrap_or(m.code), m.bits)),

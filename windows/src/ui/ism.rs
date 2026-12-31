@@ -11,7 +11,7 @@ use super::wireless::{ago, hdr, mono, shorten};
 use crate::app::RfaApp;
 use crate::engine::Cmd;
 use crate::home::{Class, Packet};
-use crate::ism::{BANDS, Group, Id, IsmStatus, Item, Row, devices, messages};
+use crate::ism::{BANDS, Group, Id, IsmStatus, Item, Row, devices, messages, switches};
 use crate::settings::{HiddenDevice, IsmFilter, SourceKind};
 use eframe::egui::{self, Color32, RichText};
 
@@ -69,7 +69,7 @@ fn which(r: &Row, names: &Names) -> String {
     match r.item {
         Item::Press(m) => match m.info.serial {
             Some(n) => covered(format!("{n:X}"), names.cover),
-            None if m.known() => covered(m.code_text(), names.cover),
+            None if m.known() => covered(switches(m).map_or_else(|| m.code_text(), String::from), names.cover),
             None => String::new(),
         },
         Item::Sensor(s) => {
