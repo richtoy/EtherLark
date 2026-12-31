@@ -799,12 +799,12 @@ fn fit_levels(v: &[C32], kind: Kind) -> Fit {
     let quality = d / (2.0 * noise.sqrt()).max(1e-9 * d);
     // Noise can be sorted into levels too, the better the fewer symbols there are. This is more
     // than the best of 60 tries with noise (tests, noise_table)
-    let enough = if count == 2 { 1.8 + 38.0 / n as f64 } else { 1.8 + 45.0 / n as f64 };
+    let enough = if count == 2 { 1.8 + 38.0 / n as f64 } else { 1.8 + 60.0 / n as f64 };
     // One odd symbol far from all others is not a level: a time signal leaves out one pulse a
     // minute, which stands out more than the symbols do. So the second most used level counts.
     let mut share: Vec<f64> = (0..count).map(|c| class.iter().filter(|&&k| k == c).count() as f64 / n as f64).collect();
     share.sort_by(|a, b| b.total_cmp(a));
-    let used = share[1] >= LEAST_SHARE;
+    let used = share[1] >= LEAST_SHARE && share[count - 1] > 0.0;
     Fit {
         quality: quality * (share[1] / LEAST_SHARE).powi(2).min(1.0),
         score: quality,
@@ -821,7 +821,7 @@ fn fit_levels(v: &[C32], kind: Kind) -> Fit {
 }
 
 /// Share of the symbols that a level must have to count as one.
-const LEAST_SHARE: f64 = 0.08;
+const LEAST_SHARE: f64 = 0.12;
 
 /// Phase `c` out of `m`. Turned so that four and eight lie beside the axes: their eyes then have
 /// two and four levels.
