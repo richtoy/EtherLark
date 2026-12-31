@@ -19,7 +19,7 @@ fn receive(iq: &[C32], center: f64) -> IsmStatus {
 }
 
 /// Weather, a tyre and a remote at 433.92 MHz.
-fn band_433() -> Vec<C32> {
+pub fn band_433() -> Vec<C32> {
     let press = |code| send(table("Princeton"), code, 24, 8);
     let list = [
         (-42_000.0, 0.3, 0.3, false, thgr122n()),
@@ -35,7 +35,7 @@ fn band_433() -> Vec<C32> {
 }
 
 /// Tado, Z-Wave and a weather sensor, seen from the middle of the 868 band.
-fn band_868() -> Vec<C32> {
+pub fn band_868() -> Vec<C32> {
     let frame = |from, seq, to| crate::home::zwave::tests::frame(0xC0DE_0001, from, [0x41, seq], to, &[0x25, 1, 0xFF], true);
     let mut list = tado_talk(0.2, 7, 1, 2, 21);
     list.extend(tado_talk(1.2, 8, 2, 1, 0));

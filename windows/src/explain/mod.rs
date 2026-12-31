@@ -25,13 +25,16 @@ pub mod catv;
 pub mod dab;
 pub mod dsss;
 pub mod fsk;
+pub mod ism;
 pub mod mac;
 pub mod noise;
 pub mod pager;
+pub mod slow;
 
 use crate::dsp::C32;
 use crate::freeze::Frozen;
 use crate::settings::Mode;
+use crate::slow::SlowConfig;
 use crate::dsp::lab::LabParams;
 use eframe::egui::Color32;
 
@@ -372,6 +375,10 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Pager message (FLEX, as P2000)", modes: &[Mode::Pager], make: Some(pager::flex_example) },
     Example { name: "Cable television (DVB-C)", modes: &[Mode::Catv], make: Some(catv::example) },
     Example { name: "Digital radio (DAB+)", modes: &[Mode::Dab], make: Some(dab::example) },
+    Example { name: "Time signal (one bit a second)", modes: &[Mode::Slow], make: Some(slow::example) },
+    Example { name: "Remote control (433 MHz)", modes: &[Mode::Ism], make: Some(ism::remote_example) },
+    Example { name: "Weather sensor (433 MHz)", modes: &[], make: Some(ism::sensor_example) },
+    Example { name: "Smart home (868 MHz)", modes: &[], make: Some(ism::home_example) },
 ];
 
 /// What the app was receiving when the signal was frozen.
@@ -386,12 +393,14 @@ pub struct Listening {
     pub width: u32,
     /// the LAB mode's settings
     pub lab: Option<LabParams>,
+    /// the SLOW mode's settings
+    pub slow: SlowConfig,
 }
 
 impl Listening {
     /// With the usual settings of a mode.
     pub fn new(mode: Mode, channel: f64) -> Self {
-        Self { mode, channel, threshold_db: 8.0, width: mode.default_width(), lab: None }
+        Self { mode, channel, threshold_db: 8.0, width: mode.default_width(), lab: None, slow: SlowConfig::default() }
     }
 }
 
@@ -408,7 +417,7 @@ pub fn forgets(mode: Mode) -> bool {
 
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Pager | Mode::Catv | Mode::Dab)
+    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
@@ -419,6 +428,8 @@ pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
         Mode::Pager => pager::find(f, l.channel),
         Mode::Catv => catv::find(f),
         Mode::Dab => dab::find(f, l.channel),
+        Mode::Slow => slow::find(f, &l.slow),
+        Mode::Ism => ism::find(f),
         m if live(m) => arrow::look(f, l).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -432,6 +443,7 @@ pub fn nothing_found(mode: Mode) -> &'static str {
              and try again."
         }
         Mode::Dab => "No DAB signal was found. Tune in to a channel that plays, and freeze again.",
+        Mode::Slow => "There is no line near the filter, or the frozen piece is shorter than 3 seconds. Choose a lower sample rate for longer pieces.",
         Mode::Catv => "No channel was found. Lock onto one in the CATV mode first, and then freeze.",
         m if live(m) => "The frozen piece is too short, or the tuned frequency is not in it. Try again in a second.",
         _ => "Nothing was found that the decoder can read. Wait until the mode shows something, and freeze right after.",

@@ -302,6 +302,7 @@ impl RfaApp {
             threshold_db: self.s.wireless.threshold_db,
             width: self.s.width(mode),
             lab: self.last_lab.clone(),
+            slow: self.s.slow.clone(),
             ..Listening::new(mode, self.s.channel_freq as f64)
         }
     }

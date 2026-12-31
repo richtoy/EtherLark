@@ -23,7 +23,7 @@ pub struct View {
     pub live: bool,
 }
 
-const SLOWER: [f32; 9] = [10.0, 30.0, 100.0, 300.0, 1_000.0, 3_000.0, 10_000.0, 30_000.0, 100_000.0];
+const SLOWER: [f32; 11] = [1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1_000.0, 3_000.0, 10_000.0, 30_000.0, 100_000.0];
 /// How long a moment takes from one end of the curves to the other, seconds.
 const CROSSING: f64 = 7.0;
 
@@ -103,6 +103,9 @@ impl View {
 }
 
 fn times(s: f32) -> String {
+    if s == 1.0 {
+        return "not at all".into();
+    }
     // 10 000 with a gap, as elsewhere in the texts
     let n = s as u32;
     if n >= 10_000 { format!("{} {:03} times", n / 1000, n % 1000) } else { format!("{n} times") }

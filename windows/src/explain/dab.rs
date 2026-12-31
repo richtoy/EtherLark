@@ -703,7 +703,8 @@ fn turns(t: &Taken, order: &[i32]) -> Page {
     let level = (t.symbols[4].iter().map(|v| v.norm_sqr()).sum::<f32>() / CARRIERS as f32).sqrt().max(1e-20);
     let before = order.iter().map(|&c| (t.symbols[4][bin(c)] / level, POINT)).collect();
     let after = turned(t, 4, order).iter().map(|&v| (v, POINT)).collect();
-    let q = std::f32::consts::FRAC_1_SQRT_2;
+    // (the length says how strong a carrier is; the words stand outside, where they can be read)
+    let q = 1.35;
     let places = [("00", q, q), ("10", -q, q), ("11", -q, -q), ("01", q, -q)].map(|(s, x, y)| (C32::new(x, y), s.to_string())).to_vec();
     Page {
         title: "Only the change counts",
