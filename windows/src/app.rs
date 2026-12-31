@@ -389,7 +389,7 @@ impl RfaApp {
     }
 
     /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|home|remote|sensor|ism|slow|off] [--freq HZ|97.3M]
-    /// [--dab-channel 12C] [--start] [--microscope | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
+    /// [--dab-channel 12C] [--start] [--microscope | --microscope-example NUMBER | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let mut start = false;
@@ -432,6 +432,13 @@ impl RfaApp {
                 }
                 "--start" => start = true,
                 "--microscope" => self.microscope.open = true,
+                "--microscope-example" => {
+                    if let Some(n) = next.as_deref().and_then(|x| x.parse().ok()) {
+                        self.microscope.open = true;
+                        self.microscope.open_example(n);
+                    }
+                    i += 1;
+                }
                 "--airband" => self.show_airband = true,
                 "--airband-watch" => {
                     self.show_airband = true;
@@ -1956,6 +1963,13 @@ impl RfaApp {
             if ui.add(egui::Button::new(rec_label.size(14.0)).min_size(egui::vec2(0.0, 30.0))).on_hover_text("Record IQ or audio (see the Recording tab)").clicked() {
                 if rec { self.stop_recording() } else { self.start_recording() }
             }
+            if ui
+                .add(egui::Button::new(RichText::new("❄").size(14.0)).min_size(egui::vec2(0.0, 30.0)))
+                .on_hover_text("Freeze: opens the last moments of the signal in the Microscope, step by step. Reception goes on.")
+                .clicked()
+            {
+                self.freeze();
+            }
             if let Some(r) = &self.recording {
                 ui.label(format!("{:.1} MB\n{:.0} s", r.bytes as f64 / 1e6, r.seconds));
             }
@@ -1973,11 +1987,11 @@ impl RfaApp {
                         self.show_airband = true;
                     }
                     if ui
-                        .button("Microscope (inside a Wi-Fi packet)")
-                        .on_hover_text("Shows step by step how the app decodes a Wi-Fi packet. Works without a radio.")
+                        .button("Microscope (inside a signal)")
+                        .on_hover_text("Shows step by step how the app decodes a signal. Has examples that work without a radio.")
                         .clicked()
                     {
-                        self.microscope.open = true;
+                        self.microscope.show(self.s.mode);
                     }
                     if ui.button("User guide").on_hover_text("Opens the guide on GitHub in the browser").clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(crate::ui::GUIDE_URL));

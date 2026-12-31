@@ -121,8 +121,7 @@ fn valid_address(a: u32) -> bool {
 
 /// CRC register after `bytes`, bits in the order sent, for start value `init` (as [`crc_start`]
 /// gives it).
-#[cfg(test)]
-fn crc_end(init: u32, bytes: &[u8]) -> u32 {
+pub(crate) fn crc_end(init: u32, bytes: &[u8]) -> u32 {
     bytes.iter().fold(init, |mut r, &b| {
         for k in 0..8 {
             let out = (r ^ (b >> k) as u32) & 1;
@@ -916,51 +915,7 @@ pub mod tests {
     use crate::ble::crc24;
     use crate::logitech::tests::Rng;
 
-    /// Adds a packet at 20 MS/s to `x`, amplitude 0.1, from sample `at` on. Returns its length.
-    #[allow(clippy::too_many_arguments)]
-    pub fn add_packet(
-        x: &mut [C32],
-        at: usize,
-        center: u16,
-        mhz: u16,
-        cfo_hz: f64,
-        fast: bool,
-        (addr, init): (u32, u32),
-        pdu: &[u8],
-    ) -> usize {
-        use std::f64::consts::TAU;
-        let bits_of = |b: u8| (0..8).map(move |k| b >> k & 1 == 1);
-        let preamble = if addr & 1 == 1 { 0x55 } else { 0xAA };
-        let mut bytes = vec![preamble; 1 + fast as usize];
-        bytes.extend(addr.to_le_bytes());
-        let mut w = Whitener::new(data_channel(mhz).unwrap());
-        let crc = crc_end(init, pdu).to_le_bytes();
-        bytes.extend(pdu.iter().chain(&crc[..3]).map(|&b| w.byte(b)));
-        let bits: Vec<bool> = bytes.into_iter().flat_map(bits_of).collect();
-        let sps = if fast { 10 } else { 20 };
-        let sigma = 2f64.ln().sqrt() / (TAU * 0.5) * sps as f64;
-        let half = (3.0 * sigma) as i64;
-        let g: Vec<f64> = (-half..=half)
-            .map(|k| (-(k * k) as f64 / (2.0 * sigma * sigma)).exp())
-            .collect();
-        let norm: f64 = g.iter().sum();
-        let level = |i: i64| match usize::try_from(i.div_euclid(sps as i64)) {
-            Ok(b) if b < bits.len() => bits[b] as i32 as f64 * 2.0 - 1.0,
-            _ => 0.0,
-        };
-        let f0 = (mhz as f64 - center as f64) * 1e6 + cfo_hz;
-        let mut phase = 1.0f64;
-        for i in 0..bits.len() * sps {
-            let dev: f64 = (-half..=half)
-                .zip(&g)
-                .map(|(k, g)| g * level(i as i64 + k))
-                .sum::<f64>()
-                / norm;
-            phase += TAU * (f0 + 0.25e6 * 20.0 / sps as f64 * dev) / 20e6;
-            x[at + i] += C32::new((0.1 * phase.cos()) as f32, (0.1 * phase.sin()) as f32);
-        }
-        bits.len() * sps
-    }
+    pub use crate::example::link_packet as add_packet;
 
     /// Noise that gives packets from [`add_packet`] this SNR in 2 MHz.
     pub fn noise(len: usize, snr_db: f64, seed: u64) -> Vec<C32> {

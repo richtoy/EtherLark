@@ -38,7 +38,7 @@ const NOISE_MIN: f32 = 1.0e-5;
 /// weak networks) would otherwise turn noise peaks into load.
 const BUSY_DB: f32 = 8.0;
 /// 802.11 Barker sequence, first chip first.
-const BARKER: [f32; 11] = [1., -1., 1., 1., -1., 1., 1., 1., -1., -1., -1.];
+pub(crate) const BARKER: [f32; 11] = [1., -1., 1., 1., -1., 1., 1., 1., -1., -1., -1.];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BurstKind {
@@ -900,9 +900,47 @@ fn acquire(y: &[C32]) -> Option<usize> {
     (peak >= 2.0 * mean).then_some(ph)
 }
 
+/// What the 802.11b decoder saw at each step, for the Windows app's Microscope: see
+/// [`dsss_explain`]. Times are in µs from the first sample of the burst.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DsssTrace {
+    /// likeness to the chip pattern at each of the 22 possible places within a symbol, summed
+    /// over the first 44 symbols
+    pub timing: Vec<f32>,
+    /// likeness to the chip pattern along the start of the burst, 22 values per µs from
+    /// `match_from` on
+    pub match_from: f32,
+    pub match_at: Vec<f32>,
+    /// the despread symbols, one per µs, and when each starts
+    pub symbols: Vec<C32>,
+    pub symbol_at: Vec<f32>,
+    /// first symbol of the header, and of the message
+    pub header_symbol: usize,
+    pub data_symbol: usize,
+    /// speed, service, length and checksum: 48 bits
+    pub header_bits: Vec<u8>,
+    /// the turn between symbols counts the other way round (I and Q swapped)
+    pub mirror: bool,
+}
+
 /// Despreads a burst and decodes the PLCP and (at 1/2 Mbit/s) the PSDU.
 /// `x` is the burst at 20 MS/s, starting about 2 µs before the packet.
 pub fn dsss_demod(x: &[C32]) -> DsssResult {
+    demod_dsss(x, None)
+}
+
+/// Decodes a burst like [`dsss_demod`], by the same code, and tells what it saw on the way.
+/// None if there is no readable header.
+pub fn dsss_explain(x: &[C32]) -> Option<(DsssFrame, DsssTrace)> {
+    let mut trace = DsssTrace::default();
+    match demod_dsss(x, Some(&mut trace)) {
+        DsssResult::Frame(f) => Some((f, trace)),
+        _ => None,
+    }
+}
+
+/// `trace` is only written to: the result is the same with and without it.
+fn demod_dsss(x: &[C32], mut trace: Option<&mut DsssTrace>) -> DsssResult {
     if x.len() < 1200 {
         return DsssResult::None;
     }
@@ -925,6 +963,9 @@ pub fn dsss_demod(x: &[C32]) -> DsssResult {
     while m + 1 < last {
         let (e, o, l) = (corr(m.max(1) - 1), corr(m), corr(m + 1));
         syms.push(o);
+        if let Some(t) = &mut trace {
+            t.symbol_at.push(m as f32 / 22.0);
+        }
         track[0] += e.norm();
         track[1] += o.norm();
         track[2] += l.norm();
@@ -939,6 +980,14 @@ pub fn dsss_demod(x: &[C32]) -> DsssResult {
             cnt = 0;
         }
         m += 22;
+    }
+    if let Some(t) = &mut trace {
+        t.match_from = a0 as f32 / 22.0;
+        t.match_at = (a0..last.min(a0 + 22 * 45)).map(|m| corr(m).norm()).collect();
+        t.timing = (0..22)
+            .map(|ph| t.match_at[ph..].iter().step_by(22).take(44).sum())
+            .collect();
+        t.symbols.clone_from(&syms);
     }
     // start-of-frame delimiter: long (after 1s) or short (after 0s), both sent at 1 Mbit/s
     let mut src = BitSrc {
@@ -970,7 +1019,7 @@ pub fn dsss_demod(x: &[C32]) -> DsssResult {
     let Some((pos, ds, short)) = found else {
         return DsssResult::NoSfd;
     };
-    let first = after_sfd(&syms, pos, ds, short, false);
+    let first = after_sfd(&syms, pos, ds, short, false, trace.as_deref_mut());
     let retry = match &first {
         DsssResult::Frame(f) => !f.fcs_ok && (short || f.rate_kbps == 2000),
         DsssResult::BadHeader => short,
@@ -978,15 +1027,25 @@ pub fn dsss_demod(x: &[C32]) -> DsssResult {
     };
     if retry {
         // DQPSK with the opposite sense of rotation (I/Q swapped somewhere in the chain)
-        let second = after_sfd(&syms, pos, ds, short, true);
+        let second = after_sfd(&syms, pos, ds, short, true, None);
         if matches!(&second, DsssResult::Frame(f) if f.fcs_ok) {
+            if trace.is_some() {
+                after_sfd(&syms, pos, ds, short, true, trace);
+            }
             return second;
         }
     }
     first
 }
 
-fn after_sfd(syms: &[C32], pos: usize, ds: Descrambler, short: bool, mirror: bool) -> DsssResult {
+fn after_sfd(
+    syms: &[C32],
+    pos: usize,
+    ds: Descrambler,
+    short: bool,
+    mirror: bool,
+    trace: Option<&mut DsssTrace>,
+) -> DsssResult {
     let mut src = BitSrc {
         syms,
         pos,
@@ -1012,6 +1071,10 @@ fn after_sfd(syms: &[C32], pos: usize, ds: Descrambler, short: bool, mirror: boo
     }
     if !header_crc_ok(&bits) {
         return DsssResult::BadHeader;
+    }
+    if let Some(t) = trace {
+        (t.header_symbol, t.data_symbol, t.mirror) = (pos, src.pos, mirror);
+        t.header_bits = bits.to_vec();
     }
     let field = |a: usize, n: usize| (0..n).fold(0u32, |v, k| v | ((bits[a + k] as u32) << k));
     let signal = field(0, 8);
@@ -1276,120 +1339,7 @@ pub fn channel_of(f: u64) -> u8 {
 pub mod tests {
     use super::*;
 
-    /// Scrambler matching [`Descrambler`].
-    struct Scrambler(u8);
-    impl Scrambler {
-        fn bit(&mut self, b: u8) -> u8 {
-            let out = b ^ ((self.0 >> 3) & 1) ^ ((self.0 >> 6) & 1);
-            self.0 = ((self.0 << 1) | out) & 0x7F;
-            out
-        }
-    }
-
-    pub use crate::example::beacon_psdu;
-
-    fn header_bits(signal: u8, service: u8, length: u16) -> Vec<u8> {
-        let mut b: Vec<u8> = (0..8).map(|k| (signal >> k) & 1).collect();
-        b.extend((0..8).map(|k| (service >> k) & 1));
-        b.extend((0..16).map(|k| ((length >> k) & 1) as u8));
-        let mut reg: u16 = 0xFFFF;
-        for &x in &b {
-            let fb = ((reg >> 15) as u8 & 1) ^ x;
-            reg <<= 1;
-            if fb != 0 {
-                reg ^= 0x1021;
-            }
-        }
-        let crc = !reg;
-        b.extend((0..16).map(|i| ((crc >> (15 - i)) & 1) as u8));
-        b
-    }
-
-    /// A 1 or 2 Mbit/s long-preamble DSSS packet at 20 MS/s, with carrier offset `cfo_hz`,
-    /// a fractional start delay, noise at `snr_db` (per sample, over 20 MHz) and silence around.
-    pub fn dsss_packet(
-        psdu: &[u8],
-        rate2: bool,
-        cfo_hz: f64,
-        snr_db: f64,
-        delay: f64,
-        seed: u64,
-    ) -> Vec<C32> {
-        let mut bits: Vec<u8> = vec![1; 128];
-        bits.extend((0..16).map(|k| ((0xF3A0u16 >> k) & 1) as u8));
-        let signal = if rate2 { 0x14 } else { 0x0A };
-        let len_us = if rate2 {
-            psdu.len() * 4
-        } else {
-            psdu.len() * 8
-        } as u16;
-        bits.extend(header_bits(signal, 0, len_us));
-        let hdr_end = bits.len();
-        for &byte in psdu {
-            bits.extend((0..8).map(|k| (byte >> k) & 1));
-        }
-        let mut s = Scrambler(0x6C);
-        let sb: Vec<u8> = bits.iter().map(|&b| s.bit(b)).collect();
-        // symbols: DBPSK for preamble+header, then DBPSK or DQPSK
-        let mut phase = 0.0f64;
-        let mut sym_phase = Vec::new();
-        let mut i = 0;
-        while i < sb.len() {
-            if i >= hdr_end && rate2 {
-                let (a, b) = (sb[i], sb[i + 1]);
-                phase += match (a, b) {
-                    (0, 0) => 0.0,
-                    (0, 1) => std::f64::consts::FRAC_PI_2,
-                    (1, 1) => std::f64::consts::PI,
-                    _ => -std::f64::consts::FRAC_PI_2,
-                };
-                i += 2;
-            } else {
-                if sb[i] == 1 {
-                    phase += std::f64::consts::PI;
-                }
-                i += 1;
-            }
-            sym_phase.push(phase);
-        }
-        let mut rng = seed;
-        let mut noise = || {
-            // Box-Muller from a small LCG
-            rng = rng
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let u1 = ((rng >> 11) as f64 / (1u64 << 53) as f64).max(1e-12);
-            rng = rng
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let u2 = (rng >> 11) as f64 / (1u64 << 53) as f64;
-            let r = (-2.0 * u1.ln()).sqrt();
-            (
-                r * (std::f64::consts::TAU * u2).cos(),
-                r * (std::f64::consts::TAU * u2).sin(),
-            )
-        };
-        let amp = 0.3;
-        let sigma = amp * 10f64.powf(-snr_db / 20.0) / std::f64::consts::SQRT_2;
-        let lead = 2000;
-        let dur = sym_phase.len() as f64 * 1e-6;
-        let total = lead + (dur * FS) as usize + 2000;
-        let mut out = Vec::with_capacity(total);
-        for n in 0..total {
-            let t = (n as f64 - lead as f64 - delay) / FS;
-            let mut v = C32::new(0.0, 0.0);
-            if t >= 0.0 && t < dur {
-                let sym = (t * 1e6) as usize;
-                let chip = ((t * 11e6) as usize) % 11;
-                let ph = sym_phase[sym] + std::f64::consts::TAU * cfo_hz * t;
-                let a = amp * BARKER[chip] as f64;
-                v = C32::new((a * ph.cos()) as f32, (a * ph.sin()) as f32);
-            }
-            let (nr, ni) = noise();
-            out.push(v + C32::new((nr * sigma) as f32, (ni * sigma) as f32));
-        }
-        out
-    }
+    pub use crate::example::{beacon_psdu, dsss_packet};
 
     fn run(x: &[C32]) -> Vec<Burst> {
         let mut rx = WifiReceiver::new(8.0);
@@ -1437,6 +1387,23 @@ pub mod tests {
             "len {} want {want}",
             b[0].len
         );
+    }
+
+    /// Looking inside doesn't change what is decoded, and finds the packet's parts in their places.
+    #[test]
+    fn explaining_changes_nothing() {
+        let psdu = beacon_psdu("Old printer", [2, 0, 0, 0, 0, 9], 6);
+        for (rate2, cfo) in [(false, 30_000.0), (true, -45_000.0)] {
+            let x = dsss_packet(&psdu, rate2, cfo, 15.0, 0.4, 3);
+            let x = &x[1960..];
+            let (f, t) = dsss_explain(x).unwrap();
+            assert_eq!(dsss_demod(x), DsssResult::Frame(f.clone()));
+            assert!(f.fcs_ok && f.psdu == psdu);
+            // 2 µs before the packet, then 144 µs of preamble and 48 of header
+            assert!((t.symbol_at[t.header_symbol] - 146.0).abs() < 0.2, "{}", t.symbol_at[t.header_symbol]);
+            assert_eq!((t.data_symbol - t.header_symbol, t.header_bits.len()), (48, 48));
+            assert_eq!(t.symbols.len(), t.symbol_at.len());
+        }
     }
 
     #[test]

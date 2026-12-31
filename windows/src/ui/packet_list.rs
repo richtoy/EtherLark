@@ -205,8 +205,8 @@ impl PacketList {
         });
         if list.is_empty() && self.index.finished() {
             ui.label(
-                "No packets were found. The Microscope reads Wi-Fi recordings, made in the WIFI mode with \
-                 one channel chosen. Bluetooth can't be opened yet.",
+                "No packets were found. This list is for Wi-Fi, received in the WIFI mode with one channel \
+                 chosen. For anything else, play the recording in the app and press Freeze.",
             );
         }
         let shown: Vec<&Entry> =
@@ -258,12 +258,7 @@ impl PacketList {
                             clicked = Some((*e).clone());
                         }
                     } else {
-                        let old = e.name.starts_with("802.11b") || e.fcs_ok.is_some();
-                        resp.on_hover_text(if old {
-                            "This is the old kind of Wi-Fi (802.11b). The Microscope can't open it yet."
-                        } else {
-                            "The app couldn't read this one: too weak, disturbed, or not Wi-Fi."
-                        });
+                        resp.on_hover_text("The app couldn't read this one: too weak, disturbed, or not Wi-Fi.");
                     }
                 }
             },

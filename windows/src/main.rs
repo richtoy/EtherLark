@@ -18,6 +18,8 @@
 //! * `wireless` – WIFI and BT modes (crate `nativewireless/rust`). `wifi_survey` – headless Wi-Fi survey (--wifi-survey).
 //!   `bt_survey` – the same for Bluetooth (--bt-survey).
 //! * `source` – RTL-SDR, HackRF, rtl_tcp and IQ file inputs. `audio` – sound output.
+//! * `freeze` – the last moments of the signal, for the Microscope. `explain` – takes signals apart
+//!   for it, step by step; `ui::microscope` draws that. `packets` – the packets of Wi-Fi recordings.
 //! * `settings` – everything persisted to settings.json. `window` – start size of the main window.
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
@@ -34,8 +36,10 @@ mod dab;
 mod decode_cli;
 mod dsp;
 mod engine;
+mod explain;
 mod fmscan;
 mod folders;
+mod freeze;
 mod home;
 mod ism;
 mod link;

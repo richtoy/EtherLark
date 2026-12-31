@@ -113,9 +113,31 @@ pub struct ClassicPacket {
     pub header: Option<u32>,
     pub rssi_db: f32,
     pub dur_us: f32,
+    /// how it was read, if [`ClassicReceiver::explain`] asked for that
+    pub trace: Option<Box<ClassicTrace>>,
+}
+
+/// What the receiver saw of one packet, for the Windows app's Microscope.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClassicTrace {
+    /// the packet's channel, [`SPS`] samples per bit, from [`ClassicTrace::LEAD`] bits before the
+    /// sync word up to the end of the header
+    pub z: Vec<C32>,
+    /// turn over one bit for each of the sync word's 64 bits, the trailer's 4 and the header's 54
+    /// (18, each sent three times), in radians
+    pub turns: Vec<f32>,
+    /// the turn that the frequency error alone makes: above it is a 1
+    pub middle: f32,
+    /// wrong bits in the sync word
+    pub errors: u32,
+}
+impl ClassicTrace {
+    pub const LEAD: usize = 12;
 }
 
 pub struct ClassicReceiver {
+    /// give a trace along with every packet; false in normal use
+    explain: bool,
     taps: [f32; TAPS],
     fft: Arc<dyn Fft<f32>>,
     scratch: Vec<C32>,
@@ -145,6 +167,7 @@ impl ClassicReceiver {
         taps.iter_mut().for_each(|t| *t /= g);
         let fft = FftPlanner::new().plan_fft_forward(CHANNELS);
         Self {
+            explain: false,
             taps,
             scratch: vec![C32::new(0.0, 0.0); fft.get_inplace_scratch_len()],
             fft,
@@ -155,6 +178,11 @@ impl ClassicReceiver {
             noise: [0.0; CHANNELS],
             known: Vec::new(),
         }
+    }
+
+    /// From now on, packets come with what the receiver saw of them. They stay the same otherwise.
+    pub fn explain(&mut self) {
+        self.explain = true;
     }
 
     /// Frequency of a channel relative to the hardware frequency, MHz (−10…+9).
@@ -348,6 +376,17 @@ impl ClassicReceiver {
         });
         let span = &y[from + AVG_SKIP..to - AVG_SKIP];
         let power = span.iter().map(|v| v.norm_sqr()).sum::<f32>() / span.len() as f32;
+        let trace = self.explain.then(|| {
+            // sample of `y` at which the sync word starts
+            let at = from + s / 2;
+            let bits = if header.is_some() { NEED_BITS - 4 } else { 64 };
+            Box::new(ClassicTrace {
+                z: y[at.saturating_sub(ClassicTrace::LEAD * SPS)..(at + bits * SPS).min(y.len())].to_vec(),
+                turns: (0..bits).map_while(|b| v.get(s + b * FINE).copied()).collect(),
+                middle: c,
+                errors,
+            })
+        });
         Some(ClassicPacket {
             t_us: (self.base[ch] + from as u64) as f64 / SPS as f64 + s as f64 / FINE as f64,
             channel: ch,
@@ -355,6 +394,7 @@ impl ClassicReceiver {
             header,
             rssi_db: 10.0 * power.max(1e-20).log10(),
             dur_us,
+            trace,
         })
     }
 }
@@ -363,7 +403,7 @@ impl ClassicReceiver {
 const AVG_SKIP: usize = 16;
 
 /// Whitening sequence of a header sent at clock phase `clk` (CLK6–1), bit 0 first.
-fn header_whitening(clk: u8) -> u32 {
+pub(crate) fn header_whitening(clk: u8) -> u32 {
     // x^7 + x^4 + 1; positions 0–5 = CLK1–CLK6, position 6 = 1
     let mut r = [0u8; 7];
     for (i, r) in r.iter_mut().enumerate().take(6) {
@@ -380,8 +420,7 @@ fn header_whitening(clk: u8) -> u32 {
 }
 
 /// Header checksum of the 10 information bits, for a UAP. Bit 0 is sent first.
-#[cfg(test)]
-fn hec(data: u32, uap: u8) -> u8 {
+pub(crate) fn hec(data: u32, uap: u8) -> u8 {
     // g(D) = D^8 + D^7 + D^5 + D^2 + D + 1; the register's top bit is sent first
     let mut r = uap;
     for b in 0..10 {
@@ -568,6 +607,7 @@ impl Piconet {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    pub use crate::example::piconet_signal;
 
     #[test]
     fn sync_word_is_a_code_word() {
@@ -594,64 +634,24 @@ pub mod tests {
         }
     }
 
-    /// Packets of one piconet on random channels at 20 MS/s: access code, header, random payload.
-    /// As a strong phone sends them: with a carrier rising for 8 µs and steady for 20 before the
-    /// packet.
-    pub fn piconet_signal(lap: u32, uap: u8, clk0: u8, packets: usize, snr_db: f32) -> Vec<C32> {
-        let mut seed = 12345u64;
-        let mut rnd = move || {
-            seed = seed
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            (seed >> 33) as u32
-        };
-        // 625 µs; an odd number of slots apart, as master and slave take turns
-        let slot = 12_500;
-        let mut x = vec![C32::new(0.0, 0.0); slot * 3 * (packets + 1)];
-        for i in 0..packets {
-            let clk = (clk0 as usize + 3 * i) as u8 & 63;
-            let sync = sync_word(lap);
-            // 2 = carrier without modulation
-            let mut bits = vec![2u8; 28];
-            let first = (sync & 1) as u8;
-            bits.extend([first, first ^ 1, first, first ^ 1]);
-            bits.extend((0..64).map(|b| ((sync >> b) & 1) as u8));
-            let last = (sync >> 63) as u8;
-            bits.extend([last ^ 1, last, last ^ 1, last]);
-            // LT_ADDR 1; POLL (header only), DH1 and DH3 in turn
-            let (kind, payload) = [(1, 0), (4, 200), (11, 1300)][i % 3];
-            let data = 1 | (kind << 3) | ((i as u32 & 1) << 8);
-            let head = (data | (hec(data, uap) as u32) << 10) ^ header_whitening(clk);
-            for b in 0..18 {
-                bits.extend([((head >> b) & 1) as u8; 3]);
-            }
-            bits.extend((0..payload).map(|_| (rnd() & 1) as u8));
-            let ch = 2 + rnd() % 16;
-            let f0 = (ClassicReceiver::offset_mhz(ch as usize) as f32 + 0.02) / 20.0;
-            let (mut ph, mut dev) = (0f32, 0f32);
-            for (k, o) in x[slot * 3 * i + 2000..]
-                .iter_mut()
-                .take(bits.len() * 20)
-                .enumerate()
-            {
-                let b = [-1.0, 1.0, 0.0][bits[k / 20] as usize];
-                let level = if k < 160 { 0.01 } else { 0.2 };
-                dev += (b - dev) * 0.15; // roughly the Gaussian filter
-                ph += std::f32::consts::TAU * (f0 + dev * 0.16 / 20.0);
-                *o = C32::from_polar(level, ph % std::f32::consts::TAU);
-            }
+    /// Looking inside doesn't change what is found.
+    #[test]
+    fn explaining_changes_nothing() {
+        let x = piconet_signal(0x3A5C71, 0x5E, 23, 12, 12.0);
+        let (mut plain, mut out) = (Vec::new(), Vec::new());
+        ClassicReceiver::new().process(&x, &mut plain);
+        let mut rx = ClassicReceiver::new();
+        rx.explain();
+        rx.process(&x, &mut out);
+        assert_eq!((plain.len(), out.len()), (12, 12));
+        for (p, mut q) in plain.iter().zip(out) {
+            let t = q.trace.take().unwrap();
+            assert_eq!(format!("{p:?}"), format!("{q:?}"));
+            // the sync word can be read off the turns
+            let word = (0..64).fold(0u64, |w, b| w | ((t.turns[b] > t.middle) as u64) << b);
+            assert_eq!((word ^ sync_word(p.lap)).count_ones(), t.errors);
+            assert_eq!(t.turns.len(), 122);
         }
-        let sigma = 0.2 * 10f32.powf(-snr_db / 20.0) / 2f32.sqrt();
-        let mut g = || {
-            (0..12)
-                .map(|_| (rnd() & 0xFFFF) as f32 / 65536.0)
-                .sum::<f32>()
-                - 6.0
-        };
-        for v in &mut x {
-            *v += C32::new(g() * sigma, g() * sigma);
-        }
-        x
     }
 
     #[test]
@@ -741,6 +741,7 @@ pub mod tests {
                     header: Some((data | (hec(data, uap) as u32) << 10) ^ header_whitening(clk)),
                     rssi_db: -40.0,
                     dur_us: 128.0,
+                    trace: None,
                 }));
             }
         }
@@ -758,6 +759,7 @@ pub mod tests {
                 header: Some((data | (hec(data, uap) as u32) << 10) ^ header_whitening(clk)),
                 rssi_db: -40.0,
                 dur_us: 128.0,
+                trace: None,
             });
         }
         assert_eq!(net.uap(), Some(uap));
