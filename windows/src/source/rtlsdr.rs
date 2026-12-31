@@ -11,7 +11,7 @@
 #[allow(unused_imports)]
 use super::{IqBlock, SendPtr, Source, convert_u8, hw_freq, load_library};
 use crate::settings::{FileFormat, SourceConfig};
-use crossbeam_channel::Sender;
+use crossbeam_channel::{SendTimeoutError, Sender};
 use parking_lot::Mutex;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::Arc;
@@ -374,17 +374,26 @@ unsafe extern "C" fn rx_callback(buf: *mut u8, len: u32, ctx: *mut c_void) {
     let raw = unsafe { std::slice::from_raw_parts(buf, len as usize) }.to_vec();
     let mut samples = Vec::new();
     convert_u8(&raw, &mut samples);
-    let blk = IqBlock {
+    let mut blk = IqBlock {
         samples,
         raw,
         frequency: c.freq.load(Ordering::Relaxed),
         rate: c.rate.load(Ordering::Relaxed),
         jumped: false,
     };
-    if c.tx.send(blk).is_err() {
-        // receiver gone: end streaming
-        c.running.store(false, Ordering::SeqCst);
-        unsafe { (c.api.cancel_async)(c.dev) };
+    // The engine reads this channel, and it is also the one that waits for this thread to end: with
+    // a full channel it must not find us waiting for room.
+    while let Err(e) = c.tx.send_timeout(blk, std::time::Duration::from_millis(50)) {
+        match e {
+            SendTimeoutError::Timeout(b) if c.running.load(Ordering::Relaxed) => blk = b,
+            SendTimeoutError::Timeout(_) => return, // stopping: drop it
+            SendTimeoutError::Disconnected(_) => {
+                // receiver gone: end streaming
+                c.running.store(false, Ordering::SeqCst);
+                unsafe { (c.api.cancel_async)(c.dev) };
+                return;
+            }
+        }
     }
 }
 
