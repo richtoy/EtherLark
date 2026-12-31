@@ -10,10 +10,10 @@ in. Claude wrote the code and the documentation, and the
 draw its diagrams. The work started on 25 November
 2026, from Dennis Mantz's finished open source app.
 
-| Up to 27 December 2026 | Estimate | Likely range |
+| Up to 31 December 2026 | Estimate | Likely range |
 |---|---|---|
-| Richard's own time | **about 6 man-days** | 4 to 8 |
-| The same work by one experienced engineer without AI | **about 350 man-days** | 280 to 430 |
+| Richard's own time | **about 7½ man-days** | 5 to 10 |
+| The same work by one experienced engineer without AI | **about 500 man-days** | 400 to 610 |
 
 A man-day is 8 hours. Both figures are estimates, not records, and the rest of
 this page shows where they come from.
@@ -24,21 +24,25 @@ this page shows where they come from.
 
 Nobody kept a timesheet. The figure comes from the times of Richard's messages
 to Claude and of the changes merged into the fork. Richard has confirmed that
-it sounds right.
+the first two rows, about 6 man-days, sound right. The third row was added
+later.
 
 | Part of the work | How it was estimated | Hours |
 |---|---|---|
-| 25 to 29 November and 11 to 27 December | Times of about 300 messages | about 33 |
+| 25 to 29 November and 11 to 27 December, 15:00 | Times of about 300 messages | about 33 |
 | 1 to 5 December | Times of code changes only, because no messages were available | about 13 |
-| **Together** | | **about 46** |
+| 27 December, 15:00, to 31 December | Mostly times of code changes, and of the first message about each new subject | about 14 |
+| **Together** | | **about 60** |
 
 - **Counting messages:** messages up to 30 minutes apart count as one stretch of
   work, and each stretch gets 10 minutes extra for reading and trying things.
 - **Counting code changes:** the changes of 1 to 5 December span about 16
   hours. Four fifths of that is counted, roughly what the other days showed.
-- **The range:** a 15 minute limit and half of the span give about 30 hours. A
-  60 minute limit and the whole span with some preparation give about 62.
-- **Spread:** work happened on 14 days within a period of 33 days. Some
+  The last days of December were counted the same way: changes up to an hour
+  apart count as one stretch, and together the stretches span about 17 hours.
+- **The range:** a 15 minute limit and half of the spans give about 39 hours. A
+  60 minute limit and the whole spans with some preparation give about 82.
+- **Spread:** work happened on 18 days within a period of 37 days. Some
   were a few minutes long, others filled most of a day.
 
 **Not counted:** hunting for radio interference, work on other lab instruments,
@@ -55,6 +59,8 @@ Android, Rust, signal processing and the radio standards, and has the receivers
 at hand. It includes design, code, tests, trying it on the air and finding
 faults. Someone who had to learn those subjects first would need longer.
 
+**Up to 27 December**
+
 | Part | Man-days |
 |---|---|
 | **Android app, November:** FM stereo, RDS, DAB+, station scans and their screens | 58-89 |
@@ -69,14 +75,34 @@ faults. Someone who had to learn those subjects first would need longer.
 | DAB+ reception: finding weak stations, echoes, interference, audio repair | 10-15 |
 | Newer versions of the original app merged in, receiver and window fixes | 6-10 |
 | Documentation: about 1,700 lines of guides, 15 pictures, 20 diagrams | 10-16 |
-| **Together** | **283-430** |
+| **Subtotal** | **283-430** |
 
-That is about one and a half years of work for one person.
+**27 to 31 December**
 
-**A cross-check:** the fork has about 47,000 lines of new code, with comments and
+| Part | Man-days |
+|---|---|
+| Aircraft (ADS-B): receiver, positions, list and screen | 10-15 |
+| Pagers: FLEX and POCSAG | 10-15 |
+| Smart home radio at 868 MHz: Z-Wave and Tado | 12-18 |
+| Remote controls at 433 MHz, and a lamp remote at 2.4 GHz | 15-24 |
+| Weather stations and tyre pressure sensors | 18-28 |
+| Very slow signals, and receivers on the web | 10-15 |
+| Airband list of the air stations around you | 7-11 |
+| Microscope: a Wi-Fi packet decoded step by step, live or from a recording | 12-18 |
+| Cable TV: phase jumps, damaged sound, radio on other channels | 8-12 |
+| Fixes: RTL-SDR, DAB+ scan, AM volume, weak Wi-Fi, settings, Intel graphics | 8-12 |
+| Etherlark's name and icon, licences, version number and two Windows releases | 4-6 |
+| Documentation: about 1,000 more lines, 15 waterfall pictures, new screenshots | 6-9 |
+| **Subtotal** | **120-183** |
+
+**Together: 403 to 613 man-days**, a little over two years of work for one
+person.
+
+**A cross-check:** the fork has about 71,000 lines of new code, with comments and
 tests. At 90 to 130 finished lines a day, a common rule of thumb for work of
-this kind, that gives 360 to 520 days. It is higher than the table, partly
-because this code has unusually many comments.
+this kind, that gives 550 to 790 days. It is higher than the tables, partly
+because this code has unusually many comments, and because the newer decoders
+could build on the earlier ones.
 
 **Not counted:** the original RF Analyzer, and the libraries that were reused.
 DAB+ builds on [dab-cmdline](https://github.com/JvanKatwijk/dab-cmdline) and
