@@ -12,9 +12,10 @@ pub fn picture(ui: &mut egui::Ui, draw: Drawing) {
 }
 
 /// Remembers how high the pictures can be in a window with this much room. To be called at its top.
-pub fn fit_pictures(ui: &egui::Ui) {
-    // what is above and below the pictures takes about 480 points
-    let height = (ui.available_height() - 480.0).clamp(LOWEST, 900.0);
+/// `strip`: is the signal's strength shown above them?
+pub fn fit_pictures(ui: &egui::Ui, strip: bool) {
+    // what is above and below the pictures takes about this much
+    let height = (ui.available_height() - if strip { 480.0 } else { 400.0 }).clamp(LOWEST, 900.0);
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("microscope-picture"), height));
 }
 

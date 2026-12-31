@@ -74,8 +74,9 @@ pub fn number(v: f32) -> String {
 }
 
 /// The pictures of a page, side by side if there are two.
-pub fn pictures(ui: &mut egui::Ui, page: &Page, hide: bool) {
+pub fn pictures(ui: &mut egui::Ui, page: &Page, hide: bool, view: &mut super::motion::View) {
     match &page.pictures[..] {
+        [Picture { title, what: Drawn::Motion(m) }] => view.show(ui, page.title, &reveal(title, hide), m),
         [a, b] => ui.columns(2, |c| {
             show(&mut c[0], a, hide);
             show(&mut c[1], b, hide);
@@ -90,6 +91,8 @@ fn show(ui: &mut egui::Ui, p: &Picture, hide: bool) {
         Drawn::Message(Message { bytes, fields, title }) => message_picture(ui, title, bytes, fields, hide),
         Drawn::Graph(g) => one(ui, &title, &mut |pt, r| graph(pt, r, g, hide)),
         Drawn::Dots(d) => one(ui, &title, &mut |pt, r| dots(pt, r, d)),
+        // (it needs to know where in it one is, and has a page for itself: see `pictures`)
+        Drawn::Motion(_) => {}
         Drawn::Cells(c) => one(ui, &title, &mut |pt, r| cells(pt, r, c, hide)),
         Drawn::Rows(rows_) => rows(ui, &title, rows_, hide),
         Drawn::Image(i) => one(ui, &title, &mut |pt, r| image(pt, r, i)),

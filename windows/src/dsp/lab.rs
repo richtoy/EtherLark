@@ -470,6 +470,12 @@ impl LabAnalyzer {
         s
     }
 
+    /// Tells the Morse reader how long a dot is, in seconds. Otherwise it learns that on the way, and
+    /// misreads what comes before.
+    pub fn set_morse_dot(&mut self, seconds: f32) {
+        self.morse.dot = seconds;
+    }
+
     pub fn set_params(&mut self, p: LabParams) {
         let filter_changed = p.width != self.params.width || self.chan.num_taps() <= 1;
         let mod_changed = p.modulation != self.params.modulation;

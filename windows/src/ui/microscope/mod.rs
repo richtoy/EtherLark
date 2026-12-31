@@ -3,9 +3,10 @@
 //! ```text
 //!  built-in example ───────────────────────────┐
 //!  recording (Wi-Fi) ─▶ list of packets ───────┤   Wi-Fi of today ─▶ `ofdm`: pages of its own
-//!  Freeze: the last  ─▶ the mode's decoder  ───┴─▶ all other modes ─▶ `explain` ─▶ `story`
-//!  moments of the       on a copy: list            AM, FM, SSB, CW ─▶ `arrow`: moving pictures
-//!  running signal
+//!  Freeze: the last  ─▶ the mode's decoder  ───┴─▶ all other modes ─▶ `explain` ─▶ `story`: pages
+//!  moments of the       on a copy: list                                             └─▶ `motion`:
+//!  running signal                                                                 the moving arrow
+//!  Live: the same for AM, FM, SSB and CW, a few times a second
 //! ```
 //!
 //! Everything on the pages is measured on the samples by the decoder; only the examples are made up.
@@ -13,6 +14,7 @@
 //! curious"), like docs/how-demodulators-work.md.
 
 mod draw;
+mod motion;
 mod ofdm;
 mod story;
 
@@ -26,6 +28,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, v
 use ofdm::{LEAD, Packet, STEPS};
 use std::path::Path;
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 const RED: Color32 = Color32::from_rgb(230, 90, 80);
 
@@ -41,6 +44,10 @@ impl Subject {
             Subject::Ofdm(p) => p.steps(),
             Subject::Story(s) => s.pages.len(),
         }
+    }
+    /// Has the signal parts to show above the pages? A sound is the same from end to end.
+    fn has_strip(&self) -> bool {
+        !matches!(self, Subject::Story(s) if s.strip.parts.is_empty())
     }
     fn title(&self, step: usize) -> &'static str {
         match self {
@@ -74,6 +81,10 @@ pub struct Microscope {
     /// what was found in the frozen signal of another mode, and which of it is open
     finds: Option<Finds>,
     place: usize,
+    /// where one is in a moving picture
+    motion: motion::View,
+    /// the running signal is shown
+    live: Option<Live>,
     /// which of `explain::EXAMPLES` is shown, if any
     example: Option<usize>,
     /// don't show names and addresses (for screenshots)
@@ -81,8 +92,18 @@ pub struct Microscope {
     error: Option<String>,
 }
 
+/// The running signal, taken apart again and again.
+struct Live {
+    mode: Mode,
+    coming: Option<mpsc::Receiver<Option<Story>>>,
+    started: Instant,
+    /// when the next one may start
+    next: Instant,
+}
+
 /// What one can do in the bar on top.
 enum Do {
+    Live(bool),
     Example(usize),
     Freeze,
     OpenFile,
@@ -99,7 +120,7 @@ impl Microscope {
     /// Opens the window, with the example that fits the mode if it is empty.
     pub fn show(&mut self, mode: Mode) {
         self.open = true;
-        if self.subject.is_none() && self.list.is_none() && self.finds.is_none() {
+        if self.subject.is_none() && self.list.is_none() && self.finds.is_none() && self.live.is_none() {
             let of = |m: Mode| explain::EXAMPLES.iter().position(|e| e.modes.contains(&m));
             self.open_example(of(mode).unwrap_or(0));
         }
@@ -160,12 +181,63 @@ impl Microscope {
         let about = format!("Frozen: {:.1} s at {:.3} MHz", f.seconds(), f.tuning.center / 1e6);
         let (tx, rx) = mpsc::channel();
         let mode = listening.mode;
+        if explain::live(mode) {
+            // one signal instead of a list, and quickly done
+            match explain::find(&f, &listening).pop() {
+                Some(s) => {
+                    self.finds = Some(Finds { mode, about, coming: None, all: vec![s] });
+                    self.open_find(0);
+                }
+                None => self.error = Some(explain::nothing_found(mode).into()),
+            }
+            return;
+        }
         let spawned = std::thread::Builder::new().name("microscope".into()).spawn(move || {
             // (nobody waits for it any more if the window shows something else by now)
             let _ = tx.send(explain::find(&f, &listening));
         });
         self.error = spawned.err().map(|e| e.to_string());
         self.finds = Some(Finds { mode, about, coming: Some(rx), all: Vec::new() });
+    }
+
+    /// Shows the running signal, a few times a second. `latest` gets its newest seconds.
+    fn follow(&mut self, ctx: &egui::Context, listening: Listening, latest: impl FnOnce(f64) -> Option<Frozen>) {
+        let Some(live) = &mut self.live else { return };
+        if live.mode != listening.mode {
+            // (the pages of the other mode are different ones)
+            *live = Live { mode: listening.mode, coming: None, started: Instant::now(), next: Instant::now() };
+            self.subject = None;
+        }
+        if !explain::live(listening.mode) {
+            self.live = None;
+            self.error = Some(format!("The mode {} can't be shown live. Use Freeze.", listening.mode.name()));
+            return;
+        }
+        self.motion.live = true;
+        match live.coming.as_ref().map(|c| c.try_recv()) {
+            Some(Err(mpsc::TryRecvError::Empty)) => {}
+            Some(got) => {
+                live.coming = None;
+                // the app needs the computer for other things too: work at most a quarter of the time
+                live.next = Instant::now() + (live.started.elapsed() * 3).max(Duration::from_millis(150));
+                match got {
+                    Ok(Some(s)) => (self.subject, self.error) = (Some(Subject::Story(s)), None),
+                    _ => self.error = Some("Waiting for the signal. Is the radio running, and the tuned frequency in its band?".into()),
+                }
+            }
+            None if Instant::now() >= live.next => {
+                live.started = Instant::now();
+                let (tx, rx) = mpsc::channel();
+                let f = latest(explain::arrow::live_seconds(listening.mode));
+                let work = move || drop(tx.send(f.and_then(|f| explain::arrow::look(&f, &listening))));
+                match std::thread::Builder::new().name("microscope".into()).spawn(work) {
+                    Ok(_) => live.coming = Some(rx),
+                    Err(e) => (self.live, self.error) = (None, Some(e.to_string())),
+                }
+            }
+            None => {}
+        }
+        ctx.request_repaint_after(Duration::from_millis(40));
     }
 
     fn close_subject(&mut self) {
@@ -213,20 +285,27 @@ impl RfaApp {
     /// Freezes the running signal and opens the Microscope with it.
     pub fn freeze(&mut self) {
         let frozen = self.engine.ring.lock().freeze();
-        let l = Listening {
-            mode: self.s.mode,
-            channel: self.s.channel_freq as f64,
+        self.microscope.open_frozen(frozen, self.listening());
+    }
+
+    fn listening(&self) -> Listening {
+        let mode = self.s.mode;
+        Listening {
             threshold_db: self.s.wireless.threshold_db,
-        };
-        self.microscope.open_frozen(frozen, l);
+            width: self.s.width(mode),
+            lab: self.last_lab.clone(),
+            ..Listening::new(mode, self.s.channel_freq as f64)
+        }
     }
 
     pub fn microscope_window(&mut self, ctx: &egui::Context) {
         if !self.microscope.open {
             return;
         }
-        self.microscope.show(self.s.mode);
+        let (l, mode) = (self.listening(), self.s.mode);
         let m = &mut self.microscope;
+        m.show(mode);
+        m.follow(ctx, l, |seconds| self.engine.ring.lock().latest(seconds));
         let mut open = true;
         let mut todo = None;
         let room = ctx.content_rect().size();
@@ -237,12 +316,12 @@ impl RfaApp {
             .default_size([900f32.max(room.x * 0.5).min(room.x - 40.0), 760f32.max(room.y * 0.7).min(room.y - 60.0)])
             .min_width(640.0)
             .show(ctx, |ui| {
-                draw::fit_pictures(ui);
+                draw::fit_pictures(ui, m.subject.as_ref().is_none_or(Subject::has_strip));
                 // scrolls when the app's window is too small for it
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     // room for the scroll bar
                     ui.set_max_width(ui.available_width() - 12.0);
-                    todo = m.top(ui);
+                    todo = m.top(ui, mode);
                     if let Some(e) = &m.error {
                         ui.label(RichText::new(e).color(RED));
                     }
@@ -252,6 +331,15 @@ impl RfaApp {
         m.open = open;
         match todo {
             Some(Do::Example(i)) => m.open_example(i),
+            Some(Do::Live(on)) => {
+                if on {
+                    m.empty();
+                    let now = Instant::now();
+                    m.live = Some(Live { mode, coming: None, started: now, next: now });
+                } else {
+                    self.freeze();
+                }
+            }
             Some(Do::Freeze) => self.freeze(),
             Some(Do::OpenFile) => {
                 let path = rfd::FileDialog::new()
@@ -288,7 +376,7 @@ impl Microscope {
     }
 
     /// What is being looked at: an example, a recording, or a frozen signal.
-    fn top(&mut self, ui: &mut egui::Ui) -> Option<Do> {
+    fn top(&mut self, ui: &mut egui::Ui, mode: Mode) -> Option<Do> {
         let mut todo = None;
         ui.horizontal_wrapped(|ui| {
             let shown = self.example.map_or("Built-in examples", |i| explain::EXAMPLES[i].name);
@@ -299,6 +387,13 @@ impl Microscope {
                     }
                 }
             });
+            if explain::live(mode) {
+                let mut on = self.live.is_some();
+                let hint = "Shows the running signal, a few times a second. Switching it off freezes it.";
+                if ui.toggle_value(&mut on, "● Live").on_hover_text(hint).clicked() {
+                    todo = Some(Do::Live(on));
+                }
+            }
             if ui
                 .button("❄ Freeze")
                 .on_hover_text("Opens the last moments of the running signal, in the mode that is chosen now. Reception goes on.")
@@ -320,6 +415,9 @@ impl Microscope {
         });
         if self.example.is_some() {
             ui.label(RichText::new("A simulated signal with made-up contents, decoded by this app. No radio needed.").weak());
+        }
+        if let Some(l) = &self.live {
+            ui.label(RichText::new(format!("The running signal, mode {}", l.mode.name())).strong());
         }
         self.wifi_bar(ui);
         self.finds_bar(ui);
@@ -388,7 +486,7 @@ impl Microscope {
                 ui.label("looking through the signal");
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
             }
-            if self.subject.is_some() {
+            if self.subject.is_some() && !explain::live(f.mode) {
                 ui.separator();
                 back = ui.button("List").clicked();
                 for (by, sign, hint) in [(-1, "⏴", "Previous"), (1, "⏵", "Next")] {
@@ -478,6 +576,7 @@ impl Microscope {
                     self.step = STEPS[..p.steps()].iter().position(|s| s.1 == part).unwrap_or(p.steps() - 1);
                 }
             }
+            Subject::Story(_) if !s.has_strip() => {}
             Subject::Story(s) => {
                 if let Some(part) = story::strip(ui, &s.strip, s.pages[self.step].part) {
                     self.step = s.pages.iter().position(|p| p.part == Some(part)).unwrap_or(self.step);
@@ -492,7 +591,7 @@ impl Microscope {
             Subject::Ofdm(p) => self.view.page(ui, p, self.step, self.hide),
             Subject::Story(s) => {
                 let page = &s.pages[self.step];
-                story::pictures(ui, page, self.hide);
+                story::pictures(ui, page, self.hide, &mut self.motion);
                 (page.short.clone(), page.curious.clone())
             }
         };
@@ -541,11 +640,12 @@ impl Microscope {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dsp::C32;
     use crate::packets::RATE;
     use rfa_wireless::example::{beacon_psdu, channel, dsss_packet, ofdm_packet};
 
     fn listening(mode: Mode) -> Listening {
-        Listening { mode, channel: 0.0, threshold_db: 8.0 }
+        Listening::new(mode, 0.0)
     }
 
     /// Old and new Wi-Fi from a frozen signal: both are in the list and open.
@@ -599,6 +699,30 @@ mod tests {
         m.open_find(2);
         m.go(100);
         assert_eq!((m.place, m.step), (2, 5));
+    }
+
+    /// A sound is one thing and opens at once. Live, the pages stay while the signal changes.
+    #[test]
+    fn sound_opens_at_once_and_live() {
+        let carrier = Frozen::from_samples(&vec![C32::new(0.5, 0.0); 300_000], 250_000, 7e6);
+        let mut m = Microscope::default();
+        let l = || Listening::new(Mode::Am, 7e6);
+        m.open_frozen(Some(carrier.clone()), l());
+        assert_eq!((m.subject.is_some(), &m.error), (true, &None));
+        m.empty();
+        let now = Instant::now();
+        m.live = Some(Live { mode: Mode::Am, coming: None, started: now, next: now });
+        let ctx = egui::Context::default();
+        while m.subject.is_none() {
+            m.follow(&ctx, l(), |_| Some(carrier.clone()));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        m.go(1);
+        m.follow(&ctx, l(), |_| None);
+        assert_eq!(m.step, 1);
+        // a mode without sound ends it
+        m.follow(&ctx, Listening::new(Mode::Bt, 0.0), |_| None);
+        assert!(m.live.is_none() && m.error.is_some());
     }
 
     /// Without a signal, or in a mode without signals to take apart, it says so.

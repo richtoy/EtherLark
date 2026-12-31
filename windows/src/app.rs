@@ -86,7 +86,7 @@ pub struct RfaApp {
     pub dab: Option<DabState>,
     /// LAB mode snapshot from the engine
     pub lab: Option<crate::dsp::lab::LabStatus>,
-    last_lab: Option<crate::dsp::lab::LabParams>,
+    pub last_lab: Option<crate::dsp::lab::LabParams>,
     /// (frames identical to what ADF Lab sent, frames compared) and frames already counted
     pub lab_match: (u64, u64),
     pub lab_seen_frames: u64,

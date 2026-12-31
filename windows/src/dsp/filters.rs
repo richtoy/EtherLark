@@ -214,6 +214,10 @@ impl DecimFirR {
             output: 0.0,
         }
     }
+    /// How many input samples the output lags behind the input.
+    pub fn delay(&self) -> usize {
+        (self.taps.len() - 1) / 2
+    }
     /// Push one sample, returns true when `output` holds a new output sample.
     #[inline]
     pub fn push(&mut self, x: f32) -> bool {

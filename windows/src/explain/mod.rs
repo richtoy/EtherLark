@@ -18,6 +18,7 @@
 //! * Whatever could tell who somebody is goes through [`secret`], so that a switch can hide it for
 //!   screenshots.
 
+pub mod arrow;
 pub mod bluetooth;
 pub mod dsss;
 pub mod mac;
@@ -25,6 +26,7 @@ pub mod mac;
 use crate::dsp::C32;
 use crate::freeze::Frozen;
 use crate::settings::Mode;
+use crate::dsp::lab::LabParams;
 use eframe::egui::Color32;
 
 // The colours of the pictures.
@@ -130,6 +132,8 @@ pub fn picture(title: impl Into<String>, what: Drawn) -> Picture {
 pub enum Drawn {
     Graph(Graph),
     Dots(Dots),
+    /// uses the whole width
+    Motion(Motion),
     Cells(Cells),
     Rows(Vec<Row>),
     /// uses the whole width
@@ -225,6 +229,53 @@ pub struct Dots {
     pub arrows: bool,
 }
 
+/// An arrow that moves, slowed down, beside curves of the same moments.
+#[derive(Clone, Debug, Default)]
+pub struct Motion {
+    pub arrow: Vec<C32>,
+    /// arrows a second
+    pub rate: f64,
+    /// from the middle to the edge
+    pub range: f32,
+    /// how many times slower than in reality it moves at first
+    pub slow: f32,
+    /// they last as long as the arrows, with any number of points
+    pub curves: Vec<Curve>,
+}
+
+impl Motion {
+    pub fn new(arrow: Vec<C32>, rate: f64) -> Self {
+        let range = rms(&arrow) * 1.6;
+        Self { arrow, rate, range, slow: 1000.0, curves: Vec::new() }
+    }
+    pub fn seconds(&self) -> f64 {
+        self.arrow.len() as f64 / self.rate
+    }
+}
+
+/// A curve beside a moving arrow.
+#[derive(Clone, Debug)]
+pub struct Curve {
+    pub name: &'static str,
+    pub unit: &'static str,
+    pub y: Vec<f32>,
+    pub lo: f32,
+    pub hi: f32,
+    pub color: Color32,
+    /// words at some moments, seconds
+    pub marks: Vec<(f32, String)>,
+}
+
+impl Curve {
+    pub fn of(name: &'static str, unit: &'static str, y: Vec<f32>, lo: f32, hi: f32, color: Color32) -> Self {
+        Self { name, unit, y, lo, hi: hi.max(lo + 1e-9), color, marks: Vec::new() }
+    }
+    pub fn around_zero(name: &'static str, unit: &'static str, y: Vec<f32>, color: Color32) -> Self {
+        let top = y.iter().fold(1e-6f32, |a, v| a.max(v.abs())) * 1.15;
+        Self::of(name, unit, y, -top, top, color)
+    }
+}
+
 /// Short texts in rows, such as bits or bytes.
 #[derive(Clone, Debug, Default)]
 pub struct Cells {
@@ -305,6 +356,11 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Old Wi-Fi (802.11b)", modes: &[], make: Some(dsss::example) },
     Example { name: "Bluetooth announcement", modes: &[Mode::Bt], make: Some(bluetooth::example) },
     Example { name: "Bluetooth connection (classic)", modes: &[], make: Some(bluetooth::classic_example) },
+    Example { name: "Radio station: FM, stereo and RDS", modes: &[Mode::Wfm], make: Some(arrow::station_example) },
+    Example { name: "FM: a test tone", modes: &[Mode::Nfm, Mode::Lab], make: Some(arrow::fm_example) },
+    Example { name: "AM: a test tone", modes: &[Mode::Am], make: Some(arrow::am_example) },
+    Example { name: "Single sideband: two tones", modes: &[Mode::Usb, Mode::Lsb], make: Some(arrow::ssb_example) },
+    Example { name: "Morse code", modes: &[Mode::Cw], make: Some(arrow::morse_example) },
 ];
 
 /// What the app was receiving when the signal was frozen.
@@ -315,17 +371,35 @@ pub struct Listening {
     pub channel: f64,
     /// the WIFI mode's threshold
     pub threshold_db: f32,
+    /// the mode's filter, Hz
+    pub width: u32,
+    /// the LAB mode's settings
+    pub lab: Option<LabParams>,
+}
+
+impl Listening {
+    /// With the usual settings of a mode.
+    pub fn new(mode: Mode, channel: f64) -> Self {
+        Self { mode, channel, threshold_db: 8.0, width: mode.default_width(), lab: None }
+    }
+}
+
+/// Can this mode's signal be shown while it runs? These are the ones with a sound: there is always
+/// something to see, and it is one thing and not a list.
+pub fn live(mode: Mode) -> bool {
+    matches!(mode, Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Lsb | Mode::Usb | Mode::Cw | Mode::Lab)
 }
 
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    matches!(mode, Mode::Bt)
+    live(mode) || matches!(mode, Mode::Bt)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
 pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
     match l.mode {
         Mode::Bt => bluetooth::find(f),
+        m if live(m) => arrow::look(f, l).into_iter().collect(),
         _ => Vec::new(),
     }
 }
@@ -337,6 +411,7 @@ pub fn nothing_found(mode: Mode) -> &'static str {
             "No packets were found. While the BT mode changes channels, the frozen piece is short: choose one channel \
              and try again."
         }
+        m if live(m) => "The frozen piece is too short, or the tuned frequency is not in it. Try again in a second.",
         _ => "Nothing was found that the decoder can read. Wait until the mode shows something, and freeze right after.",
     }
 }
@@ -510,6 +585,12 @@ impl Story {
                             }
                         }
                     }
+                    Drawn::Motion(m) => {
+                        for c in &m.curves {
+                            all.push(c.name.into());
+                            all.push(c.marks.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" "));
+                        }
+                    }
                     Drawn::Image(_) => {}
                 }
             }
@@ -534,6 +615,13 @@ impl Story {
                         assert!(g.lines.iter().all(|l| !l.y.is_empty() && l.y.iter().all(|v| v.is_finite())), "{at}: {}", pic.title);
                     }
                     Drawn::Dots(d) => assert!(!d.dots.is_empty() && d.range > 0.0, "{at}"),
+                    Drawn::Motion(m) => {
+                        assert!(m.arrow.len() > 1 && m.range > 0.0 && m.slow >= 1.0 && p.pictures.len() == 1, "{at}");
+                        assert!(m.arrow.iter().all(|v| v.re.is_finite() && v.im.is_finite()), "{at}");
+                        for c in &m.curves {
+                            assert!(!c.y.is_empty() && c.hi > c.lo && c.y.iter().all(|v| v.is_finite()), "{at}: {}", c.name);
+                        }
+                    }
                     Drawn::Cells(c) => assert!(!c.cells.is_empty() && c.per_row > 0, "{at}"),
                     Drawn::Rows(r) => assert!(!r.is_empty(), "{at}"),
                     Drawn::Message(m) => {

@@ -335,6 +335,27 @@ impl Demod {
             Mode::Cw => Demod::Cw(CwDemod::new(rate, width)),
         }
     }
+    /// The arrow that the sound of the last `process` call was made from: the channel after its
+    /// filter. None: `process` used its input as it was. (For the Microscope.)
+    pub fn arrow(&self) -> Option<&[C32]> {
+        match self {
+            Demod::Am(d) => Some(&d.tmp),
+            Demod::Nfm(d) => Some(&d.tmp),
+            Demod::Wfm(d) => d.chan.as_ref().map(|_| &d.tmp[..]),
+            Demod::Ssb(d) => Some(&d.tmp),
+            Demod::Cw(d) => Some(&d.tmp2),
+            Demod::Off => None,
+        }
+    }
+    /// How many seconds the sound lags behind that arrow, because of the filter between them.
+    pub fn sound_delay(&self) -> f64 {
+        match self {
+            Demod::Am(d) => d.audio.delay() as f64 / d.rate,
+            Demod::Nfm(d) => d.audio.delay() as f64 / d.rate,
+            Demod::Wfm(d) => d.mpx.sound_delay(),
+            Demod::Ssb(_) | Demod::Cw(_) | Demod::Off => 0.0,
+        }
+    }
     pub fn set_width(&mut self, width: u32) {
         match self {
             Demod::Off => {}

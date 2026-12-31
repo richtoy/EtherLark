@@ -79,6 +79,20 @@ pub struct RdsDemodulator {
     sc: &'static SinCos,
     /// recent symbol values (constellation view)
     pub symbols: VecDeque<f32>,
+    /// What happens on the way, for the Microscope. None (the normal case) costs nothing.
+    pub trace: Option<Box<RdsTrace>>,
+}
+
+/// What the demodulator saw, sample by sample.
+#[derive(Clone, Debug, Default)]
+pub struct RdsTrace {
+    /// the subcarrier's arrow after the Costas loop, at `rate2` (12 kHz)
+    pub arrow: Vec<[f32; 2]>,
+    /// the matched filter's output for each of them
+    pub matched: Vec<f32>,
+    /// where each bit was decided: place in `arrow` (it covers the bit's length before that) and the
+    /// filter's value there
+    pub decisions: Vec<(f64, f32)>,
 }
 
 impl RdsDemodulator {
@@ -116,6 +130,7 @@ impl RdsDemodulator {
             costas_lock: 0.0,
             sc: SinCos::get(),
             symbols: VecDeque::with_capacity(512),
+            trace: None,
         }
     }
 
@@ -184,6 +199,10 @@ impl RdsDemodulator {
         }
         self.sample_index += 1;
         self.ring[(self.sample_index % 64) as usize] = acc;
+        if let Some(t) = &mut self.trace {
+            t.arrow.push([vr, vi]);
+            t.matched.push(acc);
+        }
 
         // Symbol timing (early-late gate). A decision is due at `next_sample_time`; we wait
         // until the "late" sample (+sps/4) has also arrived, so all reads are in the past.
@@ -191,6 +210,10 @@ impl RdsDemodulator {
         let delta = sps / 4.0;
         while self.next_sample_time + delta <= (self.sample_index - 1) as f64 {
             let y = self.interp(self.next_sample_time);
+            if let Some(t) = &mut self.trace {
+                // (the first sample has number 1)
+                t.decisions.push((self.next_sample_time - 1.0, y));
+            }
             let y_mid = self.interp(self.next_sample_time - sps / 2.0);
             let y_early = self.interp(self.next_sample_time - delta);
             let y_late = self.interp(self.next_sample_time + delta);
@@ -315,6 +338,21 @@ pub struct BlockSync {
     pub groups_total: u64,
     /// Last 400 blocks, true = failed. Used for the recent block error rate (BLER).
     recent: VecDeque<bool>,
+    /// Every block with its place, for the Microscope. None = not wanted.
+    pub trace: Option<Vec<RdsBlock>>,
+}
+
+/// A block as it came out of the bit stream.
+#[derive(Clone, Copy, Debug)]
+pub struct RdsBlock {
+    /// how many bits had been received when it was complete
+    pub end: usize,
+    /// 0 to 3: A to D
+    pub position: usize,
+    pub data: u16,
+    pub ok: bool,
+    /// one or two wrong bits were repaired
+    pub corrected: bool,
 }
 
 impl BlockSync {
@@ -359,6 +397,7 @@ impl BlockSync {
             blocks_failed: 0,
             groups_total: 0,
             recent: VecDeque::with_capacity(400),
+            trace: None,
         }
     }
 
@@ -497,6 +536,9 @@ impl BlockSync {
             self.recent.pop_front();
         }
         self.recent.push_back(!ok);
+        if let Some(t) = &mut self.trace {
+            t.push(RdsBlock { end: self.bit_count as usize, position: pos, data, ok, corrected });
+        }
         if pos == 0 {
             self.valid = [false; 4];
         }
@@ -1280,47 +1322,63 @@ impl RdsDecoder {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// A made-up station's data, for the tests and the Microscope's example.
+pub mod example {
+    use super::{OFFSETS, checkword};
+    use std::f64::consts::PI;
 
     /// Builds the 104-bit stream of a group.
-    fn group_bits(g: [u16; 4], c_prime: bool) -> Vec<u8> {
+    pub fn group_bits(g: [u16; 4], c_prime: bool) -> Vec<u8> {
+        let third = if c_prime { OFFSETS[3] } else { OFFSETS[2] };
+        let offsets = [OFFSETS[0], OFFSETS[1], third, OFFSETS[4]];
         let mut out = Vec::new();
-        for (i, &w) in g.iter().enumerate() {
-            let ofs = match i {
-                0 => OFFSETS[0],
-                1 => OFFSETS[1],
-                2 => {
-                    if c_prime {
-                        OFFSETS[3]
-                    } else {
-                        OFFSETS[2]
-                    }
-                }
-                _ => OFFSETS[4],
-            };
+        for (&w, ofs) in g.iter().zip(offsets) {
             let block = ((w as u32) << 10) | (checkword(w as u32) ^ ofs);
-            for k in (0..26).rev() {
-                out.push(((block >> k) & 1) as u8);
-            }
+            out.extend((0..26).rev().map(|k| ((block >> k) & 1) as u8));
         }
         out
     }
 
-    fn ps_groups(pi: u16, ps: &str) -> Vec<[u16; 4]> {
-        let b: Vec<u8> = ps.bytes().collect();
+    /// The four groups 0A that carry a station's name of 8 letters.
+    pub fn ps_groups(pi: u16, ps: &str) -> Vec<[u16; 4]> {
+        let b = ps.as_bytes();
         (0..4)
             .map(|seg| {
-                [
-                    pi,
-                    (0 << 12) | (10 << 5) | seg as u16,
-                    0xE0CD,
-                    ((b[seg * 2] as u16) << 8) | b[seg * 2 + 1] as u16,
-                ]
+                let letters = u16::from_be_bytes([b[seg * 2], b[seg * 2 + 1]]);
+                // programme type 10 (pop music); no other frequencies
+                [pi, (10 << 5) | seg as u16, 0xE0CD, letters]
             })
             .collect()
     }
+
+    /// The bits as a subcarrier on 57 kHz with an amplitude of 1, to be added to an MPX signal.
+    pub fn subcarrier(bits: &[u8], rate: f64) -> Vec<f64> {
+        // differential encoding
+        let mut before = 0u8;
+        let enc: Vec<u8> = bits
+            .iter()
+            .map(|b| {
+                before ^= b;
+                before
+            })
+            .collect();
+        let spb = rate / 1187.5;
+        (0..(enc.len() as f64 * spb) as usize)
+            .map(|i| {
+                let at = i as f64 / spb;
+                let sym = if enc[at as usize] == 1 { 1.0 } else { -1.0 };
+                // biphase: + first half, - second half; rounded, so that it doesn't get too wide
+                let half = (2.0 * PI * at).sin() * 1.2;
+                sym * half * (2.0 * PI * 57_000.0 * i as f64 / rate).sin()
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::example::*;
+    use super::*;
 
     #[test]
     fn sync_and_parse_ps() {
@@ -1423,32 +1481,21 @@ mod tests {
                 bits.extend(group_bits(g, false));
             }
         }
-        // differential encoding
-        let mut enc = Vec::with_capacity(bits.len());
-        let mut prev = 0u8;
-        for b in &bits {
-            prev ^= b;
-            enc.push(prev);
-        }
-        let spb = rate / 1187.5;
-        let n = (enc.len() as f64 * spb) as usize;
-        let mpx: Vec<f32> = (0..n)
-            .map(|i| {
+        let mpx: Vec<f32> = (subcarrier(&bits, rate).iter().enumerate())
+            .map(|(i, x)| {
                 let t = i as f64 / rate;
-                let bitpos = i as f64 / spb;
-                let k = bitpos as usize;
-                let sym = if enc[k.min(enc.len() - 1)] == 1 {
-                    1.0
-                } else {
-                    -1.0
-                };
-                // biphase: + first half, - second half
-                let half = if bitpos - (k as f64) < 0.5 { 1.0 } else { -1.0 };
-                let carrier = (2.0 * PI * 57_000.0 * t).sin();
                 let pilot = 0.09 * (2.0 * PI * 19_000.0 * t).sin();
-                (0.04 * sym * half * carrier + pilot + 0.3 * (2.0 * PI * 1000.0 * t).sin()) as f32
+                (0.04 * x + pilot + 0.3 * (2.0 * PI * 1000.0 * t).sin()) as f32
             })
             .collect();
+        // looking on doesn't change anything
+        let mut seen = RdsDemodulator::new(rate);
+        seen.trace = Some(Box::default());
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        seen.process(&mpx, &mut a);
+        RdsDemodulator::new(rate).process(&mpx, &mut b);
+        assert_eq!(a, b);
+        assert_eq!(seen.trace.unwrap().decisions.len(), a.len());
         let mut dec = RdsDecoder::new(rate);
         for chunk in mpx.chunks(8192) {
             dec.process(chunk);
