@@ -1,6 +1,6 @@
 //! From the received band to pulses, for short and fast signals.
 //!
-//! The REMOTE mode has a front end of its own ([`crate::remote::signal`]), made for long, slow
+//! The remote control decoder has a front end of its own ([`crate::remote::signal`]), made for long, slow
 //! presses. A tyre sensor sends for only 8 ms, and changes its frequency every 25 to 100 µs over 100 kHz.
 //! So this one looks for shorter signals, keeps more bandwidth, and has a better frequency detector.
 //!

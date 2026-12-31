@@ -7,34 +7,46 @@
 //!                         a thread for each
 //! ```
 //!
-//! The decoders are those of the REMOTE, SENSOR and HOME modes, and all of them get the same samples. So
+//! REMOTE, SENSOR and HOME were modes of their own before. All decoders get the same samples. So
 //! the times they give count from the same moment and can be compared. A [`Receiver`] is for one centre
 //! frequency and one rate: after a change of band a new one starts, with an empty list.
 //!
-//! **Privacy.** As in the three modes: codes, numbers and addresses stay in memory. The settings file keeps which
+//! **Privacy.** Codes, numbers and addresses stay in memory. The settings file keeps which
 //! devices are hidden, but only a [`mark`] of 16 bits for each: enough to know a hidden device again,
 //! too little to tell its number, as thousands of numbers have the same mark.
 
 use crate::dsp::C32;
 use crate::home::{self, HomeStatus, Packet, Seen, To};
 use crate::remote::{self, Message, RemoteStatus};
+use crate::settings::SourceKind;
 use crate::sensor::{self, Kind, Sensor, SensorStatus};
 use crossbeam_channel::{self as channel, Sender};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-/// Bands: name, frequency, what is there. 868.80 MHz has all three HOME channels, 868.0 to 868.6 MHz with the
+/// Bands: name, frequency, what is there. 868.80 MHz has all three smart home channels, 868.0 to 868.6 MHz with the
 /// sensors and remotes, and nothing in the middle, where receivers have a carrier of their own.
-pub const BANDS: [(&str, u64, &str); 4] = [
+pub const BANDS: [(&str, u64, &str); 5] = [
     ("433", 433_920_000, "most remotes, weather stations and tyre sensors in Europe"),
     ("868", 868_800_000, "Tado and Z-Wave, newer weather stations and gates in Europe"),
     ("315", 315_000_000, "remotes and tyre sensors in America and Japan"),
     ("390", 390_000_000, "garage doors in America"),
+    ("2450", remote::lamp::FREQ, "lamps of Lalumi / Brilliant (LD201594)"),
 ];
 
-/// The band nearest to a frequency.
-pub fn band(f: u64) -> u64 {
-    BANDS.iter().map(|b| b.1).min_by_key(|b| b.abs_diff(f)).unwrap_or(BANDS[0].1)
+/// The band that a frequency lies in, or else the frequency itself.
+pub fn preset(f: u64) -> u64 {
+    BANDS.iter().map(|b| b.1).find(|b| b.abs_diff(f) < 1_000_000).unwrap_or(f)
+}
+
+/// Can this source be tuned there? Of the bands, only the one at 2.4 GHz needs a HackRF.
+pub fn reaches(kind: SourceKind, f: u64) -> bool {
+    f < 1_800_000_000 || matches!(kind, SourceKind::HackRf | SourceKind::File)
+}
+
+/// Is one of the smart home channels in the band around this frequency?
+pub fn has_smart_home(f: u64) -> bool {
+    home::CHANNELS.iter().any(|c| (c.1 - f as f64).abs() < 1.08e6)
 }
 
 /// Transmissions of sensors kept, newest first.
@@ -136,7 +148,9 @@ impl Receiver {
         self.samples += iq.len() as u64;
         self.status.now = self.samples as f64 / self.rate as f64;
         let block = Arc::new(iq.to_vec());
-        for to in [&self.remote.blocks, &self.sensor.blocks, &self.home.blocks] {
+        // at 2.4 GHz only the lamp remotes are looked for: the others would only find Wi-Fi
+        let n = if self.center > 1e9 { 1 } else { 3 };
+        for to in [&self.remote.blocks, &self.sensor.blocks, &self.home.blocks].into_iter().take(n) {
             // fails only when a decoder has crashed; the others go on
             let _ = to.send(block.clone());
         }
@@ -279,9 +293,16 @@ pub struct Row<'a> {
     pub item: Item<'a>,
 }
 
+/// The setting of the switches in a remote without a number, where the button is known apart from them.
+pub fn switches(m: &Message) -> Option<&str> {
+    m.info.note.strip_prefix("switches ").filter(|_| m.info.serial.is_none() && !m.info.button.is_empty())
+}
+
 fn press_row(m: &Message) -> Row<'_> {
     let key = match m.info.serial {
         Some(n) => Some(format!("{n:X}")),
+        // the switches inside are the same for all buttons
+        None if m.known() && switches(m).is_some() => switches(m).map(String::from),
         // a new code at every press doesn't tell which remote it is
         None if m.rolling || !m.known() => None,
         None => Some(format!("{:X}/{}", m.info.same.unwrap_or(m.code), m.bits)),
@@ -309,11 +330,11 @@ fn sensor_row(s: &Sensor, count: u64) -> Row<'_> {
     }
 }
 
-fn home_id(d: &home::Device) -> Id {
+pub fn home_id(d: &home::Device) -> Id {
     Id { type_name: d.system.name(), key: Some(d.key()) }
 }
 
-fn packet_row(p: &Packet) -> Row<'_> {
+pub fn packet_row(p: &Packet) -> Row<'_> {
     let id = |address| home_id(&home::Device { system: p.system, network: p.network, address });
     Row {
         group: Group::Home,

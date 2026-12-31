@@ -1,4 +1,4 @@
-//! REMOTE mode: what the remote controls and simple sensors around 433.92 MHz (and 315, 390,
+//! Remote controls (ISM mode): what the remote controls and simple sensors around 433.92 MHz (and 315, 390,
 //! 868 MHz) send, and one kind of lamp remote at 2.4 GHz ([`lamp`]). Receive only.
 //!
 //! ```text

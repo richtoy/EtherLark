@@ -26,10 +26,10 @@ from Google Play or F-Droid.
 | [Bluetooth](docs/bluetooth.md), with [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | ✓ | ✓ |
 | [Aircraft (ADS-B)](windows/README.md#ads-b-mode-aircraft), [pagers (FLEX, POCSAG)](windows/README.md#pager-mode-flex-and-pocsag) | | ✓ |
 | [Airband list](windows/README.md#airband-list-air-stations-around-you): air stations around you, marked when heard | | ✓ |
-| [Remote controls at 433 MHz (gates, blinds, sockets)](windows/README.md#remote-mode-433-mhz-remote-controls) | | ✓ |
-| [Weather stations and tyre pressure sensors](windows/README.md#sensor-mode-weather-stations-and-tyre-sensors) | | ✓ |
-| [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#home-mode-smart-home-radio-at-868-mhz) | | ✓ |
-| [Remotes, sensors and smart home in one table](windows/README.md#ism-mode-remotes-sensors-and-smart-home-in-one-table), with filters | | ✓ |
+| [Remote controls at 433 MHz (gates, blinds, sockets)](windows/README.md#remote-controls) | | ✓ |
+| [Weather stations and tyre pressure sensors](windows/README.md#weather-stations-and-tyre-sensors) | | ✓ |
+| [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#smart-home-radio-at-868-mhz) | | ✓ |
+| [Remotes, sensors and smart home in one table](windows/README.md#ism-mode-remotes-sensors-and-smart-home), with filters | | ✓ |
 | [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, eye patterns | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
 | [Microscope](windows/README.md#microscope-inside-a-wi-fi-packet): a Wi-Fi packet taken apart, step by step | | ✓ |
