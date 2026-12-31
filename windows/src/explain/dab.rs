@@ -931,6 +931,30 @@ mod tests {
         assert!(s.texts(false).contains("3 steady carriers"), "{}", s.texts(false));
     }
 
+    /// Freezes the last seconds of real recordings: DAB_FILES holds their paths, with ; between them.
+    /// Shows only what kind of signal was found and how many stations.
+    #[test]
+    #[ignore = "needs recordings at 2.048 MS/s, 8 bits signed (HackRF)"]
+    fn recordings() {
+        for path in std::env::var("DAB_FILES").unwrap().split(';') {
+            use std::io::{Read, Seek, SeekFrom};
+            let mut file = std::fs::File::open(path).unwrap();
+            let long = file.metadata().unwrap().len();
+            // from several places, as if frozen there
+            for part in 1..=5 {
+                let from = long / 6 * part & !1;
+                file.seek(SeekFrom::Start(from)).unwrap();
+                let mut raw = Vec::new();
+                (&mut file).take(INPUT_RATE as u64 * 2 * 4).read_to_end(&mut raw).unwrap();
+                let mut x = Vec::new();
+                crate::source::convert(crate::settings::FileFormat::Cs8, &raw, &mut x);
+                let all = find(&Frozen::from_samples(&x, INPUT_RATE, 223.936e6), 223.936e6);
+                let what = all.first().map_or("nothing".into(), |s| format!("{} stations, {} pages", s.says.split(", ").count(), s.pages.len()));
+                println!("{path} at {:.0} s: {what}", from as f64 / 2.0 / INPUT_RATE as f64);
+            }
+        }
+    }
+
     /// The app's real decoder reads the same from this signal. So what is shown here is what it does.
     #[cfg(feature = "dab")]
     #[test]
