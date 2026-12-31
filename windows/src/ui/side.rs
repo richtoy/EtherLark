@@ -488,6 +488,8 @@ impl RfaApp {
         ui.add(egui::Slider::new(&mut d.split, 0.15..=0.85).text("Spectrum / waterfall split"));
         ui.separator();
         ui.add(egui::Slider::new(&mut d.ui_scale, 0.8..=2.5).text("UI scale"));
+        ui.checkbox(&mut d.fit_window, "Smaller in a small window")
+            .on_hover_text("Makes everything smaller when the window is too small for the chosen UI scale");
         ui.checkbox(&mut d.dark, "Dark theme");
     }
 

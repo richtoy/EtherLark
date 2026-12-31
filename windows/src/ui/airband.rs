@@ -41,7 +41,7 @@ fn compass(deg: f64) -> &'static str {
 impl RfaApp {
     pub fn airband_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_airband;
-        egui::Window::new("Airband").open(&mut open).default_size([1040.0, 640.0]).show(ctx, |ui| self.airband_ui(ui));
+        super::layout::window(ctx, "Airband", "Airband", &mut open, [1040.0, 640.0], |ui| self.airband_ui(ui));
         self.show_airband = open;
     }
 

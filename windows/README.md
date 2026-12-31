@@ -43,7 +43,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
 This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, ISM mode, SLOW mode, web receivers, the airband list,
-opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
+opening recordings in the Microscope, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
 `etherlark.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\Etherlark`,
@@ -64,6 +64,20 @@ environment variable `WGPU_BACKEND` to `gl` (OpenGL) or `vulkan` before starting
   `..._97000000Hz_2304000sps.cu8`.
   While a file plays, the bar at the bottom pauses it and jumps to where you click. Drag with the
   right mouse button to loop a piece.
+
+### Window and panels
+
+Everything fits in windows from a quarter of a full HD screen to a full 4K one:
+
+- In a small window the text and buttons become smaller by themselves, down to a scale of 0.8. Turn
+  off **Smaller in a small window** (⚙ menu or Display tab) to always keep the **UI scale** you
+  chose. Ctrl + and Ctrl - change that scale, Ctrl 0 restores the usual one.
+- The panels beside the spectrum give way before the spectrum does. Drag a panel's edge to change its
+  width; double-click the edge for the usual width. If there is no room for both panels, the settings
+  fold away to a strip with ▶ on the left.
+- **🗖** in the corner of the info panel, the spectrum and most separate windows enlarges that part for a
+  while. **Esc** or the same button puts it back, and so does choosing another mode. The pictures in
+  a panel grow with it.
 
 ## Modes
 

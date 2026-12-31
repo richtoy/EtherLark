@@ -169,7 +169,9 @@ pub struct RfaApp {
     pub start_time: std::time::Instant,
     pub toast: Option<(String, f64)>,
     pub pty_rbds: bool,
-    applied_scale: f32,
+    /// the part of the window that is enlarged for now, and the mode that was chosen in
+    pub enlarged: crate::ui::layout::Enlarged,
+    pub enlarged_in: Mode,
     applied_dark: Option<bool>,
     /// when the title bar colours were last set (see `window::color_title_bar`)
     title_bar_set: Option<std::time::Instant>,
@@ -348,7 +350,8 @@ impl RfaApp {
             start_time: std::time::Instant::now(),
             toast: None,
             pty_rbds: false,
-            applied_scale: 0.0,
+            enlarged: Default::default(),
+            enlarged_in: Mode::Off,
             applied_dark: None,
             title_bar_set: None,
             auto_scans: 0,
@@ -1792,9 +1795,32 @@ impl RfaApp {
     // ------------------------------------------------------------------ UI
 
     fn apply_look(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        if (self.s.display.ui_scale - self.applied_scale).abs() > 0.001 {
-            ctx.set_zoom_factor(self.s.display.ui_scale);
-            self.applied_scale = self.s.display.ui_scale;
+        // egui's own Ctrl + and Ctrl - would be undone here: change the setting instead
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        let d = &mut self.s.display;
+        let (bigger, smaller, reset) = ctx.input_mut(|i| {
+            use egui::gui_zoom::kb_shortcuts as k;
+            (
+                i.consume_shortcut(&k::ZOOM_IN) || i.consume_shortcut(&k::ZOOM_IN_SECONDARY),
+                i.consume_shortcut(&k::ZOOM_OUT),
+                i.consume_shortcut(&k::ZOOM_RESET),
+            )
+        });
+        // from the size on the screen, which may be less than the setting
+        let now = ctx.zoom_factor();
+        if bigger || smaller {
+            let step = if bigger { 0.1 } else { -0.1 };
+            d.ui_scale = ((now + step) * 20.0).round().clamp(16.0, 50.0) / 20.0;
+        } else if reset {
+            d.ui_scale = crate::settings::DisplayConfig::default().ui_scale;
+        }
+        let window = ctx.content_rect().size() * now;
+        // (minimized: 0x0)
+        if window.x > 100.0 && window.y > 100.0 {
+            let scale = if d.fit_window { crate::ui::layout::fitting_scale(d.ui_scale, window) } else { d.ui_scale };
+            if (scale - now).abs() > 0.001 {
+                ctx.set_zoom_factor(scale);
+            }
         }
         if self.applied_dark != Some(self.s.display.dark) {
             ctx.set_theme(if self.s.display.dark {
@@ -1829,6 +1855,9 @@ impl RfaApp {
                 i.key_pressed(egui::Key::Space),
             )
         });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.enlarged = Default::default();
+        }
         if f5 || space {
             self.toggle_run();
         }
@@ -1857,16 +1886,20 @@ impl RfaApp {
             if ui.add(egui::Button::new(RichText::new(label).size(16.0).color(Color32::WHITE)).fill(col).min_size(egui::vec2(96.0, 36.0))).clicked() {
                 self.toggle_run();
             }
-            ui.vertical(|ui| {
+            // a narrow window: a smaller frequency, and the source only in the status bar
+            let compact = ui.available_width() < 1180.0;
+            // (a half screen on a small laptop: without the box to type a frequency, too)
+            let tiny = ui.available_width() < 800.0;
+            if !compact { ui.vertical(|ui| {
                 ui.label(RichText::new(self.s.source.kind.name()).strong());
                 let info = if self.running && self.sample_rate > 0 { format!("{:.3} Msps", self.sample_rate as f64 / 1e6) } else { "stopped".into() };
                 ui.label(RichText::new(info).weak());
-            });
+            }); }
             ui.separator();
             // channel frequency
             let freq = self.channel_freq();
             let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb | Mode::Home | Mode::Ism);
-            if let Some(nf) = frequency_display(ui, "chan", freq, 32.0, editable) {
+            if let Some(nf) = frequency_display(ui, "chan", freq, if compact { 26.0 } else { 32.0 }, editable) {
                 if self.s.mode == Mode::Off {
                     self.s.channel_freq = nf;
                     self.s.source.frequency = nf;
@@ -1874,8 +1907,8 @@ impl RfaApp {
                     self.set_channel(nf);
                 }
             }
-            ui.label(RichText::new("Hz").weak());
-            ui.vertical(|ui| {
+            if !tiny { ui.label(RichText::new("Hz").weak()); }
+            if !tiny { ui.vertical(|ui| {
                 let r = ui.add(egui::TextEdit::singleline(&mut self.freq_input).hint_text("Go to…").desired_width(80.0));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     if let Some(f) = parse_frequency(&self.freq_input) {
@@ -1898,18 +1931,20 @@ impl RfaApp {
                 } else {
                     ui.label(RichText::new(format!("Step {}", fmt_hz(self.s.step(self.s.mode) as f64))).weak());
                 }
-            });
+            }); }
             ui.separator();
             // modes: compact buttons; the status line below is clipped to the button row's width
             // so a long description never widens the bar
-            // (in a narrow window: two rows of buttons instead, or the level meter and the menu on
+            // (in a narrow window: more rows of buttons instead, or the level meter and the menu on
             // the right would fall off)
-            let narrow = ui.available_width() < 1320.0;
+            let right = if self.recording.is_some() { 330.0 } else { 260.0 };
+            let rows = mode_rows(ui, ui.available_width() - right);
             ui.vertical(|ui| {
-                let half = if narrow { Mode::ALL.len() / 2 } else { Mode::ALL.len() };
-                let row = self.mode_buttons(ui, &Mode::ALL[..half]);
-                if narrow {
-                    self.mode_buttons(ui, &Mode::ALL[half..]);
+                let mut row = 0.0;
+                for modes in &rows {
+                    row = self.mode_buttons(ui, modes);
+                }
+                if rows.len() > 1 {
                     return;
                 }
                 ui.set_max_width(row);
@@ -1965,6 +2000,7 @@ impl RfaApp {
                     ui.checkbox(&mut self.s.show_info_panel, "Info panel (RDS / DAB)");
                     ui.checkbox(&mut self.s.display.dark, "Dark theme");
                     ui.add(egui::Slider::new(&mut self.s.display.ui_scale, 0.8..=2.5).text("UI scale"));
+                    ui.checkbox(&mut self.s.display.fit_window, "Smaller in a small window");
                     ui.separator();
                     if ui.button("FM stations (scan and presets)").clicked() {
                         self.show_fm_window = true;
@@ -2040,18 +2076,7 @@ impl RfaApp {
             } else {
                 ui.label("Stopped");
             }
-            ui.separator();
-            match (&self.audio_out, &self.audio_error) {
-                (Some(a), _) => {
-                    ui.label(format!("Audio: {} ({} Hz)", a.device_name, a.device_rate));
-                }
-                (None, Some(e)) => {
-                    ui.label(
-                        RichText::new(format!("Audio: {e}")).color(Color32::from_rgb(230, 90, 80)),
-                    );
-                }
-                _ => {}
-            }
+            // before the audio device, whose name is cut off if there is no room
             if let Some((msg, until)) = self.toast.clone() {
                 if self.now() < until {
                     ui.separator();
@@ -2060,10 +2085,22 @@ impl RfaApp {
                     self.toast = None;
                 }
             }
+            ui.separator();
+            match (&self.audio_out, &self.audio_error) {
+                (Some(a), _) => {
+                    let t = format!("Audio: {} ({} Hz)", a.device_name, a.device_rate);
+                    ui.add(egui::Label::new(t).truncate());
+                }
+                (None, Some(e)) => {
+                    let t = RichText::new(format!("Audio: {e}")).color(Color32::from_rgb(230, 90, 80));
+                    ui.add(egui::Label::new(t).truncate());
+                }
+                _ => {}
+            }
         });
     }
 
-    fn spectrum_area(&mut self, ui: &mut egui::Ui) {
+    pub fn spectrum_area(&mut self, ui: &mut egui::Ui) {
         let dab_label = if self.s.mode == Mode::Dab {
             self.dab
                 .as_ref()
@@ -2192,6 +2229,21 @@ impl RfaApp {
     }
 }
 
+/// The mode buttons in as few rows as fit in `width`.
+fn mode_rows(ui: &egui::Ui, width: f32) -> Vec<&'static [Mode]> {
+    // as in `mode_buttons`: text of 12.5 points, 5 points beside it, 3 between the buttons
+    let font = egui::FontId::proportional(12.5);
+    let w = |m: &Mode| ui.painter().layout_no_wrap(m.name().into(), font.clone(), Color32::WHITE).size().x + 13.0;
+    let widths: Vec<f32> = Mode::ALL.iter().map(w).collect();
+    for n in 1..4 {
+        let per_row = Mode::ALL.len().div_ceil(n);
+        if widths.chunks(per_row).all(|r| r.iter().sum::<f32>() <= width) {
+            return Mode::ALL.chunks(per_row).collect();
+        }
+    }
+    Mode::ALL.chunks(Mode::ALL.len().div_ceil(4)).collect()
+}
+
 pub fn dirs_home() -> std::path::PathBuf {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
@@ -2286,81 +2338,8 @@ impl eframe::App for RfaApp {
         if self.playback.is_some() {
             egui::Panel::bottom("playback").show(ui, |ui| self.playback_bar(ui));
         }
-        if self.s.show_side_panel {
-            egui::Panel::left("side")
-                .default_size(340.0)
-                .min_size(260.0)
-                .show(ui, |ui| self.side_panel(ui));
-        }
-        let info_wanted = self.s.show_info_panel
-            && matches!(
-                self.s.mode,
-                Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv
-                    | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Ism | Mode::Slow
-            );
         self.lab_follow();
-        if info_wanted {
-            if matches!(self.s.mode, Mode::Wifi | Mode::Bt) {
-                // wider tables: a panel of its own (egui remembers each panel's width by id)
-                egui::Panel::right("info-wireless")
-                    .default_size(640.0)
-                    .min_size(420.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Catv {
-                egui::Panel::right("info-catv")
-                    .default_size(660.0)
-                    .min_size(460.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Adsb {
-                egui::Panel::right("info-adsb")
-                    .default_size(700.0)
-                    .min_size(420.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Remote {
-                egui::Panel::right("info-remote")
-                    .default_size(560.0)
-                    .min_size(340.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Slow {
-                egui::Panel::right("info-slow")
-                    .default_size(760.0)
-                    .min_size(420.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Sensor {
-                egui::Panel::right("info-sensor")
-                    .default_size(560.0)
-                    .min_size(340.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Home {
-                egui::Panel::right("info-home")
-                    .default_size(700.0)
-                    .min_size(420.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Ism {
-                egui::Panel::right("info-ism")
-                    .default_size(800.0)
-                    .min_size(420.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Pager {
-                egui::Panel::right("info-pager")
-                    .default_size(560.0)
-                    .min_size(340.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Sa {
-                egui::Panel::right("info-sa")
-                    .default_size(430.0)
-                    .min_size(340.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else {
-                egui::Panel::right("info")
-                    .default_size(400.0)
-                    .min_size(300.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            }
-        }
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| self.spectrum_area(ui));
+        self.main_area(ui);
 
         self.windows(&ctx);
         self.sync_engine(false);

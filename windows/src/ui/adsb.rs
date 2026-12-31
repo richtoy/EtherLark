@@ -185,8 +185,8 @@ impl RfaApp {
 /// Draws the map. Some(…) when the user clicked: the aircraft there, or none.
 fn map(ui: &mut egui::Ui, s: &AdsbStatus, home: Option<(f64, f64)>, selected: Option<u32>) -> Option<Option<u32>> {
     // leave about half of the panel's height for the table
-    let w = ui.available_width().min(900.0);
-    let h = (w * 0.62).min(ui.clip_rect().height() * 0.45).clamp(220.0, 520.0);
+    let w = ui.available_width();
+    let h = (w * 0.62).min(ui.clip_rect().height() * 0.45).max(200.0);
     let (resp, p) = ui.allocate_painter(vec2(w, h), Sense::click());
     let rect = resp.rect;
     p.rect_filled(rect, 4.0, Color32::from_gray(16));

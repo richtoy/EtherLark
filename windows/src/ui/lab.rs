@@ -68,7 +68,7 @@ fn trace_plot(
     bottom_right: &str,
 ) {
     let w = ui.available_width().max(100.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(w, height), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(w, super::layout::plot_height(ui, height)), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, Color32::from_gray(22));
     for k in 1..10 {
@@ -386,8 +386,9 @@ impl RfaApp {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let half = (ui.available_width() - 8.0) / 2.0;
-                eye_plot(ui, half * 1.2, 130.0, &s, elo, ehi);
-                hist_plot(ui, half * 0.8, 130.0, &s);
+                let eye_h = super::layout::plot_height(ui, 130.0);
+                eye_plot(ui, half * 1.2, eye_h, &s, elo, ehi);
+                hist_plot(ui, half * 0.8, eye_h, &s);
             });
             ui.label(
                 RichText::new(format!(
@@ -737,7 +738,7 @@ impl RfaApp {
             .filter_map(|&(t, f)| f.map(|f| (t, f)))
             .collect();
         let w = ui.available_width().max(100.0);
-        let (rect, _) = ui.allocate_exact_size(vec2(w, 140.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(w, super::layout::plot_height(ui, 140.0)), Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 3.0, Color32::from_gray(22));
         if pts.len() >= 2 {
