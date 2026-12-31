@@ -18,10 +18,7 @@ band plans and online station lists are in the Android app only.
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
-| [REMOTE](#remote-mode-433-mhz-remote-controls) | Remote controls at 433, 868, 315 and 390 MHz: gates, garage doors, blinds, sockets, doorbells; a lamp remote at 2.4 GHz | any |
-| [SENSOR](#sensor-mode-weather-stations-and-tyre-sensors) | Weather stations and tyre pressure sensors at 433, 868 and 315 MHz | any |
-| [HOME](#home-mode-smart-home-radio-at-868-mhz) | Smart home radio at 868 MHz: which Z-Wave and Tado devices talk, when and to whom | any |
-| [ISM](#ism-mode-remotes-sensors-and-smart-home-in-one-table) | REMOTE, SENSOR and HOME together: everything at 433 or 868 MHz in one table, with filters | any |
+| [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
 | [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -42,7 +39,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: REMOTE mode, SENSOR mode, HOME mode, ISM mode, SLOW mode, web receivers, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: ISM mode, SLOW mode, web receivers, the airband list,
 opening recordings in the Microscope, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -606,22 +603,52 @@ texts, numbers and group calls) were also decoded with
 
 </details>
 
-### REMOTE mode (433 MHz remote controls)
+### ISM mode (remotes, sensors and smart home)
+
+Remote controls, wireless sensors and smart home devices share a few bands, called ISM bands. This mode shows
+everything it knows there in one table. It only receives. What you don't want to see, you hide. An RTL-SDR is enough.
+
+1. Choose **ISM** and a band: **433** (most of it in Europe), **868** (Tado, Z-Wave, newer weather stations and gates),
+   **315** (remotes and tyre sensors in America and Japan), **390** (garage doors in America) or **2450** MHz (a lamp
+   remote; needs a HackRF). You can also type another frequency. The app watches 1 MHz to either
+   side. It sets the sample rate, and the mode has gains of its own; your earlier settings come back when you
+   leave it. The table starts again when you change the band.
+2. **Devices** shows one row per device, with the latest it sent. **Messages** shows every transmission,
+   newest first. **Smart home**, in the 868 band, shows [Tado and Z-Wave](#smart-home-radio-at-868-mhz) in detail.
+3. Click the type in a row to see the details, and to hide it: **Hide this device** for a single one,
+   such as the neighbour's weather station, or **Hide all** of that type.
+4. The switches after **Show** hide whole groups: smart home, weather, tyres, remotes and unknown signals. For
+   the messages, the confirmations and wake-up calls of smart home devices can be left out as well.
+5. **Cover numbers** hides codes, numbers and addresses, for example in a screenshot. The search box finds a type,
+   number or name.
+
+[![ISM mode with made-up devices: the filters, the details of a tyre sensor and the table](../docs/assets/windows/rfa-ism.jpg)](../docs/assets/windows/rfa-ism.jpg)
+
+*(The devices in this picture are made up.)*
+
+**Hidden devices** stay hidden after a restart. The list **Hidden types and devices** shows them again. Hiding only
+changes the table: the app goes on receiving. Messages *to* a hidden smart home device are hidden too. A
+weather sensor chooses a new number with new batteries, and then appears again. A remote with
+rolling codes and no readable number can only be hidden by type.
+
+**What is saved.** The filters are saved, but not the code, number or address of a hidden device: only its type and a
+short check value that thousands of numbers share. In rare cases, another device of the same type has the same
+value and is hidden too.
+
+**One signal, one row.** The pulses of a weather sensor often look like an unknown remote as well. When a
+sensor is recognised at the same moment and frequency, the table shows only the sensor.
+
+Earlier builds had three separate modes for this: REMOTE, SENSOR and HOME. Their settings and bookmarks open in ISM,
+and the names you gave to smart home devices are kept.
+
+#### Remote controls
 
 Shows what remote controls send when a button is pressed: which type it is, the button, the serial
 number and the code. It only receives; it can't send or copy a remote.
 
-1. Choose **REMOTE** and a frequency: **433** (most remotes in Europe), **868**, **315** or **390** MHz.
-   The app watches 1 MHz to either side, so there is no need to tune exactly. That takes a sample
-   rate of 2.4 MS/s; with less, the band is narrower.
-2. Press a button on a remote. Repeats of one press are shown as one line with a count.
-3. If nothing appears, look at the spectrum: a remote close by can overload the receiver. Turn the
-   gain down, or go a few metres away.
-4. **Cover codes** hides codes and serial numbers, for example in a screenshot.
-
-[![REMOTE mode with made-up codes](../docs/assets/windows/rfa-remote.jpg)](../docs/assets/windows/rfa-remote.jpg)
-
-*(The codes in this picture are made up.)*
+Press a button on a remote, and click its row to see everything about it. If nothing appears, look at the
+spectrum: a remote close by can overload the receiver. Turn the gain down, or go a few metres away. Repeats of
+one press count as one message.
 
 **Lamps at 2.4 GHz.** The choice **2450** is for the remote of Lalumi lamps (Brilliant LD201594), and
 needs a HackRF. It shows the button, the group, the brightness level and the counter. Its signal was
@@ -672,21 +699,13 @@ project: it was measured from one remote.
 
 </details>
 
-### SENSOR mode (weather stations and tyre sensors)
+#### Weather stations and tyre sensors
 
 Shows what wireless weather sensors and the pressure sensors in car tyres send. It only receives.
 
-1. Choose **SENSOR** and a frequency: **433** (most weather stations and tyre sensors in Europe), **868**
-   (newer weather stations) or **315** MHz (tyre sensors in America and Japan). The app watches 1 MHz to
-   either side. That takes a sample rate of 2.4 MS/s; with less, the band is narrower.
-2. Wait. A weather sensor sends every 15 to 90 seconds. Most tyre sensors send about once a minute
-   while the car drives, and hardly ever when it stands still.
-3. Hold the mouse pointer over a value to see it in other units, such as psi or km/h.
-4. **Weather** and **Tyres** choose what is shown, and the search box finds a type or number.
-
-[![SENSOR mode with made-up sensors](../docs/assets/windows/rfa-sensor.jpg)](../docs/assets/windows/rfa-sensor.jpg)
-
-*(The sensors in this picture are made up.)*
+A weather sensor sends every 15 to 90 seconds. Most tyre sensors send about once a minute while the car drives,
+and hardly ever when it stands still. Click a row, and hold the mouse pointer over a value to see it in
+other units, such as psi or km/h.
 
 **Which one is mine?** Compare the values with your own display. Weather sensors choose a new number when
 the battery is changed. The *channel* is the position of the switch in the battery compartment.
@@ -731,10 +750,10 @@ The formats were learnt from [rtl_433](https://github.com/merbanan/rtl_433) (GPL
 contributors. The code is our own, written in Rust, and so are its tests. The recordings of that project
 were used for a private check only.
 
-### HOME mode (smart home radio at 868 MHz)
+#### Smart home radio at 868 MHz
 
-Many European smart home devices don't use Wi-Fi but a radio of their own at 868 MHz. This mode
-shows which of them talk, when, to whom and how strong they are. An RTL-SDR is enough.
+Many European smart home devices don't use Wi-Fi but a radio of their own at 868 MHz. In the **868** band,
+**Smart home** shows which of them talk, when, to whom and how strong they are. An RTL-SDR is enough.
 
 | Channel | Used by |
 |---|---|
@@ -742,13 +761,11 @@ shows which of them talk, when, to whom and how strong they are. An RTL-SDR is e
 | 868.40 MHz | Z-Wave at 9.6 and 40 kbit/s |
 | 869.85 MHz | Z-Wave at 100 kbit/s |
 
-1. Choose **HOME** and press **Start**. The app receives all three channels at once and sets the
-   sample rate and gains; your earlier settings come back when you leave the mode.
-2. Wait, or use a device: switch a Z-Wave lamp, or change the temperature in the Tado app. Most of
-   these devices are silent for minutes at a time.
-3. Click a device to give it a name and to see only its packets.
+The app receives all three channels at once. Wait, or use a device: switch a Z-Wave lamp, or change the
+temperature in the Tado app. Most of these devices are silent for minutes at a time. Click a device to give it
+a name and to see only its packets. The name also appears in the table.
 
-[![HOME mode with made-up devices: channels, time line, device table and packets](../docs/assets/windows/rfa-home.jpg)](../docs/assets/windows/rfa-home.jpg)
+[![The smart home view with made-up devices: channels, time line, device table and packets](../docs/assets/windows/rfa-ism-smart-home.jpg)](../docs/assets/windows/rfa-ism-smart-home.jpg)
 
 *(The devices in this picture are made up.)*
 
@@ -762,9 +779,9 @@ shows which of them talk, when, to whom and how strong they are. An RTL-SDR is e
   rules allow 1 % or less.
 
 **What it doesn't show.** The contents of messages. Tado and newer Z-Wave devices encrypt them; older
-Z-Wave devices don't, and then the mode names the kind of command (switch, meter, battery) but not
+Z-Wave devices don't, and then the app names the kind of command (switch, meter, battery) but not
 what it says, because the neighbours' homes are on these channels too. Nothing is saved except the
-names you give. **Cover addresses** replaces the addresses for a screenshot.
+names you give. **Cover numbers** replaces the addresses for a screenshot.
 
 <details>
 <summary><b>How the receiver works, and what was measured</b></summary>
@@ -787,40 +804,6 @@ The Tado format was measured from the author's own devices. Z-Wave follows the p
 ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 
 </details>
-
-### ISM mode (remotes, sensors and smart home in one table)
-
-REMOTE, SENSOR and HOME listen in the same bands. This mode runs all three decoders at the same time and
-puts what they hear in one table. What you don't want to see, you hide. An RTL-SDR is enough.
-
-1. Choose **ISM** and a band: **433** (most of it in Europe), **868** (Tado, Z-Wave, newer weather stations and gates),
-   **315** or **390** MHz. The app sets the sample rate, and the mode has gains of its own; your earlier
-   settings come back when you leave it. The table starts again when you change the band.
-2. **Devices** shows one row per device, with the latest it sent. **Messages** shows every transmission,
-   newest first.
-3. Click the type in a row to see the details, and to hide it: **Hide this device** for a single one,
-   such as the neighbour's weather station, or **Hide all** of that type.
-4. The switches after **Show** hide whole groups: smart home, weather, tyres, remotes and unknown signals. For
-   the messages, the confirmations and wake-up calls of smart home devices can be left out as well.
-
-[![ISM mode with made-up devices: the filters, the details of a tyre sensor and the table](../docs/assets/windows/rfa-ism.jpg)](../docs/assets/windows/rfa-ism.jpg)
-
-*(The devices in this picture are made up.)*
-
-**Hidden devices** stay hidden after a restart. The list **Hidden types and devices** shows them again. Hiding only
-changes the table: the app goes on receiving. Messages *to* a hidden smart home device are hidden too. A
-weather sensor chooses a new number with new batteries, and then appears again. A remote with
-rolling codes and no readable number can only be hidden by type.
-
-**What is saved.** The filters are saved, but not the code, number or address of a hidden device: only its type and a
-short check value that thousands of numbers share. In rare cases, another device of the same type has the same
-value and is hidden too.
-
-**One signal, one row.** The pulses of a weather sensor often look like an unknown remote as well. When a
-sensor is recognised at the same moment and frequency, the table shows only the sensor.
-
-The other three modes are still there. They show more about one kind of device, such as the time line of
-HOME, where you also give smart home devices their names. The lamp remote at 2.4 GHz is only in REMOTE.
 
 ### SLOW mode (very slow signals)
 
@@ -870,7 +853,7 @@ allow only their own web page. The app then says so and doesn't insist. When a c
 tries again three times.
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|home|remote|sensor|ism|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|ism|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
