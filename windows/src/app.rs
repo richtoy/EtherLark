@@ -141,22 +141,16 @@ pub struct RfaApp {
     pub sa_time: Option<crate::sa::TimeTrace>,
     /// CATV mode: the engine's sweep / probe / lock results (copied when they change)
     pub catv: Option<crate::catv::CatvStatus>,
-    /// ADS-B, PAGER and REMOTE modes: what the engine received (copied when it changes)
+    /// ADS-B and PAGER modes: what the engine received (copied when it changes)
     pub adsb: Option<crate::adsb::AdsbStatus>,
     pub adsb_selected: Option<u32>,
     pub pager: Option<crate::pager::PagerStatus>,
     pub pager_search: String,
-    pub remote: Option<crate::remote::RemoteStatus>,
-    pub sensor: Option<crate::sensor::SensorStatus>,
-    pub remote_search: String,
-    pub sensor_search: String,
-    /// HOME mode, like the two above
-    pub home: Option<crate::home::HomeStatus>,
-    pub home_selected: Option<crate::home::Device>,
-    /// ISM mode, with the search box and the device clicked on
+    /// ISM mode, with the search box, the row clicked on, and the device picked among the smart home devices
     pub ism: Option<crate::ism::IsmStatus>,
     pub ism_search: String,
     pub ism_selected: Option<crate::ism::Id>,
+    pub home_selected: Option<crate::home::Device>,
     /// SLOW mode: what the engine worked out, its waterfall as a picture, the true frequency typed
     pub slow: Option<crate::slow::SlowStatus>,
     pub slow_view: crate::ui::slow::View,
@@ -329,11 +323,6 @@ impl RfaApp {
             adsb_selected: None,
             pager: None,
             pager_search: String::new(),
-            remote: None,
-            sensor: None,
-            remote_search: String::new(),
-            sensor_search: String::new(),
-            home: None,
             ism: None,
             ism_search: String::new(),
             ism_selected: None,
@@ -388,7 +377,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|home|remote|sensor|ism|slow|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|ism|slow|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -407,6 +396,8 @@ impl RfaApp {
                 }
                 "--mode" => {
                     if let Some(m) = next {
+                        // older versions had modes with these names
+                        let m = if matches!(m.to_lowercase().as_str(), "remote" | "sensor" | "home") { "ism".into() } else { m };
                         if let Some(mode) = Mode::ALL.iter().copied().find(|x| {
                             // "dab" for DAB+, "adsb" for ADS-B
                             let plain = |s: &str| s.replace(['+', '-'], "");
@@ -421,6 +412,7 @@ impl RfaApp {
                     if let Some(f) = next.as_deref().and_then(parse_frequency) {
                         self.s.channel_freq = f;
                         self.s.slow.freq = f;
+                        self.s.ism.freq = crate::ism::preset(f);
                         i += 1;
                     }
                 }
@@ -581,9 +573,6 @@ impl RfaApp {
             Mode::Catv => self.s.catv.lock_freq,
             Mode::Adsb => crate::adsb::FREQ,
             Mode::Pager => self.s.pager.freq,
-            Mode::Remote => self.s.remote.freq,
-            Mode::Sensor => self.s.sensor.freq,
-            Mode::Home => crate::home::FREQ,
             Mode::Ism => self.s.ism.freq,
             Mode::Slow => self.s.slow.freq,
             _ => self.s.channel_freq,
@@ -788,8 +777,6 @@ impl RfaApp {
             self.prepare_catv();
         } else if self.s.mode == Mode::Adsb {
             self.prepare_adsb();
-        } else if self.s.mode == Mode::Home {
-            self.prepare_home();
         } else if self.s.mode == Mode::Ism {
             self.prepare_ism();
         } else {
@@ -942,18 +929,6 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.pager = st.pager.clone(),
         }
-        match (&st.remote, &self.remote) {
-            (Some(a), Some(b)) if a.serial == b.serial => {}
-            _ => self.remote = st.remote.clone(),
-        }
-        match (&st.sensor, &self.sensor) {
-            (Some(a), Some(b)) if a.serial == b.serial => {}
-            _ => self.sensor = st.sensor.clone(),
-        }
-        match (&st.home, &self.home) {
-            (Some(a), Some(b)) if a.serial == b.serial => {}
-            _ => self.home = st.home.clone(),
-        }
         match (&st.ism, &self.ism) {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.ism = st.ism.clone(),
@@ -1095,9 +1070,9 @@ impl RfaApp {
                 self.s.catv.lock_freq = self.catv_snap(f);
                 return;
             }
-            Mode::Adsb | Mode::Home => return, // always the same frequencies
+            Mode::Adsb => return, // always the same frequency
             Mode::Ism => {
-                self.set_ism_band(crate::ism::band(f));
+                self.set_ism_band(f);
                 return;
             }
             Mode::Pager => {
@@ -1107,16 +1082,6 @@ impl RfaApp {
             }
             Mode::Slow => {
                 self.s.slow.freq = f;
-                self.ensure_channel_in_band();
-                return;
-            }
-            Mode::Remote => {
-                self.s.remote.freq = f;
-                self.ensure_channel_in_band();
-                return;
-            }
-            Mode::Sensor => {
-                self.s.sensor.freq = f;
                 self.ensure_channel_in_band();
                 return;
             }
@@ -1200,27 +1165,12 @@ impl RfaApp {
         self.restore_source(restore);
     }
 
-    /// HOME needs its three channels in the band, at least 2 Msps and its own gains.
-    fn prepare_home(&mut self) {
-        let src = &mut self.s.source;
-        if src.kind == SourceKind::File {
-            return;
-        }
-        let h = &mut self.s.home;
-        if h.restore.is_none() {
-            h.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
-            h.gains.apply(src);
-        }
-        src.sample_rate = if src.kind == SourceKind::HackRf { 4_000_000 } else { 2_400_000 };
-        src.frequency = crate::home::FREQ;
-    }
-
     /// ISM needs 2 MHz around the middle of the band, and has its own gains.
     fn prepare_ism(&mut self) {
         let src = &mut self.s.source;
         if src.kind == SourceKind::File {
-            // the band is that of the recording
-            self.s.ism.freq = crate::ism::band(src.frequency);
+            // the band is that of the recording; all of it is decoded, so no need for its exact middle
+            self.s.ism.freq = crate::ism::preset(src.frequency);
             return;
         }
         let i = &mut self.s.ism;
@@ -1228,8 +1178,6 @@ impl RfaApp {
             i.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
             i.gains.apply(src);
         }
-        // a settings file can hold any frequency
-        i.freq = crate::ism::band(i.freq);
         src.sample_rate = if src.kind == SourceKind::HackRf { 4_000_000 } else { 2_400_000 };
         src.frequency = i.freq;
     }
@@ -1243,19 +1191,12 @@ impl RfaApp {
     }
 
     pub fn set_ism_band(&mut self, f: u64) {
+        let f = f.clamp(1_000_000, 6_000_000_000);
         if f != self.s.ism.freq {
             self.s.ism.freq = f;
             self.ism_selected = None;
             self.prepare_ism();
         }
-    }
-
-    fn leave_home(&mut self) {
-        let restore = self.s.home.restore.take();
-        if restore.is_some() {
-            self.s.home.gains = crate::settings::Gains::of(&self.s.source);
-        }
-        self.restore_source(restore);
     }
 
     /// Puts back what was set before a mode with its own tuning and gains.
@@ -1284,7 +1225,7 @@ impl RfaApp {
 
     pub fn ensure_channel_in_band(&mut self) {
         if self.s.source.kind == SourceKind::File
-            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Home | Mode::Ism)
+            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ism)
         {
             return;
         }
@@ -1293,13 +1234,6 @@ impl RfaApp {
         let center = self.s.source.frequency as f64;
         let (lo, hi) = self.s.mode.passband(self.s.width(self.s.mode));
         let margin = rate * 0.45;
-        if matches!(self.s.mode, Mode::Remote | Mode::Sensor) {
-            // 2 MHz wide: as much of it as the source can receive, evenly around the channel
-            if (ch - center).abs() > (margin - hi).max(1_000.0) {
-                self.s.source.frequency = ch as u64;
-            }
-            return;
-        }
         if self.s.mode == Mode::Slow {
             // beside the receiver's own carrier in the middle, which is stronger than many a slow signal
             let near = (ch - center).abs();
@@ -1363,7 +1297,7 @@ impl RfaApp {
             _ => {}
         }
         if self.s.mode == Mode::Ism {
-            let bands = &crate::ism::BANDS;
+            let bands: Vec<_> = crate::ism::BANDS.into_iter().filter(|b| crate::ism::reaches(self.s.source.kind, b.1)).collect();
             let i = bands.iter().position(|b| b.1 == self.s.ism.freq).unwrap_or(0) as i32;
             self.set_ism_band(bands[(i + n).rem_euclid(bands.len() as i32) as usize].1);
             return;
@@ -1383,9 +1317,7 @@ impl RfaApp {
         let step = self.s.step(self.s.mode) as i64;
         let now = match self.s.mode {
             Mode::Pager => self.s.pager.freq,
-            Mode::Remote => self.s.remote.freq,
             Mode::Slow => self.s.slow.freq,
-            Mode::Sensor => self.s.sensor.freq,
             _ => self.s.channel_freq,
         };
         let f = (now as i64 / step + n as i64) * step;
@@ -1445,7 +1377,6 @@ impl RfaApp {
         let was_wireless = matches!(self.s.mode, Mode::Wifi | Mode::Bt);
         let was_catv = self.s.mode == Mode::Catv;
         let was_adsb = self.s.mode == Mode::Adsb;
-        let was_home = self.s.mode == Mode::Home;
         let was_ism = self.s.mode == Mode::Ism;
         self.s.mode = m;
         if was_catv {
@@ -1454,13 +1385,10 @@ impl RfaApp {
         if was_adsb {
             self.leave_adsb();
         }
-        if was_home {
-            self.leave_home();
-        }
         if was_ism {
             self.leave_ism();
         }
-        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Home | Mode::Ism) {
+        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ism) {
             if was_wireless {
                 if let Some((r, f)) = self.before_wireless.take() {
                     self.s.source.sample_rate = r;
@@ -1477,8 +1405,7 @@ impl RfaApp {
             match m {
                 Mode::Catv => self.prepare_catv(),
                 Mode::Adsb => self.prepare_adsb(),
-                Mode::Ism => self.prepare_ism(),
-                _ => self.prepare_home(),
+                _ => self.prepare_ism(),
             }
             self.view.reset_zoom();
             return;
@@ -1865,7 +1792,7 @@ impl RfaApp {
             ui.separator();
             // channel frequency
             let freq = self.channel_freq();
-            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb | Mode::Home | Mode::Ism);
+            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb);
             if let Some(nf) = frequency_display(ui, "chan", freq, 32.0, editable) {
                 if self.s.mode == Mode::Off {
                     self.s.channel_freq = nf;
@@ -1904,7 +1831,7 @@ impl RfaApp {
             // so a long description never widens the bar
             // (in a narrow window: two rows of buttons instead, or the level meter and the menu on
             // the right would fall off)
-            let narrow = ui.available_width() < 1320.0;
+            let narrow = ui.available_width() < 1120.0;
             ui.vertical(|ui| {
                 let half = if narrow { Mode::ALL.len() / 2 } else { Mode::ALL.len() };
                 let row = self.mode_buttons(ui, &Mode::ALL[..half]);
@@ -2095,11 +2022,13 @@ impl RfaApp {
         };
         for a in self.view.show(ui, &p) {
             match a {
+                // a click in the spectrum would move the band a little, and empty the table
+                Action::SetChannel(_) if self.s.mode == Mode::Ism => {}
                 Action::SetChannel(f) => self.set_channel(f),
                 Action::StepChannel(n) => self.step_channel(n),
                 Action::TuneSource(df) => {
                     if self.s.source.kind != SourceKind::File
-                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Home | Mode::Ism)
+                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ism)
                     {
                         let nf = (self.s.source.frequency as f64 + df).max(0.0);
                         self.s.source.frequency = nf as u64;
@@ -2296,7 +2225,7 @@ impl eframe::App for RfaApp {
             && matches!(
                 self.s.mode,
                 Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv
-                    | Mode::Adsb | Mode::Pager | Mode::Home | Mode::Remote | Mode::Sensor | Mode::Ism | Mode::Slow
+                    | Mode::Adsb | Mode::Pager | Mode::Ism | Mode::Slow
             );
         self.lab_follow();
         if info_wanted {
@@ -2316,24 +2245,9 @@ impl eframe::App for RfaApp {
                     .default_size(700.0)
                     .min_size(420.0)
                     .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Remote {
-                egui::Panel::right("info-remote")
-                    .default_size(560.0)
-                    .min_size(340.0)
-                    .show(ui, |ui| self.info_panel(ui));
             } else if self.s.mode == Mode::Slow {
                 egui::Panel::right("info-slow")
                     .default_size(760.0)
-                    .min_size(420.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Sensor {
-                egui::Panel::right("info-sensor")
-                    .default_size(560.0)
-                    .min_size(340.0)
-                    .show(ui, |ui| self.info_panel(ui));
-            } else if self.s.mode == Mode::Home {
-                egui::Panel::right("info-home")
-                    .default_size(700.0)
                     .min_size(420.0)
                     .show(ui, |ui| self.info_panel(ui));
             } else if self.s.mode == Mode::Ism {

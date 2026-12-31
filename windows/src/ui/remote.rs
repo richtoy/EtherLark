@@ -1,20 +1,15 @@
-//! REMOTE panel (right side): the frequency and the list of button presses.
+//! A button press of a remote control in the ISM panel, with all that is known about it.
 //!
-//! Everything comes from `self.remote`, the engine's snapshot. A code can open somebody's door, so
-//! they are only shown: there is no log and no export, and "Cover codes" hides them for a
-//! screenshot.
+//! A code can open somebody's door, so they are only shown: there is no log and no export, and "Cover numbers"
+//! hides them for a screenshot.
 
 use super::wireless::mono;
-use crate::app::RfaApp;
-use crate::engine::Cmd;
-use crate::remote::{CHANNELS, Message, RemoteStatus};
+use crate::remote::Message;
 use eframe::egui::{self, Color32, RichText};
 
 const GOOD: Color32 = Color32::from_rgb(46, 157, 87);
 const WARN: Color32 = Color32::from_rgb(208, 138, 0);
 const BLUE: Color32 = Color32::from_rgb(110, 160, 220);
-/// Presses laid out at most; the rest is found with the search box.
-const SHOWN: usize = 100;
 
 /// Hides a code or number, but not how long it is.
 pub(super) fn covered(s: String, cover: bool) -> String {
@@ -24,70 +19,6 @@ pub(super) fn covered(s: String, cover: bool) -> String {
 pub(super) fn matches(m: &Message, search: &str) -> bool {
     let has = |s: &str| s.to_lowercase().contains(search);
     has(m.name) || has(m.used) || m.known() && has(&m.code_text()) || m.info.serial.is_some_and(|n| has(&format!("{n:X}")))
-}
-
-impl RfaApp {
-    pub fn remote_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        let empty = RemoteStatus::default();
-        // taken out for the time of drawing, instead of copying the list
-        let taken = self.remote.take();
-        let s = taken.as_ref().unwrap_or(&empty);
-
-        // ---- frequency
-        let freq = self.s.remote.freq;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Remote controls").size(18.0).strong());
-            ui.label(RichText::new(format!("{:.3} MHz ± 1 MHz", freq as f64 / 1e6)).weak());
-        });
-        let mut tune = None;
-        ui.horizontal_wrapped(|ui| {
-            for (name, f, about) in CHANNELS {
-                if ui.selectable_label(f == freq, name).on_hover_text(format!("{:.2} MHz: {about}", f as f64 / 1e6)).clicked() {
-                    tune = Some(f);
-                }
-            }
-            ui.label(RichText::new("MHz").weak().small());
-        });
-        if let Some(f) = tune {
-            self.set_channel(f);
-        }
-        if !self.running {
-            ui.label(RichText::new("Press Start to listen.").color(WARN));
-        } else if s.signals.is_empty() {
-            ui.label(RichText::new("Waiting: press a button on a remote…").weak());
-        } else {
-            let list: Vec<_> = s.signals.iter().map(|x| format!("{:.3}", x.0 / 1e6)).collect();
-            ui.label(RichText::new(format!("Signal at {} MHz", list.join(", "))).color(GOOD));
-        }
-        ui.separator();
-
-        // ---- presses
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("Received ({})", s.received)).strong());
-            ui.add(egui::TextEdit::singleline(&mut self.remote_search).hint_text("Search type, code or number").desired_width(170.0));
-            ui.checkbox(&mut self.s.remote.cover, "Cover codes").on_hover_text("Show blocks instead of codes and serial numbers, for a screenshot or when others are looking");
-            if ui.small_button("Clear").clicked() {
-                self.engine.send(Cmd::DecoderReset);
-            }
-        });
-        ui.label(RichText::new("Treat codes like keys: do not share them. They are not saved, and are gone when you leave this mode.").weak().small());
-        ui.add_space(4.0);
-        let search = self.remote_search.trim().to_lowercase();
-        let mut found = 0;
-        for m in s.messages.iter().filter(|m| matches(m, &search)) {
-            found += 1;
-            if found <= SHOWN {
-                press(ui, m, self.s.remote.cover);
-            }
-        }
-        if found > SHOWN {
-            ui.label(RichText::new(format!("{} older ones not shown", found - SHOWN)).weak());
-        } else if found == 0 && s.received > 0 {
-            ui.label(RichText::new("Nothing found.").weak());
-        }
-        self.remote = taken;
-    }
 }
 
 pub(super) fn press(ui: &mut egui::Ui, m: &Message, cover: bool) {

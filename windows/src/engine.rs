@@ -96,7 +96,7 @@ pub enum Cmd {
     AdsbHome(Option<(f64, f64)>),
     /// SLOW mode settings.
     Slow(crate::slow::SlowConfig),
-    /// ADS-B / PAGER / HOME / REMOTE / SENSOR / ISM / SLOW: forget everything received.
+    /// ADS-B / PAGER / ISM / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -188,11 +188,6 @@ pub struct Status {
     pub adsb: Option<crate::adsb::AdsbStatus>,
     /// PAGER mode: the messages
     pub pager: Option<crate::pager::PagerStatus>,
-    /// REMOTE mode: the presses
-    pub remote: Option<crate::remote::RemoteStatus>,
-    pub sensor: Option<crate::sensor::SensorStatus>,
-    /// HOME mode: devices and packets
-    pub home: Option<crate::home::HomeStatus>,
     /// ISM mode: what the three decoders heard
     pub ism: Option<crate::ism::IsmStatus>,
     /// SLOW mode: waterfall, line and phase
@@ -283,15 +278,10 @@ struct Worker {
     catv: Option<crate::catv::Controller>,
     /// overflow count at the previous block, to tell the CATV capture about dropped blocks
     catv_overflows: u64,
-    /// ADS-B, PAGER and REMOTE decoders (created on the first block in those modes)
+    /// ADS-B and PAGER decoders (created on the first block in those modes)
     adsb: Option<crate::adsb::Receiver>,
     adsb_home: Option<(f64, f64)>,
     pager: Option<crate::pager::Receiver>,
-    remote: Option<crate::remote::Receiver>,
-    sensor: Option<crate::sensor::Receiver>,
-    /// sample rate that `remote` and `sensor` were made for
-    remote_rate: u32,
-    home: Option<crate::home::Receiver>,
     ism: Option<crate::ism::Receiver>,
     slow: Option<crate::slow::Receiver>,
     slow_cfg: crate::slow::SlowConfig,
@@ -371,10 +361,6 @@ impl Worker {
             adsb: None,
             adsb_home: None,
             pager: None,
-            remote: None,
-            sensor: None,
-            remote_rate: 0,
-            home: None,
             ism: None,
             slow: None,
             slow_cfg: Default::default(),
@@ -548,17 +534,11 @@ impl Worker {
                     // what these received is gone when their mode is left
                     self.adsb = None;
                     self.pager = None;
-                    self.remote = None;
-                    self.sensor = None;
-                    self.home = None;
                     self.ism = None;
                     self.slow = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
-                    st.remote = None;
-                    st.sensor = None;
-                    st.home = None;
                     st.ism = None;
                     st.slow = None;
                     st.rds = None;
@@ -678,17 +658,11 @@ impl Worker {
             Cmd::DecoderReset => {
                 self.adsb = None;
                 self.pager = None;
-                self.remote = None;
-                self.sensor = None;
-                self.home = None;
                 self.ism = None;
                 self.slow = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
-                st.remote = None;
-                st.sensor = None;
-                st.home = None;
                 st.ism = None;
                 st.slow = None;
             }
@@ -926,16 +900,6 @@ impl Worker {
                     }
                 }
             }
-            Mode::Home => {
-                let rx = match &mut self.home {
-                    Some(h) if h.rate() == blk.rate => h,
-                    h => h.insert(crate::home::Receiver::new(blk.rate)),
-                };
-                if let Some(s) = rx.process(&blk.samples, center) {
-                    self.status.lock().home = Some(s);
-                    (self.repaint)();
-                }
-            }
             Mode::Ism => {
                 // the decoders watch 1 MHz to either side of the middle, whatever the band is
                 if (p.channel_freq as f64 - center).abs() < rate / 2.0 {
@@ -982,36 +946,6 @@ impl Worker {
                     let rx = self.pager.get_or_insert_with(crate::pager::Receiver::new);
                     if let Some(s) = rx.process(&self.bb) {
                         self.status.lock().pager = Some(s);
-                        (self.repaint)();
-                    }
-                }
-            }
-            Mode::Remote => {
-                let offset = p.channel_freq as f64 - center;
-                if offset.abs() < rate / 2.0 {
-                    if self.remote_rate != blk.rate {
-                        self.remote = None;
-                        self.sensor = None;
-                        self.remote_rate = blk.rate;
-                    }
-                    let rx = self.remote.get_or_insert_with(Default::default);
-                    if let Some(s) = rx.process(&blk.samples, rate, p.channel_freq as f64, offset) {
-                        self.status.lock().remote = Some(s);
-                        (self.repaint)();
-                    }
-                }
-            }
-            Mode::Sensor => {
-                let offset = p.channel_freq as f64 - center;
-                if offset.abs() < rate / 2.0 {
-                    if self.remote_rate != blk.rate {
-                        self.remote = None;
-                        self.sensor = None;
-                        self.remote_rate = blk.rate;
-                    }
-                    let rx = self.sensor.get_or_insert_with(Default::default);
-                    if let Some(s) = rx.process(&blk.samples, rate, p.channel_freq as f64, offset) {
-                        self.status.lock().sensor = Some(s);
                         (self.repaint)();
                     }
                 }

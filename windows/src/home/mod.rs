@@ -1,4 +1,4 @@
-//! HOME mode: smart home radio around 868 MHz. Shows which devices talk, when and to whom.
+//! ISM mode: smart home radio around 868 MHz. Shows which devices talk, when and to whom.
 //!
 //! ```text
 //! engine thread: IQ ─┬▶ 868.33 MHz ─▶ tado  ─┐
@@ -223,10 +223,6 @@ impl Receiver {
         let links = CHANNELS.into_iter().zip(formats).map(|((_, f, half), list)| Link::new(r, f, half, list)).collect();
         let channels = CHANNELS.into_iter().map(|(name, freq, _)| Channel { name, freq, ..Default::default() }).collect();
         Self { rate, links, status: HomeStatus { channels, ..Default::default() }, unsure: None, published: 0.0 }
-    }
-
-    pub fn rate(&self) -> u32 {
-        self.rate
     }
 
     /// Decodes a block received at `center`. Returns a snapshot when there is news, at most ten

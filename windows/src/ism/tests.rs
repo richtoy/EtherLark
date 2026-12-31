@@ -3,7 +3,7 @@
 use super::*;
 use crate::home::Class;
 use crate::home::tests::{Burst, tado_talk, transmit};
-use crate::remote::tests::{send, table};
+use crate::remote::tests::{lamp_presses, send, table};
 use crate::sensor::tests::{citroen, nexus, on_air, thgr122n, tx29};
 use crate::settings::{HiddenDevice, IsmFilter, Settings};
 
@@ -155,7 +155,16 @@ fn sensor_or_remote() {
 
 #[test]
 fn bands() {
-    assert_eq!((band(434_000_000), band(868_300_000), band(0)), (433_920_000, 868_800_000, 315_000_000));
+    assert_eq!((preset(434_000_000), preset(868_300_000), preset(345_000_000)), (433_920_000, 868_800_000, 345_000_000));
+}
+
+/// The lamp remote at 2.4 GHz, where the other decoders rest.
+#[test]
+fn lamps() {
+    let s = receive(&lamp_presses(RATE as f64), BANDS[4].1 as f64);
+    assert_eq!(list(&devices(&s)), [(Group::Remote, remote::lamp::NAME, 2)]);
+    assert!(s.home.channels.is_empty() && !has_smart_home(BANDS[4].1) && has_smart_home(BANDS[1].1));
+    assert!(reaches(SourceKind::HackRf, BANDS[4].1) && !reaches(SourceKind::RtlSdr, BANDS[4].1) && reaches(SourceKind::RtlSdr, BANDS[1].1));
 }
 
 /// Writes both bands as recordings, for a try-out and screenshots, and measures the time decoding takes:

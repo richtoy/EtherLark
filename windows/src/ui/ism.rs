@@ -4,14 +4,14 @@
 //! drawn: the decoders go on, so what is shown again has its history. Rows are clicked on first, and
 //! hidden with a button above the table, because the rows themselves move while new ones come in.
 
-use super::home::Names;
-use super::remote::{covered, press};
-use super::sensor::{entry, number};
+use super::home::{Names, name_field};
+use super::remote::{self, covered, press};
+use super::sensor::{self, entry, number};
 use super::wireless::{ago, hdr, mono, shorten};
 use crate::app::RfaApp;
 use crate::engine::Cmd;
-use crate::home::{Class, Packet};
-use crate::ism::{BANDS, Group, Id, IsmStatus, Item, Row, devices, messages, switches};
+use crate::home::{Class, Device, Packet};
+use crate::ism::{BANDS, Group, Id, IsmStatus, Item, Row, devices, has_smart_home, messages, reaches, switches};
 use crate::settings::{HiddenDevice, IsmFilter, SourceKind};
 use eframe::egui::{self, Color32, RichText};
 
@@ -40,8 +40,21 @@ impl IsmFilter {
             Group::Unknown => &mut self.unknown,
         }
     }
-    fn hides(&self, id: &Id) -> bool {
-        id.mark().is_some_and(|m| self.devices.iter().any(|d| d.mark == m && d.type_name == id.type_name))
+    /// Is this device or all of its type hidden?
+    pub(super) fn hides(&self, id: &Id) -> bool {
+        self.types.contains(id.type_name) || id.mark().is_some_and(|m| self.devices.iter().any(|d| d.mark == m && d.type_name == id.type_name))
+    }
+    /// What is sent to a hidden device goes with it.
+    pub(super) fn hides_any(&self, r: &Row) -> bool {
+        self.hides(&r.id) || r.other.as_ref().is_some_and(|o| self.hides(o))
+    }
+    /// Are smart home packets of this kind wanted?
+    pub(super) fn class(&self, c: Class) -> bool {
+        match c {
+            Class::Message => true,
+            Class::Confirmation => self.confirmations,
+            Class::WakeUp => self.wake_ups,
+        }
     }
     pub fn shows(&self, r: &Row) -> bool {
         let group = match r.group {
@@ -52,15 +65,10 @@ impl IsmFilter {
             Group::Unknown => self.unknown,
         };
         let kind = match r.item {
-            Item::Packet(p) => match p.class {
-                Class::Message => true,
-                Class::Confirmation => self.confirmations,
-                Class::WakeUp => self.wake_ups,
-            },
+            Item::Packet(p) => self.class(p.class),
             _ => true,
         };
-        // what is sent to a hidden device goes with it
-        group && kind && !self.types.contains(r.id.type_name) && !self.hides(&r.id) && !r.other.as_ref().is_some_and(|o| self.hides(o))
+        group && kind && !self.hides_any(r)
     }
 }
 
@@ -143,12 +151,14 @@ impl RfaApp {
         let freq = self.s.ism.freq;
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Everything in one band").size(18.0).strong());
-            ui.label(RichText::new(format!("{:.3} MHz ± 1 MHz: remotes, sensors and smart home", freq as f64 / 1e6)).weak());
+            ui.label(RichText::new(format!("{:.3} MHz ± 1 MHz", freq as f64 / 1e6)).weak());
         });
         let mut tune = None;
         ui.horizontal_wrapped(|ui| {
             for (name, f, about) in BANDS {
-                if ui.selectable_label(f == freq, name).on_hover_text(format!("{:.2} MHz: {about}. The list starts again.", f as f64 / 1e6)).clicked() {
+                let button = egui::Button::selectable(f == freq, name);
+                let there = reaches(self.s.source.kind, f);
+                if ui.add_enabled(there, button).on_hover_text(format!("{:.2} MHz: {about}. The list starts again.", f as f64 / 1e6)).on_disabled_hover_text(format!("{about}: needs a HackRF")).clicked() {
                     tune = Some(f);
                 }
             }
@@ -167,36 +177,69 @@ impl RfaApp {
         });
         if !self.running {
             ui.label(RichText::new("Press Start to listen.").color(WARN));
+        } else if !s.remote.signals.is_empty() {
+            let list: Vec<_> = s.remote.signals.iter().map(|x| format!("{:.3}", x.0 / 1e6)).collect();
+            ui.label(RichText::new(format!("Signal at {} MHz", list.join(", "))).color(GOOD));
+        } else {
+            // keeps its line, so that the rest doesn't jump
+            ui.label(RichText::new("Listening…").weak());
         }
         ui.separator();
 
         // ---- what to show
         let by_device = devices(s);
         let conf = &mut self.s.ism;
+        let with_home = has_smart_home(freq);
+        let smart_home = conf.smart_home && with_home;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Show");
-            for g in Group::ALL {
-                let n = by_device.iter().filter(|r| r.group == g).count();
-                let text = RichText::new(format!("{} ({n})", g.name())).color(color(g));
-                ui.checkbox(conf.filter.group(g), text);
+            for (per_device, name, about) in [(true, "Devices", "One row per device, with the latest it sent"), (false, "Messages", "One row per transmission, newest first")] {
+                if ui.selectable_label(!smart_home && conf.per_device == per_device, name).on_hover_text(about).clicked() {
+                    (conf.per_device, conf.smart_home) = (per_device, false);
+                }
             }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut conf.per_device, true, "Devices").on_hover_text("One row per device, with the latest it sent");
-            ui.selectable_value(&mut conf.per_device, false, "Messages").on_hover_text("One row per transmission, newest first");
-            if !conf.per_device && conf.filter.home {
-                ui.checkbox(&mut conf.filter.confirmations, "confirmations");
-                ui.checkbox(&mut conf.filter.wake_ups, "wake-up calls");
+            if with_home && ui.selectable_label(smart_home, "Smart home").on_hover_text("Tado and Z-Wave in detail: channels, time line, how well each device is heard, and packets").clicked() {
+                conf.smart_home = true;
             }
-            ui.add(egui::TextEdit::singleline(&mut self.ism_search).hint_text("Search").desired_width(110.0));
+            ui.separator();
+            if !smart_home {
+                if !conf.per_device && conf.filter.home {
+                    ui.checkbox(&mut conf.filter.confirmations, "confirmations");
+                    ui.checkbox(&mut conf.filter.wake_ups, "wake-up calls");
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.ism_search).hint_text("Search").desired_width(110.0));
+            }
             ui.checkbox(&mut conf.cover, "Cover numbers").on_hover_text("Show blocks instead of codes, numbers and addresses, for a screenshot or when others are looking");
             if ui.small_button("Clear").on_hover_text("Forget everything heard; the filters stay").clicked() {
                 self.engine.send(Cmd::DecoderReset);
             }
         });
-        let names = Names { names: &self.s.home.names, cover: self.s.ism.cover, devices: &s.home.devices };
+        if !smart_home {
+            let conf = &mut self.s.ism;
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Show");
+                for g in Group::ALL {
+                    let n = by_device.iter().filter(|r| r.group == g).count();
+                    let text = RichText::new(format!("{} ({n})", g.name())).color(color(g));
+                    ui.checkbox(conf.filter.group(g), text);
+                }
+            });
+        }
         hidden_list(ui, &mut self.s.ism.filter);
         ui.add_space(4.0);
+        if smart_home {
+            self.smart_home(ui, &s.home);
+        } else {
+            self.ism_table(ui, s, by_device);
+        }
+        self.ism = taken;
+        if let Some(f) = tune {
+            self.set_ism_band(f);
+        }
+    }
+
+    fn ism_table(&mut self, ui: &mut egui::Ui, s: &IsmStatus, by_device: Vec<Row>) {
+        let names = Names { names: &self.s.home.names, cover: self.s.ism.cover, devices: &s.home.devices };
+        let mut renamed: Option<(Device, String)> = None;
 
         // ---- the device clicked on
         let all = if self.s.ism.per_device { by_device } else { messages(s) };
@@ -209,7 +252,12 @@ impl RfaApp {
                     Item::Sensor(x) => entry(ui, x, names.cover),
                     Item::Packet(_) | Item::Device(_) => {
                         ui.label(RichText::new(format!("{} {}", r.id.type_name, which(r, &names))).size(15.0).strong().color(color(r.group)));
-                        ui.label(RichText::new("Give it a name in the HOME mode: names are shown here too.").weak().small());
+                        let device = match r.item {
+                            Item::Device(d) => Some(d.device),
+                            Item::Packet(p) => p.from.map(|address| Device { system: p.system, network: p.network, address }),
+                            _ => None,
+                        };
+                        renamed = device.and_then(|d| Some((d, name_field(ui, &d, &names)?)));
                     }
                 }
                 ui.horizontal_wrapped(|ui| {
@@ -241,7 +289,12 @@ impl RfaApp {
         let total = if self.s.ism.per_device { "devices" } else { "messages" };
         ui.label(RichText::new(format!("{} {total}{}", found.len(), if hidden > 0 { format!(", {hidden} hidden") } else { String::new() })).strong());
         if all.is_empty() && self.running {
-            ui.label(RichText::new("Nothing yet. Weather sensors send every 15 to 90 seconds, Tado valves every few minutes, and remotes when a button is pressed.").weak());
+            let hint = if self.s.ism.freq > 1_000_000_000 {
+                "Nothing yet. Press a button on the remote of the lamp."
+            } else {
+                "Nothing yet. Weather sensors send every 15 to 90 seconds, Tado valves every few minutes, and remotes when a button is pressed."
+            };
+            ui.label(RichText::new(hint).weak());
         } else if found.is_empty() && !all.is_empty() {
             ui.label(RichText::new("Everything heard is hidden or doesn't match the search.").weak());
         }
@@ -279,9 +332,8 @@ impl RfaApp {
         if let Some(c) = clicked {
             self.ism_selected = c;
         }
-        self.ism = taken;
-        if let Some(f) = tune {
-            self.set_ism_band(f);
+        if let Some((d, name)) = renamed {
+            self.name_device(&d, name);
         }
     }
 }
@@ -291,8 +343,13 @@ fn matches(r: &Row, names: &Names, search: &str) -> bool {
     if search.is_empty() || has(r.id.type_name) || has(r.group.name()) || has(&what(r, names)) {
         return true;
     }
+    let more = match r.item {
+        Item::Press(m) => remote::matches(m, search),
+        Item::Sensor(s) => sensor::matches(s, search),
+        _ => false,
+    };
     // numbers are found also while they are covered
-    has(&which(r, &Names { cover: false, ..*names }))
+    more || has(&which(r, &Names { cover: false, ..*names }))
 }
 
 /// What is hidden, each with a button to show it again.
