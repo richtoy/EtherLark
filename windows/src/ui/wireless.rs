@@ -695,7 +695,7 @@ impl RfaApp {
 /// Bars for channels 1–13: share of time busy, the current channel outlined.
 fn occupancy_chart(ui: &mut egui::Ui, s: &WifiStatus, current: u8) {
     let w = ui.available_width().max(200.0);
-    let h = 110.0;
+    let h = super::layout::plot_height(ui, 110.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, Color32::from_gray(22));
@@ -804,7 +804,7 @@ fn occupancy_chart(ui: &mut egui::Ui, s: &WifiStatus, current: u8) {
 /// Bursts in the last `ms` milliseconds, as bars along time; height follows power.
 fn timing_strip(ui: &mut egui::Ui, s: &WifiStatus, ms: u32) {
     let w = ui.available_width().max(200.0);
-    let h = 70.0;
+    let h = super::layout::plot_height(ui, 70.0);
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, Color32::from_gray(22));
@@ -1050,7 +1050,7 @@ fn classic_table(ui: &mut egui::Ui, s: &BleStatus) {
 /// Good BLE packets over the last 10 s: one row per advertising channel.
 fn ble_timeline(ui: &mut egui::Ui, s: &BleStatus) {
     let w = ui.available_width().max(200.0);
-    let h = 76.0;
+    let h = super::layout::plot_height(ui, 76.0);
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, Color32::from_gray(22));

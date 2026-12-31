@@ -399,7 +399,7 @@ pub fn live(mode: Mode) -> bool {
 
 /// Does the mode forget what it received when it is left? Then the Microscope has to do the same.
 pub fn forgets(mode: Mode) -> bool {
-    matches!(mode, Mode::Pager | Mode::Remote | Mode::Sensor | Mode::Home | Mode::Ism)
+    matches!(mode, Mode::Pager | Mode::Ism)
 }
 
 /// Can [`find`] take the signals of this mode apart?

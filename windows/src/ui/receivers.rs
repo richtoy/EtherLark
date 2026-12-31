@@ -28,7 +28,7 @@ fn cell(ui: &mut egui::Ui, width: f32, text: RichText, hover: &str) {
 impl RfaApp {
     pub fn receivers_window(&mut self, ctx: &egui::Context) {
         let mut open = self.receivers.open;
-        egui::Window::new("Public web receivers").open(&mut open).default_size([860.0, 560.0]).show(ctx, |ui| self.receivers_ui(ui));
+        super::layout::window(ctx, "Public web receivers", "Public web receivers", &mut open, [860.0, 560.0], |ui| self.receivers_ui(ui));
         self.receivers.open &= open;
     }
 

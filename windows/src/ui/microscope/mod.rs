@@ -23,6 +23,7 @@ use crate::explain::{self, BRIGHT, Listening, Story, reveal};
 use crate::freeze::Frozen;
 use crate::packets::{Entry, Recording};
 use crate::settings::{Mode, SourceConfig};
+use crate::ui::layout;
 use crate::ui::packet_list::PacketList;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, vec2};
 use ofdm::{LEAD, Packet, STEPS};
@@ -317,13 +318,8 @@ impl RfaApp {
         let mut open = true;
         let mut todo = None;
         let room = ctx.content_rect().size();
-        egui::Window::new("🔬 Microscope: inside a signal")
-            .id(egui::Id::unique("microscope"))
-            .open(&mut open)
-            .collapsible(false)
-            .default_size([900f32.max(room.x * 0.5).min(room.x - 40.0), 760f32.max(room.y * 0.7).min(room.y - 60.0)])
-            .min_width(640.0)
-            .show(ctx, |ui| {
+        let size = [900f32.max(room.x * 0.5), 760f32.max(room.y * 0.7)];
+        layout::window(ctx, "🔬 Microscope: inside a signal", "microscope", &mut open, size, |ui| {
                 draw::fit_pictures(ui, m.subject.as_ref().is_none_or(Subject::has_strip));
                 // scrolls when the app's window is too small for it
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {

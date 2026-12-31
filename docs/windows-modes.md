@@ -73,60 +73,28 @@ network.
 
 ---
 
-## Remote Controls
+## Remotes, Sensors and Smart Home
 
-Press a button on a remote control and see its type, button, serial number and code.
-It knows about 70 types, for gates, garage doors, blinds, sockets, doorbells and
-alarms, at 433, 868, 315 and 390 MHz. It only receives, and it doesn't decrypt rolling
-codes. With a HackRF it also reads the 2.4 GHz remote of Lalumi (Brilliant) lamps.
+Shows everything it knows in one short-range band, in one table. Hide what you don't want to
+see: a whole group, a type, or a single device such as the neighbour's weather station. The
+app remembers what is hidden. It only receives.
 
-**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-mode-433-mhz-remote-controls)
+- **Remote controls:** type, button, serial number and code of about 70 types, for gates,
+  garage doors, blinds, sockets, doorbells and alarms, at 433, 868, 315 and 390 MHz. It
+  doesn't decrypt rolling codes. With a HackRF it also reads the 2.4 GHz remote of Lalumi
+  (Brilliant) lamps.
+- **Weather and tyre sensors:** temperature, humidity, wind, rain and more, and the pressure
+  in car tyres. It knows about 100 weather sensors and 40 types of tyre sensor.
+- **Smart home:** which Tado and Z-Wave devices talk at 868 MHz, when, to whom and how
+  strong they are. It doesn't show what they say.
 
-[![The spectrum, and a list of button presses with type, button and code](assets/windows/rfa-remote.jpg)](assets/windows/rfa-remote.jpg)
-
-*The codes in this picture are made up.*
-
----
-
-## Weather and Tyre Sensors
-
-Shows what wireless weather stations around you measure: temperature, humidity, wind,
-rain and more. It also shows the pressure and temperature that the sensors in car tyres
-send. It knows about 100 weather sensors and 40 types of tyre sensor, at 433, 868 and
-315 MHz. It only receives.
-
-**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sensor-mode-weather-stations-and-tyre-sensors)
-
-[![The spectrum, and a list of weather and tyre sensors with their values](assets/windows/rfa-sensor.jpg)](assets/windows/rfa-sensor.jpg)
-
-*The sensors in this picture are made up.*
-
----
-
-## Smart Home Radio
-
-Shows which Tado and Z-Wave devices talk at 868 MHz, when, to whom and how strong
-they are. It doesn't show what they say.
-
-**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#home-mode-smart-home-radio-at-868-mhz)
-
-[![Channels, time line, device table and packets of made-up devices](assets/windows/rfa-home.jpg)](assets/windows/rfa-home.jpg)
-
-*The devices in this picture are made up.*
-
----
-
-## Remotes, Sensors and Smart Home Together
-
-Runs the three modes above at the same time and shows everything in one band in one table.
-Hide what you don't want to see: a whole group, a type, or a single device such as the
-neighbour's weather station. The app remembers what is hidden.
-
-**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ism-mode-remotes-sensors-and-smart-home-in-one-table)
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ism-mode-remotes-sensors-and-smart-home)
 
 [![The filters, the details of a tyre sensor, and the table of devices](assets/windows/rfa-ism.jpg)](assets/windows/rfa-ism.jpg)
 
-*The devices in this picture are made up.*
+[![Channels, time line, device table and packets of smart home devices](assets/windows/rfa-ism-smart-home.jpg)](assets/windows/rfa-ism-smart-home.jpg)
+
+*The devices in these pictures are made up.*
 
 ---
 
@@ -134,13 +102,18 @@ neighbour's weather station. The app remembers what is hidden.
 
 Shows signals that take a second or minutes for one symbol, such as time signals and
 very slow Morse: a waterfall fine enough to tell hundredths of a hertz apart, and their
-phase, frequency and level over time. It can follow a drifting carrier. It doesn't decode them.
+phase, frequency and level over time. It can follow a drifting carrier. An eye pattern
+shows how well the symbols of FSK, ASK and PSK signals can be told apart. It doesn't decode them.
 
 **Receiver:** RTL-SDR, HackRF, or a public Web-888 or KiwiSDR receiver on the internet. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)
 
 [![Fine waterfall, and phase, frequency and level over five minutes](assets/windows/rfa-slow.jpg)](assets/windows/rfa-slow.jpg)
 
 *This signal is simulated.*
+
+[![Eye patterns of a QPSK and a 4-FSK signal](assets/windows/rfa-slow-eye.jpg)](assets/windows/rfa-slow-eye.jpg)
+
+*Eye patterns of two simulated signals, with two symbols per second.*
 
 ---
 
