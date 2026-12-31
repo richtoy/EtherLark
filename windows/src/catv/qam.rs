@@ -590,7 +590,7 @@ fn gardner_body(
 // ------------------------------------------------------------------ equaliser + carrier loop
 
 /// Grid scale: a square M-QAM with odd coordinates ±1, ±3, … has average power 2(M−1)/3.
-fn grid_scale(order: u32) -> f32 {
+pub fn grid_scale(order: u32) -> f32 {
     (2.0 * (order as f32 - 1.0) / 3.0).sqrt()
 }
 
@@ -1260,50 +1260,53 @@ fn diag(pts: &[C32], order: u32) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Makes an RRC-shaped QAM signal at `fs` with symbol rate `rs`, a carrier offset and noise.
-    fn synth(order: u32, fs: f64, rs: f64, df: f64, snr_db: f64, n: usize) -> (Vec<C32>, Vec<Decision>) {
-        let levels = ((order as f64).sqrt() as i32) / 2;
-        let mut seed = 12345u64;
-        let mut rnd = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
-        // symbols at 8 samples per symbol, then RRC, then resample to fs by linear interp
-        let up = 8.0;
-        let nsym = (n as f64 / fs * rs) as usize + 40;
-        let mut syms = Vec::with_capacity(nsym);
-        let mut dec = Vec::new();
-        for _ in 0..nsym {
-            let x = 2 * (rnd() % (2 * levels as u64)) as i32 - (2 * levels - 1);
-            let y = 2 * (rnd() % (2 * levels as u64)) as i32 - (2 * levels - 1);
-            dec.push(Decision { x: x as i8, y: y as i8, q: 255 });
-            syms.push(C32::new(x as f32, y as f32) / grid_scale(order));
-        }
-        let mut upv = vec![C32::new(0.0, 0.0); (nsym as f64 * up) as usize];
-        for (i, s) in syms.iter().enumerate() {
-            upv[(i as f64 * up) as usize] = *s;
-        }
-        let h = rrc_taps(up, ROLLOFF, 10);
-        let shaped = fir_parallel(&upv, &h);
-        let mut out = Vec::with_capacity(n);
-        let noise = 10f64.powf(-snr_db / 20.0) as f32 * 0.12;
-        for i in 0..n {
-            let t = i as f64 / fs * rs * up + 100.0;
+/// A transmitter, for the tests and the Microscope's example: sends the points `dec` at `rs` a
+/// second as `n` samples at `fs`, `df` Hz beside the middle, with noise. It needs 40 points more
+/// than fit into the samples.
+pub fn transmit(dec: &[Decision], order: u32, fs: f64, rs: f64, df: f64, snr_db: f64, n: usize) -> Vec<C32> {
+    let mut seed = 12345u64;
+    let mut rnd = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % 2000) as f32 / 1000.0 - 1.0
+    };
+    // symbols at 8 samples per symbol, then RRC, then to `fs` by linear interpolation
+    let up = 8;
+    let mut upv = vec![C32::new(0.0, 0.0); dec.len() * up];
+    for (d, v) in dec.iter().zip(upv.iter_mut().step_by(up)) {
+        *v = C32::new(d.x as f32, d.y as f32) / grid_scale(order);
+    }
+    let shaped = fir_parallel(&upv, &rrc_taps(up as f64, ROLLOFF, 10));
+    let noise = 10f64.powf(-snr_db / 20.0) as f32 * 0.12;
+    (0..n)
+        .map(|i| {
+            let t = i as f64 / fs * rs * up as f64 + 100.0;
             let k = t.floor() as usize;
             let mu = (t - k as f64) as f32;
             let s = shaped[k] * (1.0 - mu) + shaped[k + 1] * mu;
             let ph = 2.0 * std::f64::consts::PI * df * i as f64 / fs;
-            let nr = ((rnd() % 2000) as f32 / 1000.0 - 1.0) * noise;
-            let ni = ((rnd() % 2000) as f32 / 1000.0 - 1.0) * noise;
-            out.push(s * C32::new(ph.cos() as f32, ph.sin() as f32) * 3.0 + C32::new(nr, ni));
-        }
-        (out, dec)
+            s * C32::new(ph.cos() as f32, ph.sin() as f32) * 3.0 + C32::new(rnd(), rnd()) * noise
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Random symbols as an RRC-shaped QAM signal at `fs`, with a carrier offset and noise.
+    fn synth(order: u32, fs: f64, rs: f64, df: f64, snr_db: f64, n: usize) -> (Vec<C32>, Vec<Decision>) {
+        let levels = ((order as f64).sqrt() as i32) / 2;
+        let mut seed = 12345u64;
+        let mut at = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (2 * (seed % (2 * levels as u64)) as i32 - (2 * levels - 1)) as i8
+        };
+        let dec: Vec<_> = (0..(n as f64 / fs * rs) as usize + 40).map(|_| Decision { x: at(), y: at(), q: 255 }).collect();
+        (transmit(&dec, order, fs, rs, df, snr_db, n), dec)
     }
 
     #[test]

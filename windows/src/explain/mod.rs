@@ -21,6 +21,7 @@
 pub mod adsb;
 pub mod arrow;
 pub mod bluetooth;
+pub mod catv;
 pub mod dsss;
 pub mod fsk;
 pub mod mac;
@@ -368,6 +369,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Aircraft (ADS-B)", modes: &[Mode::Adsb], make: Some(adsb::example) },
     Example { name: "Pager message (POCSAG)", modes: &[], make: Some(pager::pocsag_example) },
     Example { name: "Pager message (FLEX, as P2000)", modes: &[Mode::Pager], make: Some(pager::flex_example) },
+    Example { name: "Cable television (DVB-C)", modes: &[Mode::Catv], make: Some(catv::example) },
 ];
 
 /// What the app was receiving when the signal was frozen.
@@ -404,7 +406,7 @@ pub fn forgets(mode: Mode) -> bool {
 
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Pager)
+    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Pager | Mode::Catv)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
@@ -413,6 +415,7 @@ pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
         Mode::Bt => bluetooth::find(f),
         Mode::Adsb => adsb::find(f),
         Mode::Pager => pager::find(f, l.channel),
+        Mode::Catv => catv::find(f),
         m if live(m) => arrow::look(f, l).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -425,6 +428,7 @@ pub fn nothing_found(mode: Mode) -> &'static str {
             "No packets were found. While the BT mode changes channels, the frozen piece is short: choose one channel \
              and try again."
         }
+        Mode::Catv => "No channel was found. Lock onto one in the CATV mode first, and then freeze.",
         m if live(m) => "The frozen piece is too short, or the tuned frequency is not in it. Try again in a second.",
         _ => "Nothing was found that the decoder can read. Wait until the mode shows something, and freeze right after.",
     }

@@ -279,8 +279,7 @@ impl Rs {
         Some((changed, errors))
     }
 
-    /// Systematic encoder (only used by the tests): 188 bytes → 204-byte codeword.
-    #[cfg(test)]
+    /// Systematic encoder (for the tests and the Microscope's example): 188 bytes → 204-byte codeword.
     pub fn encode(&self, msg: &[u8]) -> Vec<u8> {
         // generator g(x) = Π (x − α^i), i = 0..15, highest coefficient first
         let mut g = vec![1u8];
@@ -818,6 +817,9 @@ pub struct TsDecoder<'a> {
     /// where the sync bytes are in the byte stream (see `sync_offset`)
     offset: usize,
     words: Vec<Word>,
+    /// For the Microscope: if it is Some, `decode` adds how many bytes it repaired in each packet
+    /// (None: too many were wrong).
+    pub repaired: Option<Vec<Option<usize>>>,
 }
 
 impl<'a> TsDecoder<'a> {
@@ -828,6 +830,7 @@ impl<'a> TsDecoder<'a> {
             rs,
             offset: 0,
             words: Vec::new(),
+            repaired: None,
         }
     }
 
@@ -879,6 +882,9 @@ impl<'a> TsDecoder<'a> {
                 word.good = fixed.is_some();
                 fixed
             };
+            if let Some(r) = &mut self.repaired {
+                r.push(fixed);
+            }
             match fixed {
                 Some(0) => stats.clean += 1,
                 Some(n) => {
@@ -991,6 +997,34 @@ fn decode_least_reliable(rs: &Rs, cw: &mut [u8; RS_N], reliability: &[u8; RS_N])
     None
 }
 
+/// A transmitter for 256-QAM, for the tests and the Microscope's example: energy dispersal,
+/// Reed-Solomon, interleaver, points. The first point is only there to turn the next one from.
+pub fn transmit(packets: impl Iterator<Item = [u8; RS_K]>, order: u32, map: Mapping, rs: &Rs) -> Vec<Decision> {
+    assert_eq!(order, 256, "with fewer points a byte is not a symbol");
+    let prbs = prbs_sequence();
+    let mut stream = Vec::new();
+    for (p, mut pkt) in packets.enumerate() {
+        for i in 1..RS_K {
+            pkt[i] ^= prbs[p % 8 * RS_K + i - 1];
+        }
+        if p % 8 == 0 {
+            pkt[0] = 0xB8;
+        }
+        stream.extend(rs.encode(&pkt));
+    }
+    let mapper = Mapper::new(order, map);
+    let mut q = 0;
+    let mut sent = vec![Decision { x: 1, y: 1, q: 255 }];
+    for k in 0..stream.len() {
+        // each byte of a codeword waits longer than the one before it
+        let delay = k % IL_I * IL_M * IL_I;
+        let (d, q2) = mapper.point_of(if k >= delay { stream[k - delay] } else { 0 }, q);
+        q = q2;
+        sent.push(d);
+    }
+    sent
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1090,27 +1124,7 @@ mod tests {
                 _ => (p * 31 + i * i) as u8,
             })
         };
-        let prbs = prbs_sequence();
-        let mut stream = Vec::new();
-        for p in 0..60 {
-            let mut pkt = packet(p);
-            for i in 1..RS_K {
-                pkt[i] ^= prbs[p % 8 * RS_K + i - 1];
-            }
-            if p % 8 == 0 {
-                pkt[0] = 0xB8;
-            }
-            stream.extend(rs.encode(&pkt));
-        }
-        let mapper = Mapper::new(256, map);
-        let mut q = 0;
-        let mut sent = vec![Decision { x: 1, y: 1, q: 255 }];
-        for k in 0..stream.len() {
-            let delay = k % IL_I * IL_M * IL_I;
-            let (d, q2) = mapper.point_of(if k >= delay { stream[k - delay] } else { 0 }, q);
-            q = q2;
-            sent.push(d);
-        }
+        let sent = transmit((0..60).map(packet), 256, map, &rs);
         assert_eq!(find_sync(256, &sent, &rs).map(|s| s.clean > 30), Some(true));
         // everything arrives, but for a burst too long to repair
         let mut received = sent.clone();
