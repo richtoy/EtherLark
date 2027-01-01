@@ -334,7 +334,7 @@ impl Demod {
         let new = self.z.len();
         for b in x.chunks(SYMBOL) {
             let (mean, n) = &mut self.carrier;
-            *n = (*n + 1.0).min(256.0);
+            *n = (*n + 1.0).min(64.0);
             *mean += (b.iter().sum::<C32>() / b.len() as f32 - *mean) / *n;
             let mean = *mean;
             self.z.extend(b.iter().map(|v| v - mean));
@@ -354,7 +354,7 @@ impl Demod {
             let n = self.pos / HOP % HOPS;
             let before = std::mem::replace(&mut self.sums[n], s);
             let all = self.sums.iter().fold((C32::new(0.0, 0.0), 0.0, 0.0), |a, s| (a.0 + s.0, a.1 + s.1, a.2 + s.2));
-            if all.0.norm_sqr() > ALIKE * all.1 * all.2 && all.1 > 0.0 && !self.steady(self.pos + HOP) {
+            if all.0.norm_sqr() > ALIKE * all.1 * all.2 && all.1 > 0.0 && !self.steady(self.pos + HOP, all.0) {
                 let end = self.pos + HOP;
                 match self.receive(end, all.0, None) {
                     Found::NeedMore => {
@@ -381,12 +381,12 @@ impl Demod {
         self.pos -= old;
     }
 
-    /// Is it a plain carrier before `end`? That is alike at every distance, a preamble only after a whole symbol.
-    fn steady(&self, end: usize) -> bool {
+    /// Is it a plain carrier before `end`? That is as much alike at every distance, a preamble only after a whole
+    /// symbol (`alike`). Compared with each other, because noise makes both smaller.
+    fn steady(&self, end: usize, alike: C32) -> bool {
         let b = &self.z[end.saturating_sub(HOP * HOPS)..end];
-        let alike: C32 = b[STEADY..].iter().zip(b).map(|(a, b)| a * b.conj()).sum();
-        let power: f32 = b[STEADY..].iter().map(|v| v.norm_sqr()).sum();
-        alike.norm_sqr() > 0.5 * power * power
+        let near: C32 = b[STEADY..].iter().zip(b).map(|(a, b)| a * b.conj()).sum();
+        near.norm() > 0.5 * alike.norm()
     }
 
     /// Follows the noise: the level that a fifth of the time stays below.
@@ -658,12 +658,13 @@ pub mod tests {
         x.chunks(3_333).for_each(|x| d.process(x, &mut got));
         assert_eq!(got.iter().filter(|g| g.crc_ok).count(), 20);
         assert!((got[9].level_db + 16.0).abs() < 1.0 && (got[9].snr_db - 7.0).abs() < 1.0, "{:?}", got[9]);
+        let alike = |z: &[C32], end: usize| (end - 128..end).map(|n| z[n] * z[n - SYMBOL].conj()).sum::<C32>();
         // one elsewhere can't be taken out, but isn't taken for a preamble either
         let steady: Vec<C32> = (0..4096).map(|n| C32::from_polar(0.3, n as f32 * 0.5 % std::f32::consts::TAU)).collect();
         d.z = steady;
-        assert!(d.steady(2048));
+        assert!(d.steady(2048, alike(&d.z, 2048)));
         d.z = phy_preamble();
-        assert!(!d.steady(300));
+        assert!(!d.steady(300, alike(&d.z, 300)));
     }
 
     fn phy_preamble() -> Vec<C32> {
@@ -710,11 +711,12 @@ pub mod tests {
         let t = std::time::Instant::now();
         d.process(&z, &mut Vec::new());
         println!("search {:?}", t.elapsed());
-        for hz in [0.0, 200e3] {
-            let tone: Vec<C32> = z.iter().enumerate().map(|(n, v)| v + C32::from_polar(0.3, (n as f64 * hz / RATE).fract() as f32 * std::f32::consts::TAU)).collect();
+        // (noise 0.03: also one that is hardly above it)
+        for (hz, level) in [(0.0, 0.3), (200e3, 0.3), (700.0, 0.05), (200e3, 0.03), (-90e3, 0.02), (40e3, 0.015)] {
+            let tone: Vec<C32> = z.iter().enumerate().map(|(n, v)| v + C32::from_polar(level, (n as f64 * hz / RATE).fract() as f32 * std::f32::consts::TAU)).collect();
             let t = std::time::Instant::now();
             Demod::new().process(&tone, &mut Vec::new());
-            println!("search beside a carrier at {hz} Hz {:?}", t.elapsed());
+            println!("search beside a carrier at {hz} Hz, {level}: {:?}", t.elapsed());
         }
     }
 }
