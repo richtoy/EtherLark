@@ -280,6 +280,8 @@ const HOP: usize = 32;
 const HOPS: usize = 4;
 /// How alike two symbols in a row must be (0 to 1, squared). Noise reaches 0.1 once in many seconds.
 const ALIKE: f32 = 0.2;
+/// To tell a plain carrier from the preamble: 3 µs, where the preamble is least like itself (3 %).
+const STEADY: usize = 12;
 
 /// Decodes one channel.
 pub struct Demod {
@@ -294,6 +296,8 @@ pub struct Demod {
     /// powers of the last blocks of 16 µs, for the noise
     blocks: Vec<f32>,
     noise: f32,
+    /// a steady carrier in the middle of the channel, as the slow mean of the samples, and from how many blocks
+    carrier: (C32, f32),
     /// blocks seen, and those that were busy
     pub seen: u64,
     pub busy: u64,
@@ -311,6 +315,7 @@ impl Demod {
             sums: [(C32::new(0.0, 0.0), 0.0, 0.0); HOPS],
             blocks: Vec::new(),
             noise: 0.0,
+            carrier: (C32::new(0.0, 0.0), 0.0),
             seen: 0,
             busy: 0,
             broken: 0,
@@ -323,10 +328,22 @@ impl Demod {
 
     /// Takes samples at `RATE`, adds the frames that are complete.
     pub fn process(&mut self, x: &[C32], out: &mut Vec<Frame>) {
-        for b in x.chunks_exact(SYMBOL) {
-            self.measure(b);
+        // The HackRF itself makes steady carriers at 2420, 2440 and 2460 MHz, right in the middle of channels 14,
+        // 18 and 22. Taken out here: they hide the noise and weak frames. (A frame is over long before the mean
+        // follows it, and its chips are as often on one side as on the other.)
+        let new = self.z.len();
+        for b in x.chunks(SYMBOL) {
+            let (mean, n) = &mut self.carrier;
+            *n = (*n + 1.0).min(256.0);
+            *mean += (b.iter().sum::<C32>() / b.len() as f32 - *mean) / *n;
+            let mean = *mean;
+            self.z.extend(b.iter().map(|v| v - mean));
         }
-        self.z.extend_from_slice(x);
+        let mut n = new;
+        while n + SYMBOL <= self.z.len() {
+            self.measure(n);
+            n += SYMBOL;
+        }
         while self.pos + HOP <= self.z.len() {
             let mut s = (C32::new(0.0, 0.0), 0.0, 0.0);
             for (a, b) in self.z[self.pos..self.pos + HOP].iter().zip(&self.z[self.pos - SYMBOL..]) {
@@ -337,7 +354,7 @@ impl Demod {
             let n = self.pos / HOP % HOPS;
             let before = std::mem::replace(&mut self.sums[n], s);
             let all = self.sums.iter().fold((C32::new(0.0, 0.0), 0.0, 0.0), |a, s| (a.0 + s.0, a.1 + s.1, a.2 + s.2));
-            if all.0.norm_sqr() > ALIKE * all.1 * all.2 && all.1 > 0.0 {
+            if all.0.norm_sqr() > ALIKE * all.1 * all.2 && all.1 > 0.0 && !self.steady(self.pos + HOP) {
                 let end = self.pos + HOP;
                 match self.receive(end, all.0, None) {
                     Found::NeedMore => {
@@ -364,9 +381,17 @@ impl Demod {
         self.pos -= old;
     }
 
+    /// Is it a plain carrier before `end`? That is alike at every distance, a preamble only after a whole symbol.
+    fn steady(&self, end: usize) -> bool {
+        let b = &self.z[end.saturating_sub(HOP * HOPS)..end];
+        let alike: C32 = b[STEADY..].iter().zip(b).map(|(a, b)| a * b.conj()).sum();
+        let power: f32 = b[STEADY..].iter().map(|v| v.norm_sqr()).sum();
+        alike.norm_sqr() > 0.5 * power * power
+    }
+
     /// Follows the noise: the level that a fifth of the time stays below.
-    fn measure(&mut self, b: &[C32]) {
-        let p = b.iter().map(|v| v.norm_sqr()).sum::<f32>() / SYMBOL as f32;
+    fn measure(&mut self, from: usize) {
+        let p = self.z[from..from + SYMBOL].iter().map(|v| v.norm_sqr()).sum::<f32>() / SYMBOL as f32;
         self.seen += 1;
         self.busy += (p > self.noise * 4.0 && self.noise > 0.0) as u64;
         self.blocks.push(p);
@@ -620,6 +645,33 @@ pub mod tests {
         assert!(got.is_empty(), "{got:?}");
     }
 
+    /// The HackRF's own carriers: in the middle of channels 14, 18 and 22. Ten times as strong as the frames here.
+    #[test]
+    fn beside_a_carrier() {
+        let body = with_sum(b"made up, of course");
+        let mut x = noise(1_200_000, 0.05, &mut Rng(6));
+        for k in 0..20 {
+            add(&mut x, RATE, 0.02 + 0.012 * k as f64, 30e3, 0.15, &body, 10.0);
+        }
+        x.iter_mut().for_each(|v| *v += C32::new(0.3, 0.37));
+        let (mut d, mut got) = (Demod::new(), Vec::new());
+        x.chunks(3_333).for_each(|x| d.process(x, &mut got));
+        assert_eq!(got.iter().filter(|g| g.crc_ok).count(), 20);
+        assert!((got[9].level_db + 16.0).abs() < 1.0 && (got[9].snr_db - 7.0).abs() < 1.0, "{:?}", got[9]);
+        // one elsewhere can't be taken out, but isn't taken for a preamble either
+        let steady: Vec<C32> = (0..4096).map(|n| C32::from_polar(0.3, n as f32 * 0.5 % std::f32::consts::TAU)).collect();
+        d.z = steady;
+        assert!(d.steady(2048));
+        d.z = phy_preamble();
+        assert!(!d.steady(300));
+    }
+
+    fn phy_preamble() -> Vec<C32> {
+        let mut x = vec![C32::new(0.0, 0.0); 2000];
+        add(&mut x, RATE, 0.0, 40e3, 0.3, &with_sum(b"made up"), 0.0);
+        x
+    }
+
     /// Four channels at once, as the HackRF gives them.
     #[test]
     fn out_of_a_wide_band() {
@@ -658,5 +710,11 @@ pub mod tests {
         let t = std::time::Instant::now();
         d.process(&z, &mut Vec::new());
         println!("search {:?}", t.elapsed());
+        for hz in [0.0, 200e3] {
+            let tone: Vec<C32> = z.iter().enumerate().map(|(n, v)| v + C32::from_polar(0.3, (n as f64 * hz / RATE).fract() as f32 * std::f32::consts::TAU)).collect();
+            let t = std::time::Instant::now();
+            Demod::new().process(&tone, &mut Vec::new());
+            println!("search beside a carrier at {hz} Hz {:?}", t.elapsed());
+        }
     }
 }

@@ -165,7 +165,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_zigbee { "Zigbee and Thread" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_zigbee { "Zigbee and Thread" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism || is_zigbee { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
