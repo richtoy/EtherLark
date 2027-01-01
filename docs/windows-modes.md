@@ -13,6 +13,7 @@ below, and each section links to the full description on GitHub.
 | Mode | What it shows |
 |---|---|
 | [Aircraft](#aircraft) | Aircraft on a map |
+| [Ships](#ships) | Ships on a map |
 | [Airband List](#airband-list) | Air stations around you by name |
 | [Pagers](#pagers) | Pager messages |
 | [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
@@ -43,6 +44,20 @@ The app shows them on a map and in a table.
 [![The map with made-up aircraft, and the table with their height and speed](assets/windows/rfa-adsb.jpg)](assets/windows/rfa-adsb.jpg)
 
 *The aircraft in this picture are made up.*
+
+---
+
+## Ships
+
+Ships send their position, speed, course, name and destination. The app shows them
+on a map and in a table, with the coast stations, buoys and emergency beacons that
+use the same system. It works near the coast, a harbour or a river.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ais-mode-ships)
+
+[![The map with made-up ships, and the table with their speed and destination](assets/windows/rfa-ais.jpg)](assets/windows/rfa-ais.jpg)
+
+*The ships in this picture are made up.*
 
 ---
 

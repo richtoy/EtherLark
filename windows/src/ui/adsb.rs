@@ -1,10 +1,10 @@
 //! ADS-B panel (right side): what is received, a map around the antenna, the aircraft table and
 //! the details of the selected aircraft.
 //!
-//! The map has no background: circles of distance around the antenna, north up. Without a known
-//! antenna position it is centred on the aircraft.
+//! The map ([`super::map`]) has no background: circles of distance around the antenna, north up.
 //! Everything comes from `self.adsb`, the engine's snapshot.
 
+use super::map::Map;
 use super::wireless::{ago, hdr, mono};
 use crate::adsb::cpr::distance_bearing;
 use crate::adsb::modes::Speed;
@@ -12,7 +12,7 @@ use crate::adsb::{AdsbStatus, Aircraft, country::country};
 use crate::app::RfaApp;
 use crate::engine::Cmd;
 use crate::settings::{AircraftOrder, SourceKind};
-use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, FontId, RichText, Stroke, pos2, vec2};
 
 const WARN: Color32 = Color32::from_rgb(208, 138, 0);
 const BAD: Color32 = Color32::from_rgb(192, 57, 43);
@@ -46,6 +46,38 @@ fn name(a: &Aircraft) -> String {
 }
 
 impl RfaApp {
+    /// Where the antenna is: one setting for all modes that show distances.
+    pub(super) fn antenna_position(&mut self, ui: &mut egui::Ui, what_for: &str) {
+        let mut known = self.s.adsb.home.is_some();
+        if ui.checkbox(&mut known, "Antenna position").on_hover_text(format!("{what_for} It is only stored in the settings of this PC.")).changed() {
+            self.s.adsb.home = known.then_some((52.0, 5.0));
+        }
+        if let Some((lat, lon)) = &mut self.s.adsb.home {
+            ui.add(egui::DragValue::new(lat).range(-90.0..=90.0).speed(0.01).max_decimals(4).suffix("° N"));
+            ui.add(egui::DragValue::new(lon).range(-180.0..=180.0).speed(0.01).max_decimals(4).suffix("° E"));
+        }
+    }
+
+    /// The gains of a mode that keeps its own.
+    pub(super) fn own_gains(&mut self, ui: &mut egui::Ui, mode: &str) {
+        match self.s.source.kind {
+            SourceKind::File => {}
+            SourceKind::HackRf => {
+                ui.horizontal_wrapped(|ui| {
+                    let src = &mut self.s.source;
+                    ui.checkbox(&mut src.hackrf_amp, "RF amplifier");
+                    ui.label("LNA");
+                    ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
+                    ui.label("VGA");
+                    ui.add(egui::Slider::new(&mut src.hackrf_vga, 0..=62).step_by(2.0).suffix(" dB"));
+                });
+            }
+            _ => {
+                ui.label(RichText::new(format!("Gain {:.1} dB (Source tab). {mode} keeps its own gain settings.", self.s.source.rtl_gain as f32 / 10.0)).weak().small());
+            }
+        }
+    }
+
     pub fn adsb_panel(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         let s = self.adsb.clone().unwrap_or_default();
@@ -72,35 +104,13 @@ impl RfaApp {
 
         // ---- controls
         ui.horizontal_wrapped(|ui| {
-            let mut known = home.is_some();
-            if ui.checkbox(&mut known, "Antenna position").on_hover_text("For the distances, the circles on the map and aircraft on the ground. It is only stored in the settings of this PC.").changed() {
-                self.s.adsb.home = known.then_some((52.0, 5.0));
-            }
-            if let Some((lat, lon)) = &mut self.s.adsb.home {
-                ui.add(egui::DragValue::new(lat).range(-90.0..=90.0).speed(0.01).max_decimals(4).suffix("° N"));
-                ui.add(egui::DragValue::new(lon).range(-180.0..=180.0).speed(0.01).max_decimals(4).suffix("° E"));
-            }
+            self.antenna_position(ui, "For the distances, the circles on the map and aircraft on the ground.");
             ui.separator();
             if ui.small_button("Reset").on_hover_text("Forget all aircraft").clicked() {
                 self.engine.send(Cmd::DecoderReset);
             }
         });
-        match self.s.source.kind {
-            SourceKind::File => {}
-            SourceKind::HackRf => {
-                ui.horizontal_wrapped(|ui| {
-                    let src = &mut self.s.source;
-                    ui.checkbox(&mut src.hackrf_amp, "RF amplifier");
-                    ui.label("LNA");
-                    ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
-                    ui.label("VGA");
-                    ui.add(egui::Slider::new(&mut src.hackrf_vga, 0..=62).step_by(2.0).suffix(" dB"));
-                });
-            }
-            _ => {
-                ui.label(RichText::new(format!("Gain {:.1} dB (Source tab). ADS-B keeps its own gain settings.", self.s.source.rtl_gain as f32 / 10.0)).weak().small());
-            }
-        }
+        self.own_gains(ui, "ADS-B");
         ui.add_space(4.0);
 
         // ---- map
@@ -184,53 +194,13 @@ impl RfaApp {
 
 /// Draws the map. Some(…) when the user clicked: the aircraft there, or none.
 fn map(ui: &mut egui::Ui, s: &AdsbStatus, home: Option<(f64, f64)>, selected: Option<u32>) -> Option<Option<u32>> {
-    // leave about half of the panel's height for the table
-    let w = ui.available_width();
-    let h = (w * 0.62).min(ui.clip_rect().height() * 0.45).max(200.0);
-    let (resp, p) = ui.allocate_painter(vec2(w, h), Sense::click());
-    let rect = resp.rect;
-    p.rect_filled(rect, 4.0, Color32::from_gray(16));
     let placed: Vec<(&Aircraft, (f64, f64))> = s.aircraft.iter().filter_map(|a| a.position.map(|p| (a, p))).collect();
-    let center = home.or_else(|| {
-        // the middle of all aircraft, in steps of a quarter degree so that the map doesn't creep
-        let n = placed.len() as f64;
-        let mean = |f: fn(&(f64, f64)) -> f64| (placed.iter().map(|(_, p)| f(p)).sum::<f64>() / n * 4.0).round() / 4.0;
-        (n > 0.0).then(|| (mean(|p| p.0), mean(|p| p.1)))
-    });
-    let Some(center) = center else {
-        p.text(rect.center(), Align2::CENTER_CENTER, "Positions appear here", FontId::proportional(14.0), Color32::from_gray(110));
-        return None;
-    };
-    // kilometres east and north of the centre; plenty exact over a few hundred km
-    let flat = |q: (f64, f64)| {
-        let (d, b) = distance_bearing(center, q);
-        let b = b.to_radians();
-        (d * b.sin(), d * b.cos())
-    };
-    // the farthest aircraft that is still heard decides the scale, in fixed steps
-    let far = placed.iter().filter(|(a, _)| s.now - a.position_at < STALE_S).map(|(_, q)| distance_bearing(center, *q).0).fold(0.0, f64::max);
-    let ring = [5.0, 10.0, 25.0, 50.0, 100.0, 150.0].into_iter().find(|r| r * 3.0 >= far * 1.05).unwrap_or(150.0);
-    let scale = (rect.height() as f64 / 2.0 - 8.0) / (3.0 * ring);
-    let at = |q: (f64, f64)| {
-        let (e, n) = flat(q);
-        rect.center() + vec2((e * scale) as f32, (-n * scale) as f32)
-    };
-    let p = p.with_clip_rect(rect);
-    let grid = Stroke::new(1.0, Color32::from_gray(52));
+    let all: Vec<_> = placed.iter().map(|(a, q)| (*q, s.now - a.position_at < STALE_S)).collect();
+    let (resp, m) = Map::show(ui, home, &all, &[5.0, 10.0, 25.0, 50.0, 100.0, 150.0], 1.0);
+    let m = m?;
+    let p = &m.painter;
     let small = FontId::proportional(11.0);
-    for k in 1..=5 {
-        let r = (k as f64 * ring * scale) as f32;
-        p.circle_stroke(rect.center(), r, grid);
-        if k <= 3 {
-            p.text(rect.center() + vec2(3.0, -r + 1.0), Align2::LEFT_TOP, format!("{:.0} km", k as f64 * ring), small.clone(), Color32::from_gray(110));
-        }
-    }
-    p.line_segment([rect.center_top(), rect.center_bottom()], grid);
-    p.line_segment([rect.left_center(), rect.right_center()], grid);
-    p.text(rect.center_top() + vec2(-4.0, 3.0), Align2::RIGHT_TOP, "N", small.clone(), Color32::from_gray(150));
-    if home.is_some() {
-        p.circle_filled(rect.center(), 3.5, Color32::from_rgb(240, 80, 70));
-    }
+    let at = |q| m.at(q);
 
     for (a, q) in &placed {
         let here = at(*q);

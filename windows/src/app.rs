@@ -144,6 +144,10 @@ pub struct RfaApp {
     /// ADS-B and PAGER modes: what the engine received (copied when it changes)
     pub adsb: Option<crate::adsb::AdsbStatus>,
     pub adsb_selected: Option<u32>,
+    /// AIS mode: the same for ships; `ais_zoom` enlarges the map
+    pub ais: Option<crate::ais::AisStatus>,
+    pub ais_selected: Option<u32>,
+    pub ais_zoom: f64,
     pub pager: Option<crate::pager::PagerStatus>,
     pub pager_search: String,
     /// ISM mode, with the search box, the row clicked on, and the device picked among the smart home devices
@@ -323,6 +327,9 @@ impl RfaApp {
             catv: None,
             adsb: None,
             adsb_selected: None,
+            ais: None,
+            ais_selected: None,
+            ais_zoom: 1.0,
             pager: None,
             pager_search: String::new(),
             ism: None,
@@ -380,7 +387,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|ism|slow|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|ais|pager|ism|slow|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope | --microscope-example NUMBER | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -582,6 +589,7 @@ impl RfaApp {
             Mode::Sa => self.s.sa.center,
             Mode::Catv => self.s.catv.lock_freq,
             Mode::Adsb => crate::adsb::FREQ,
+            Mode::Ais => crate::ais::FREQ,
             Mode::Pager => self.s.pager.freq,
             Mode::Ism => self.s.ism.freq,
             Mode::Slow => self.s.slow.freq,
@@ -787,6 +795,8 @@ impl RfaApp {
             self.prepare_catv();
         } else if self.s.mode == Mode::Adsb {
             self.prepare_adsb();
+        } else if self.s.mode == Mode::Ais {
+            self.prepare_ais();
         } else if self.s.mode == Mode::Ism {
             self.prepare_ism();
         } else {
@@ -935,6 +945,10 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.adsb = st.adsb.clone(),
         }
+        match (&st.ais, &self.ais) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.ais = st.ais.clone(),
+        }
         match (&st.pager, &self.pager) {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.pager = st.pager.clone(),
@@ -1080,7 +1094,7 @@ impl RfaApp {
                 self.s.catv.lock_freq = self.catv_snap(f);
                 return;
             }
-            Mode::Adsb => return, // always the same frequency
+            Mode::Adsb | Mode::Ais => return, // always the same frequency
             Mode::Ism => {
                 self.set_ism_band(f);
                 return;
@@ -1175,6 +1189,30 @@ impl RfaApp {
         self.restore_source(restore);
     }
 
+    /// AIS needs both channels around 162 MHz, and has its own gains.
+    fn prepare_ais(&mut self) {
+        let src = &mut self.s.source;
+        if src.kind == SourceKind::File {
+            return;
+        }
+        let a = &mut self.s.ais;
+        if a.restore.is_none() {
+            a.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
+            a.gains.apply(src);
+        }
+        // the channels are narrow: the lowest rates are enough, and leave the PC in peace
+        src.sample_rate = if src.kind == SourceKind::HackRf { 2_000_000 } else { 1_024_000 };
+        src.frequency = crate::ais::FREQ;
+    }
+
+    fn leave_ais(&mut self) {
+        let restore = self.s.ais.restore.take();
+        if restore.is_some() {
+            self.s.ais.gains = crate::settings::Gains::of(&self.s.source);
+        }
+        self.restore_source(restore);
+    }
+
     /// ISM needs 2 MHz around the middle of the band, and has its own gains.
     fn prepare_ism(&mut self) {
         let src = &mut self.s.source;
@@ -1235,7 +1273,7 @@ impl RfaApp {
 
     pub fn ensure_channel_in_band(&mut self) {
         if self.s.source.kind == SourceKind::File
-            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ism)
+            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ais | Mode::Ism)
         {
             return;
         }
@@ -1387,6 +1425,7 @@ impl RfaApp {
         let was_wireless = matches!(self.s.mode, Mode::Wifi | Mode::Bt);
         let was_catv = self.s.mode == Mode::Catv;
         let was_adsb = self.s.mode == Mode::Adsb;
+        let was_ais = self.s.mode == Mode::Ais;
         let was_ism = self.s.mode == Mode::Ism;
         self.s.mode = m;
         if was_catv {
@@ -1395,10 +1434,13 @@ impl RfaApp {
         if was_adsb {
             self.leave_adsb();
         }
+        if was_ais {
+            self.leave_ais();
+        }
         if was_ism {
             self.leave_ism();
         }
-        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ism) {
+        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ais | Mode::Ism) {
             if was_wireless {
                 if let Some((r, f)) = self.before_wireless.take() {
                     self.s.source.sample_rate = r;
@@ -1415,6 +1457,7 @@ impl RfaApp {
             match m {
                 Mode::Catv => self.prepare_catv(),
                 Mode::Adsb => self.prepare_adsb(),
+                Mode::Ais => self.prepare_ais(),
                 _ => self.prepare_ism(),
             }
             self.view.reset_zoom();
@@ -1832,7 +1875,7 @@ impl RfaApp {
             ui.separator();
             // channel frequency
             let freq = self.channel_freq();
-            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb);
+            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb | Mode::Ais);
             if let Some(nf) = frequency_display(ui, "chan", freq, if compact { 26.0 } else { 32.0 }, editable) {
                 if self.s.mode == Mode::Off {
                     self.s.channel_freq = nf;
@@ -2079,7 +2122,7 @@ impl RfaApp {
                 Action::StepChannel(n) => self.step_channel(n),
                 Action::TuneSource(df) => {
                     if self.s.source.kind != SourceKind::File
-                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ism)
+                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ais | Mode::Ism)
                     {
                         let nf = (self.s.source.frequency as f64 + df).max(0.0);
                         self.s.source.frequency = nf as u64;

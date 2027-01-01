@@ -1,5 +1,6 @@
 pub mod adsb;
 pub mod airband;
+pub mod ais;
 pub mod analyzer;
 pub mod catv;
 pub mod colormap;
@@ -9,6 +10,7 @@ pub mod info;
 pub mod ism;
 pub mod lab;
 pub mod layout;
+pub mod map;
 pub mod microscope;
 pub mod packet_list;
 pub mod pager;
