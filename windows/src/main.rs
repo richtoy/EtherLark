@@ -17,6 +17,7 @@
 //! * `home` – ISM mode: smart home radio at 868 MHz, Z-Wave and Tado.
 //!   `decode_cli` – both without a window (--decode).
 //! * `zigbee` – ZIGBEE mode: Philips Hue, other Zigbee and Thread at 2.4 GHz.
+//! * `sonde` – BALLOON mode: the radiosondes of weather balloons, 400 to 406 MHz.
 //! * `wireless` – WIFI and BT modes (crate `nativewireless/rust`). `wifi_survey` – headless Wi-Fi survey (--wifi-survey).
 //!   `bt_survey` – the same for Bluetooth (--bt-survey).
 //! * `source` – RTL-SDR, HackRF, rtl_tcp and IQ file inputs. `audio` – sound output.
@@ -56,6 +57,7 @@ mod receivers;
 mod sensor;
 mod settings;
 mod slow;
+mod sonde;
 mod source;
 mod ui;
 mod wifi_survey;

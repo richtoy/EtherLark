@@ -56,6 +56,7 @@ fn info_width(mode: Mode) -> Option<PanelWidth> {
         Mode::Slow => ("info-slow", 760.0, 420.0),
         Mode::Ism => ("info-ism", 800.0, 420.0),
         Mode::Zigbee => ("info-zigbee", 800.0, 420.0),
+        Mode::Balloon => ("info-balloon", 760.0, 420.0),
         Mode::Pager => ("info-pager", 560.0, 340.0),
         Mode::Sa => ("info-sa", 430.0, 340.0),
         Mode::Wfm | Mode::Dab | Mode::Lab => ("info", 400.0, 300.0),

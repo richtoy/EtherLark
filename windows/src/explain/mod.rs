@@ -21,6 +21,7 @@
 pub mod adsb;
 pub mod ais;
 pub mod arrow;
+pub mod balloon;
 pub mod bluetooth;
 pub mod catv;
 pub mod dab;
@@ -378,6 +379,9 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Ship (AIS)", modes: &[Mode::Ais], make: Some(ais::example) },
     Example { name: "Pager message (POCSAG)", modes: &[], make: Some(pager::pocsag_example) },
     Example { name: "Pager message (FLEX, as P2000)", modes: &[Mode::Pager], make: Some(pager::flex_example) },
+    Example { name: "Weather balloon (Vaisala RS41)", modes: &[Mode::Balloon], make: Some(balloon::rs41_example) },
+    Example { name: "Weather balloon (Graw DFM)", modes: &[], make: Some(balloon::dfm_example) },
+    Example { name: "Weather balloon (Meteomodem M10)", modes: &[], make: Some(balloon::m10_example) },
     Example { name: "Cable television (DVB-C)", modes: &[Mode::Catv], make: Some(catv::example) },
     Example { name: "Digital radio (DAB+)", modes: &[Mode::Dab], make: Some(dab::example) },
     Example { name: "Time signal (one bit a second)", modes: &[Mode::Slow], make: Some(slow::example) },
@@ -423,7 +427,7 @@ pub fn example_of(mode: Mode) -> Option<usize> {
 
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism | Mode::Zigbee)
+    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism | Mode::Zigbee | Mode::Balloon)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
@@ -438,6 +442,7 @@ pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
         Mode::Slow => slow::find(f, &l.slow),
         Mode::Ism => ism::find(f),
         Mode::Zigbee => zigbee::find(f),
+        Mode::Balloon => balloon::find(f),
         m if live(m) => arrow::look(f, l).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -453,6 +458,7 @@ pub fn nothing_found(mode: Mode) -> &'static str {
         Mode::Zigbee => "No packets were found. The frozen piece is about a second long: choose the channel of your network, switch a lamp, and freeze right after.",
         Mode::Dab => "No DAB signal was found. Tune in to a channel that plays, and freeze again.",
         Mode::Slow => "There is no line near the filter, or the frozen piece is shorter than 3 seconds. Choose a lower sample rate for longer pieces.",
+        Mode::Balloon => "No message of a weather balloon was found. Wait until the table shows one as heard now, and freeze then: each sends about once a second.",
         Mode::Catv => "No channel was found. Lock onto one in the CATV mode first, and then freeze.",
         m if live(m) => "The frozen piece is too short, or the tuned frequency is not in it. Try again in a second.",
         _ => "Nothing was found that the decoder can read. Wait until the mode shows something, and freeze right after.",

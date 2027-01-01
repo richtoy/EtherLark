@@ -16,6 +16,7 @@ The drawings are not to scale, but the sizes in them are right.
 | [Aircraft radio](#aircraft-radio) | 118-137 MHz | 57 cm | Ground plane, discone |
 | [Aircraft positions (ADS-B)](#aircraft-positions) | 1090 MHz | 6.6 cm | Small ground plane, collinear |
 | [Ships (AIS)](#ships) | 162 MHz | 44 cm | Ground plane, marine antenna |
+| [Weather balloons](#weather-balloons) | 400-406 MHz | 18 cm | Whip on a magnetic foot, ground plane |
 | [Pagers (P2000)](#pagers) | 169.65 MHz | 42 cm | Whip on a magnetic foot |
 | [Remotes, weather and tyre sensors](#remotes-sensors-and-smart-home) | 433 MHz | 17 cm | Whip on a magnetic foot |
 | [Smart home, some sensors](#remotes-sensors-and-smart-home) | 868 MHz | 8.3 cm | Whip on a magnetic foot |
@@ -133,6 +134,18 @@ beach. A telescopic rod of 44 cm is enough to try it near a harbour.
 
 ---
 
+## Weather Balloons
+
+For [weather balloons on a map](./windows-modes.md#weather-balloons), at
+400-406 MHz. They send with very little power, but from up to 35 km high, so a
+clear view of the sky matters most. Put the antenna outdoors if you can, and
+away from computer screens: some fill 403-405 MHz with interference.
+Both kinds of antenna under
+[Remotes, Sensors and Smart Home](#remotes-sensors-and-smart-home) fit, with
+rods of 18 cm; one made for 433 MHz is close enough.
+
+---
+
 ## Pagers
 
 [![Pagers: P2000 at 169.65 MHz; others at 137-174 or 430-470 MHz: Whip on a magnetic foot: Put it on steel, such as a radiator or a cake tin: the metal is its other half. Ground plane: Needs no metal under it. For a loft or outdoors.](assets/how/ant-pager.png)](assets/how/ant-pager.png)
@@ -227,7 +240,6 @@ with a low gain.
 |---|---|---|
 | Amateur radio, 2 m band, and APRS packets | 144-148 MHz | 49 cm |
 | Trams and buses (R09) | 150-170 MHz | 45 cm |
-| Weather balloons | 400-406 MHz | 18 cm |
 | Amateur radio, 70 cm band | 430-440 MHz | 17 cm |
 | LoRa in Europe | 868 MHz | 8.3 cm |
 | LoRa in North America | 915 MHz | 7.9 cm |

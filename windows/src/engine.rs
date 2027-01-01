@@ -99,7 +99,7 @@ pub enum Cmd {
     Slow(crate::slow::SlowConfig),
     /// ZIGBEE mode: channel, and how long to stay when taking all in turn.
     Zigbee(u8, Duration),
-    /// ADS-B / AIS / PAGER / ISM / ZIGBEE / SLOW: forget everything received.
+    /// ADS-B / AIS / PAGER / ISM / ZIGBEE / BALLOON / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -193,6 +193,8 @@ pub struct Status {
     pub ais: Option<crate::ais::AisStatus>,
     /// PAGER mode: the messages
     pub pager: Option<crate::pager::PagerStatus>,
+    /// BALLOON mode
+    pub balloon: Option<crate::sonde::SondeStatus>,
     /// ISM mode: what the three decoders heard
     pub ism: Option<crate::ism::IsmStatus>,
     /// ZIGBEE mode: networks, devices and packets
@@ -303,6 +305,7 @@ struct Worker {
     zb_channel: (u8, Duration),
     zb_step: usize,
     zb_since: Instant,
+    balloon: Option<crate::sonde::Receiver>,
     slow: Option<crate::slow::Receiver>,
     slow_cfg: crate::slow::SlowConfig,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
@@ -388,6 +391,7 @@ impl Worker {
             zb_channel: (crate::zigbee::ALL, Duration::from_secs(2)),
             zb_step: 0,
             zb_since: Instant::now(),
+            balloon: None,
             slow: None,
             slow_cfg: Default::default(),
             rds: None,
@@ -566,6 +570,7 @@ impl Worker {
                     self.ism = None;
                     self.zigbee = None;
                     self.slow = None;
+                    self.balloon = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.ais = None;
@@ -573,6 +578,7 @@ impl Worker {
                     st.ism = None;
                     st.zigbee = None;
                     st.slow = None;
+                    st.balloon = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -686,6 +692,9 @@ impl Worker {
                 if let Some(a) = &mut self.adsb {
                     a.set_home(h);
                 }
+                if let Some(b) = &mut self.balloon {
+                    b.set_home(h);
+                }
             }
             Cmd::DecoderReset => {
                 self.adsb = None;
@@ -694,6 +703,7 @@ impl Worker {
                 self.ism = None;
                 self.zigbee = None;
                 self.slow = None;
+                self.balloon = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.ais = None;
@@ -701,6 +711,7 @@ impl Worker {
                 st.ism = None;
                 st.zigbee = None;
                 st.slow = None;
+                st.balloon = None;
             }
             Cmd::Zigbee(channel, dwell) => {
                 if channel != self.zb_channel.0 {
@@ -1011,10 +1022,29 @@ impl Worker {
                     (self.repaint)();
                 }
             }
+            Mode::Balloon => {
+                // another place in a recording: the balloons would jump
+                if blk.jumped {
+                    self.balloon = None;
+                }
+                let home = self.adsb_home;
+                let rx = self.balloon.get_or_insert_with(|| {
+                    let mut r = crate::sonde::Receiver::new(blk.rate, center);
+                    r.set_home(home);
+                    r
+                });
+                // another part of the band: the balloons stay in the list
+                rx.tune(blk.rate, center);
+                if let Some(s) = rx.process(&blk.samples) {
+                    self.status.lock().balloon = Some(s);
+                    (self.repaint)();
+                }
+            }
             Mode::Slow => {
                 // another place in a recording: the phase doesn't go on
                 if blk.jumped {
                     self.slow = None;
+                    self.balloon = None;
                 }
                 let cfg = &self.slow_cfg;
                 if (cfg.freq as f64 - center).abs() + crate::slow::HALF_BAND < rate / 2.0 {

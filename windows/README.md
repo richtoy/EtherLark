@@ -17,6 +17,7 @@ band plans and online station lists are in the Android app only.
 | [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
 | [AIS](#ais-mode-ships) | Ships: position, speed, name and destination, on a map | RTL-SDR, HackRF, file |
+| [BALLOON](#balloon-mode-weather-balloons) | Weather balloons: position, height, temperature, humidity and wind, on a map | RTL-SDR, HackRF, file |
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
@@ -42,7 +43,7 @@ signal. **User guide** in the app's ⚙ menu opens this page.
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, ISM mode, ZIGBEE mode, SLOW mode, web receivers, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, BALLOON mode, ISM mode, ZIGBEE mode, SLOW mode, web receivers, the airband list,
 Freeze, live view and recordings in the Microscope and its modes other than WIFI, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -303,6 +304,7 @@ see the running signal at once (**Live**), in the others press **Freeze** again.
 | BT | Bluetooth LE and classic packets, from the frequency jumps to the fields of a message |
 | CATV | 256 points that carry 8 bits each, the repair, and the packets with the station list |
 | ADS-B, AIS, PAGER | Pulses or tones, bits, checksums, and the message |
+| BALLOON | Two tones, the mask or double bits, the repair, and the message with its sensors and position |
 | ISM | Pulses and their lengths, or two tones, then what the remote, sensor or smart home device says |
 | ZIGBEE | The arrow that turns by quarters, the 16 patterns of 32 chips and which one fits, and who talks to whom |
 | SLOW | A line in 300 Hz, its arrow in real time, and what a narrow filter is good for |
@@ -962,6 +964,72 @@ register of the IEEE.
 
 </details>
 
+### BALLOON mode (weather balloons)
+
+Weather services all over the world let balloons go up twice a day, so that they are high at 0 and 12 o'clock UTC. Below
+each hangs a radiosonde: a small box that measures temperature and humidity, finds its place by GPS, and
+sends it all unencrypted, about once a second, at 400 to 406 MHz. The wind follows from how the balloon drifts. At 25 to 35 km
+the balloon bursts, and the box falls down on a small parachute while it goes on sending.
+
+1. Choose **BALLOON** and press **Start**. A HackRF takes in the whole band (8 Msps). An RTL-SDR takes in a third of it: the
+   app goes through the three parts, 7 seconds each, and stays where it hears a balloon. Or choose a part yourself.
+   The mode has its own gains, and your earlier settings come back when you leave it.
+2. Each balloon appears in the table and on the map, with a line behind it in the colour of its height. A white cross
+   marks where it burst.
+3. Click one, in the table, on the map or in the spectrum, for everything that it says. The picture below shows
+   temperature and humidity against height, as meteorologists look at the air.
+4. Optional: tick **Antenna position** for the distance, and the direction and angle to look for it. It is
+   the same position as in ADS-B mode, and stays on your PC.
+
+[![BALLOON mode with made-up balloons: the map, the table, and what one of them measured](../docs/assets/windows/rfa-balloon.jpg)](../docs/assets/windows/rfa-balloon.jpg)
+
+*(The balloons in this picture are made up.)*
+
+**When?** Most go up 45 to 75 minutes before 0 and 12 UTC and are in the air for two to three hours. Some stations do so
+only once a day, or a few times a week. A balloon sends with 0.1 W or less, but nothing stands in the way once it is high: at 10 km it can be heard over
+about 350 km, at 30 km over 600 km. That needs an antenna with a clear view of the sky, best outdoors: one for the 70 cm band,
+or a wire of 18 cm. A balloon 200 km away is only a few degrees above the horizon, and indoors it can vanish altogether. So look at
+[SondeHub](https://sondehub.org), a map of what others receive, for one that is close.
+
+**Many signals, side by side, between 403 and 405 MHz?** That may be your own screen: a 4K screen on a fast DisplayPort link (8.1 Gbit/s)
+radiates just there, in lines 33 kHz apart. Keep the antenna away from the screen and its cable, or let the screen sleep while you listen
+with `--decode balloon`.
+
+| Maker and type | What the app reads |
+|---|---|
+| Vaisala RS41 | Everything, and which other instrument it carries (such as an ozone sensor). Temperature and humidity appear when its calibration data have arrived: it sends them in 51 portions, one a second. The military RS41-SGM encrypts its position and measurements |
+| Graw DFM-06, DFM-09, DFM-17 | Position, height, wind and temperature; no humidity |
+| Meteomodem M10, M20 | Position, height, wind, temperature and humidity |
+
+Other types, such as iMet, LMS6, MRZ or the older RS92, are not read. Heights are above the ellipsoid that GPS uses: in the Benelux
+about 45 m more than above the sea.
+
+<details>
+<summary><b>How the receiver works, and what was measured</b></summary>
+
+A filter bank cuts the band into channels. Several times a second the app looks where something between 2 and 20 kHz wide is sent, and
+opens a channel there. In it, three receivers look for the start pattern of each maker, at any moment and up to some kHz beside the
+frequency. Errors are repaired as far as each type allows: Reed-Solomon in the RS41, where the bytes that
+were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem types, which have only a checksum, by
+trying the least sure bits. Positions that don't fit the one before are left out.
+
+Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal-to-noise ratio in 10 kHz:
+
+| | 4 dB | 6 dB | 8 dB | 10 dB | 11 dB | 12 dB |
+|---|---|---|---|---|---|---|
+| RS41 | 0 | 15 | 20 | 20 | 20 | 20 |
+| DFM | 16 | 17 | 17 | 17 | 17 | 17 |
+| M10 | 0 | 0 | 0 | 4 | 18 | 20 |
+| M20 | 0 | 0 | 0 | 14 | 19 | 20 |
+
+It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
+same time. The M10 and M20 were only tried with simulated signals so far.
+
+The formats were worked out by radio amateurs. They were learnt from [rs1729's RS](https://github.com/rs1729/RS) (GPL-3.0), whose formulas for the
+sensors are partly by DF9DQ and stsst, and from [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx) (GPL-3.0). The code here is our own.
+
+</details>
+
 ### SLOW mode (very slow signals)
 
 For signals that take a second or minutes for one symbol: time signals, slow Morse (QRSS), WSPR, or your
@@ -1034,17 +1102,17 @@ allow only their own web page. The app then says so and doesn't insist. When a c
 tries again three times.
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|ais|pager|ism|zigbee|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|ais|pager|ism|zigbee|balloon|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|ais|pager|home|remote|sensor|ism|zigbee|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|ais|pager|home|remote|sensor|ism|zigbee|balloon|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`; `--web host:port` for slow signals; with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
 texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
 smart home and Zigbee devices are replaced unless you add `--show-addresses`. `--list` prints every packet (ships: as `!AIVDM` sentences, which other ship programs can read), or for
 sensors every transmission and the signals that no decoder knows. `ism` prints a line per device, or with
-`--list` per message, always without numbers.
+`--list` per message, always without numbers. `balloon` prints what each balloon said last, and with `--list` every position.
 For `zigbee`, `--channel 11` to `26` stays on one channel; without it the receiver visits them all.
 For `slow`, add `--freq`, and `--offset`, `--width`, `--track`, `--time` or `--capture` as on the screen.
 `--eye 4fsk --baud 1.4648 --shape gauss:0.5` adds the figures of an eye pattern (shapes `none`, `gauss:BT`, `rrc:ROLLOFF`,

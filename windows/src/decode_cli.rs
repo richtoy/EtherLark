@@ -1,7 +1,7 @@
-//! ADS-B, AIS, pager, smart home, remote control, combined (ISM), weather and tyre sensor, Zigbee and slow signal reception without a window, for tests and comparisons. Receive only.
+//! ADS-B, AIS, pager, smart home, remote control, combined (ISM), weather and tyre sensor, Zigbee, weather balloon and slow signal reception without a window, for tests and comparisons. Receive only.
 //!
 //! ```text
-//! etherlark --decode adsb|ais|pager|home|remote|sensor|ism|zigbee|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
+//! etherlark --decode adsb|ais|pager|home|remote|sensor|ism|zigbee|balloon|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
 //!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
 //!           [--record file]
 //! ```
@@ -19,6 +19,9 @@
 //! `zigbee` needs `--hackrf` (at 20 MS/s) or a file, and takes `--channel` 11 to 26; without it, all
 //! channels in turn. Its addresses are replaced by numbers, too. Of its frames, `--headers` shows nothing.
 //!
+//! `balloon` listens to the whole band (400 to 406 MHz) with a HackRF, and with an RTL-SDR to 2.2 MHz around
+//! `--freq` (401.105 MHz). `--list` prints every position. Gains: 49.6 dB, or LNA 40, VGA 24.
+//!
 //! `slow` prints the strongest line within `--capture` (5) Hz of `--freq` + `--offset` every 10 s,
 //! measured over `--time` (30) s, and the unrest of its phase in a `--width` (1) Hz filter over the
 //! last 5 minutes, with the drift taken out if `--track` is given. `--web` receives from a Web-888
@@ -32,7 +35,7 @@ use crate::app::fmt_hz;
 use crate::dsp::resampler::Channelizer;
 use crate::settings::{SourceConfig, SourceKind};
 use crate::ui::freq::parse_frequency;
-use crate::{adsb, ais, home, ism, pager, remote, sensor, slow, source, zigbee};
+use crate::{adsb, ais, home, ism, pager, remote, sensor, slow, sonde, source, zigbee};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -58,6 +61,7 @@ enum Decoder {
     Remote { offset: f64, freq: f64, rx: remote::Receiver, last: remote::RemoteStatus },
     Ism(ism::Receiver),
     Zigbee(Box<zigbee::Decoder>),
+    Balloon(sonde::Receiver),
     Sensor { offset: f64, freq: f64, rx: sensor::Receiver, last: sensor::SensorStatus },
 }
 
@@ -66,8 +70,8 @@ fn decode(args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
     let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
     let what = value("--decode").unwrap_or("");
-    if !["adsb", "ais", "pager", "home", "remote", "sensor", "ism", "zigbee", "slow"].contains(&what) {
-        return Err("--decode needs adsb, ais, pager, home, remote, sensor, ism, zigbee or slow".into());
+    if !["adsb", "ais", "pager", "home", "remote", "sensor", "ism", "zigbee", "balloon", "slow"].contains(&what) {
+        return Err("--decode needs adsb, ais, pager, home, remote, sensor, ism, zigbee, balloon or slow".into());
     }
     let is_adsb = what == "adsb";
     let is_ais = what == "ais";
@@ -81,6 +85,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     if channel != zigbee::ALL && !zigbee::CHANNELS.contains(&channel) {
         return Err("--channel needs 11 to 26".into());
     }
+    let is_balloon = what == "balloon";
     let freq = match value("--freq") {
         _ if is_zigbee => zigbee::tune(channel, 0),
         Some(f) => parse_frequency(f).ok_or("--freq: not a frequency")?,
@@ -90,6 +95,8 @@ fn decode(args: &[String]) -> Result<(), String> {
         None if is_sensor => sensor::CHANNELS[0].1,
         None if is_home => home::FREQ,
         None if is_ism => ism::BANDS[0].1,
+        None if is_balloon && flag("--hackrf") => sonde::ALL,
+        None if is_balloon => sonde::PARTS[0],
         None if is_slow => slow::PRESETS[0].1,
         None => pager::CHANNELS[0].1,
     };
@@ -105,9 +112,10 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut cfg = SourceConfig {
         kind,
         // pagers: keep the receiver's own carrier out of the channel
-        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_ais || is_home || is_remote || is_sensor || is_ism || is_zigbee { freq } else { freq - 300_000 },
+        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_ais || is_home || is_remote || is_sensor || is_ism || is_zigbee || is_balloon { freq } else { freq - 300_000 },
         sample_rate: match (kind, is_adsb || is_home || is_ism) {
             (SourceKind::HackRf, _) if is_zigbee => zigbee::RATE,
+            (SourceKind::HackRf, _) if is_balloon => sonde::RATE_ALL,
             (SourceKind::HackRf, true) => 4_000_000,
             (SourceKind::RtlSdr | SourceKind::RtlTcp, _) if is_ais => 1_024_000,
             (SourceKind::HackRf, false) if !is_remote && !is_sensor => 2_000_000,
@@ -117,10 +125,10 @@ fn decode(args: &[String]) -> Result<(), String> {
         kiwi_address: value("--web").unwrap_or("").into(),
         kiwi_agc: false,
         ppm: num("--ppm", 0.0)? as i32,
-        rtl_gain: (num("--gain", if is_adsb { 49.6 } else if is_ais { 38.6 } else { 28.0 })? * 10.0).round() as i32,
+        rtl_gain: (num("--gain", if is_adsb { 49.6 } else if is_ais { 38.6 } else if is_balloon { 49.6 } else { 28.0 })? * 10.0).round() as i32,
         hackrf_amp: flag("--amp"),
-        hackrf_lna: num("--lna", if is_home || is_ism { 24.0 } else { 32.0 })? as u32,
-        hackrf_vga: num("--vga", 30.0)? as u32,
+        hackrf_lna: num("--lna", if is_home || is_ism { 24.0 } else if is_balloon { 40.0 } else { 32.0 })? as u32,
+        hackrf_vga: num("--vga", if is_balloon { 24.0 } else { 30.0 })? as u32,
         ..Default::default()
     };
     if let Some(path) = value("--file") {
@@ -159,6 +167,8 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Remote { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
     } else if is_sensor {
         Decoder::Sensor { offset: freq as f64 - cfg.frequency as f64, freq: freq as f64, rx: Default::default(), last: Default::default() }
+    } else if is_balloon {
+        Decoder::Balloon(sonde::Receiver::new(rate, cfg.frequency as f64))
     } else if is_ism {
         Decoder::Ism(ism::Receiver::new(rate, cfg.frequency as f64))
     } else if is_zigbee {
@@ -177,7 +187,10 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Ais(rx) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_ais { "Ships" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_zigbee { "Zigbee and Thread" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism || is_zigbee { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
+    if let Decoder::Balloon(rx) = &mut dec {
+        rx.list = list.then(Vec::new);
+    }
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_ais { "Ships" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_zigbee { "Zigbee and Thread" } else if is_balloon { "Weather balloons" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism || is_zigbee || is_balloon { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -211,6 +224,12 @@ fn decode(args: &[String]) -> Result<(), String> {
                     rx.gap();
                 }
                 rx.process(x, rate, center);
+            }
+            Decoder::Balloon(rx) => {
+                rx.process(x);
+                for (t, f, r) in rx.list.iter_mut().flat_map(|l| l.drain(..)) {
+                    println!("{t:7.1} s  {:.4} MHz  {}", f / 1e6, balloon_line(&r));
+                }
             }
             Decoder::Pager { channel, rx, last } => {
                 let mut bb = Vec::new();
@@ -323,6 +342,7 @@ fn decode(args: &[String]) -> Result<(), String> {
         Decoder::Zigbee(rx) => zigbee_report(&rx.snapshot(), list, flag("--show-addresses")),
         Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
         Decoder::Ais(rx) => ais_report(&rx.status()),
+        Decoder::Balloon(rx) => balloon_report(&rx.status()),
         Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
         Decoder::Slow { .. } => {}
         Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
@@ -430,6 +450,33 @@ fn ais_report(s: &ais::AisStatus) {
             a.level_db,
             a.messages
         );
+    }
+}
+
+/// What a balloon says, in a line.
+fn balloon_line(r: &sonde::Report) -> String {
+    let or = |v: Option<f64>, digits: usize, unit: &str| v.map_or("-".into(), |v| format!("{v:.digits$} {unit}"));
+    format!(
+        "{} {:10}  {}  {}  climb {}  wind {} to {}  {}  {}",
+        r.model,
+        if r.serial.is_empty() { "?" } else { &r.serial },
+        r.time.map_or("-".into(), |t| t.format("%Y-%m-%d %H:%M:%S").to_string()),
+        r.position.map_or("no position".into(), |p| format!("{:.5} {:.5} {:.0} m", p.0, p.1, p.2)),
+        or(r.climb, 1, "m/s"),
+        or(r.speed, 1, "m/s"),
+        or(r.heading, 0, "°"),
+        or(r.measured.temperature, 1, "°C"),
+        or(r.measured.humidity, 0, "%"),
+    )
+}
+
+fn balloon_report(s: &sonde::SondeStatus) {
+    println!("{} balloons", s.sondes.len());
+    for b in &s.sondes {
+        println!("{:.4} MHz  {:4.1} dB  {} messages  {}", b.freq / 1e6, b.snr_db, b.frames, balloon_line(&b.now));
+    }
+    if !s.unknown.is_empty() {
+        println!("signals that are no balloon (yet): {} MHz", s.unknown.iter().map(|f| format!("{:.3}", f / 1e6)).collect::<Vec<_>>().join(", "));
     }
 }
 

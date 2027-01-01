@@ -44,12 +44,14 @@ pub enum Mode {
     Ism,
     /// Zigbee (Philips Hue and others) and Thread at 2.4 GHz (HackRF, 20 MS/s)
     Zigbee,
+    /// Weather balloons (radiosondes), 400 to 406 MHz
+    Balloon,
     /// Very slow signals: waterfall of down to a few mHz, phase and frequency over time
     Slow,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 19] = [
+    pub const ALL: [Mode; 20] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -68,6 +70,7 @@ impl Mode {
         Mode::Pager,
         Mode::Ism,
         Mode::Zigbee,
+        Mode::Balloon,
         Mode::Slow,
     ];
     /// Fits in the 12 to 36 kHz that a web receiver sends.
@@ -102,6 +105,7 @@ impl Mode {
             Mode::Pager => "PAGER",
             Mode::Ism => "ISM",
             Mode::Zigbee => "ZIGBEE",
+            Mode::Balloon => "BALLOON",
             Mode::Slow => "SLOW",
         }
     }
@@ -133,6 +137,7 @@ impl Mode {
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
             Mode::Ism => "Remotes, weather and tyre sensors, and smart home: everything at 433 or 868 MHz in one table, with filters",
             Mode::Zigbee => "Philips Hue and other Zigbee smart homes, and Thread: who talks to whom at 2.4 GHz (HackRF)",
+            Mode::Balloon => "Weather balloons at 400 to 406 MHz: position, height, temperature, humidity and wind, with a map",
             Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
         }
     }
@@ -149,7 +154,7 @@ impl Mode {
             Mode::Adsb => 2_400_000,
             Mode::Ais => 1_024_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
-            Mode::Ism => 2_400_000,
+            Mode::Ism | Mode::Balloon => 2_400_000,
             Mode::Slow => crate::slow::RATE as u32,
         }
     }
@@ -172,6 +177,7 @@ impl Mode {
             Mode::Pager => (7_000, 7_000),
             Mode::Ism => (1_080_000, 1_080_000),
             Mode::Zigbee => (1_000_000, 1_000_000),
+            Mode::Balloon => (10_000, 10_000),
             Mode::Slow => (150, 150),
         }
     }
@@ -193,6 +199,7 @@ impl Mode {
             Mode::Pager => 7_000,
             Mode::Ism => 1_080_000,
             Mode::Zigbee => 1_000_000,
+            Mode::Balloon => 10_000,
             Mode::Slow => 150,
         }
     }
@@ -213,7 +220,7 @@ impl Mode {
             Mode::Adsb => &[1_000_000],
             Mode::Ais => &[25_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
-            Mode::Ism => &[1_000_000],
+            Mode::Ism | Mode::Balloon => &[1_000_000],
             Mode::Zigbee => &[5_000_000],
             Mode::Slow => &[1, 10, 50, 100, 500, 1_000],
         }
@@ -235,7 +242,7 @@ impl Mode {
             Mode::Adsb => 1_000_000,
             Mode::Ais => 25_000,
             Mode::Pager => 12_500,
-            Mode::Ism => 1_000_000,
+            Mode::Ism | Mode::Balloon => 1_000_000,
             Mode::Zigbee => 5_000_000,
             Mode::Slow => 10,
         }
@@ -245,7 +252,8 @@ impl Mode {
     pub fn passband(self, width: u32) -> (f64, f64) {
         let w = width as f64;
         match self {
-            Mode::Off | Mode::Sa => (0.0, 0.0),
+            // (the balloons have marks of their own)
+            Mode::Off | Mode::Sa | Mode::Balloon => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
             | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Ism | Mode::Zigbee | Mode::Slow => (-w, w),
             Mode::Lsb => (-w, 0.0),
@@ -547,6 +555,8 @@ pub struct Settings {
     /// ISM mode
     pub ism: IsmConfig,
     pub zigbee: ZigbeeConfig,
+    /// BALLOON mode
+    pub balloon: BalloonConfig,
     /// SLOW mode
     pub slow: crate::slow::SlowConfig,
     /// The airband window
@@ -748,6 +758,31 @@ impl Default for ZigbeeConfig {
             upkeep: true,
             names: Default::default(),
             gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: true, lna: 24, vga: 20 },
+            restore: None,
+        }
+    }
+}
+
+/// Settings for the BALLOON mode, with gains of its own. The antenna's position is that of the ADS-B mode.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BalloonConfig {
+    /// middle of what is received, Hz: one of `sonde::PARTS`, or `sonde::ALL`
+    pub freq: u64,
+    /// go through the parts of the band until a balloon is heard
+    pub search: bool,
+    pub gains: Gains,
+    /// the source before entering the mode (rate, frequency, gains), put back on leaving
+    pub restore: Option<(u32, u64, Gains)>,
+}
+
+impl Default for BalloonConfig {
+    fn default() -> Self {
+        Self {
+            freq: crate::sonde::PARTS[0],
+            search: true,
+            // (nothing clips with these in the lab, and the HackRF adds the least noise of its own)
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 496, amp: true, lna: 40, vga: 24 },
             restore: None,
         }
     }
@@ -1156,6 +1191,7 @@ impl Default for Settings {
             home: HomeConfig::default(),
             ism: IsmConfig::default(),
             zigbee: ZigbeeConfig::default(),
+            balloon: BalloonConfig::default(),
             slow: Default::default(),
             airband: Default::default(),
             sa: SaConfig::default(),
