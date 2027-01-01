@@ -44,8 +44,10 @@ const VAIN_S: f64 = 20.0;
 const TRIED_S: f64 = 300.0;
 /// A balloon's channel stays open so long after its last frame.
 const KEEP_S: f64 = 40.0;
-/// No more channels than this at the same time.
-const MOST: usize = 16;
+/// No more channels than this at the same time: with a HackRF, 16 took 80 % of a fast PC's time.
+const MOST: usize = 10;
+/// The Microscope has more time, and no second turn.
+const MOST_FROZEN: usize = 32;
 /// A balloon is no longer heard after this time, and leaves the list after the other.
 pub const LOST_S: f64 = 30.0;
 const FORGET_S: f64 = 4.0 * 3600.0;
@@ -724,7 +726,7 @@ pub fn examine(rate: u32, play: impl Fn(&mut dyn FnMut(&[C32]))) -> (Bank, Vec<C
     play(&mut |b| {
         bank.push(b);
         for f in bank.look().unwrap_or_default() {
-            if places.len() < MOST && !places.iter().any(|p| (p - f.offset).abs() < 8_000.0) {
+            if places.len() < MOST_FROZEN && !places.iter().any(|p| (p - f.offset).abs() < 8_000.0) {
                 places.push(f.offset);
             }
         }
