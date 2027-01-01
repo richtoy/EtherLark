@@ -9,7 +9,7 @@ use rustfft::{Fft, FftPlanner};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-const N: usize = 1024;
+const N: usize = 4096;
 /// A line must stay so long, seconds: longer than the pause between two messages.
 const STAYS_S: f64 = 1.3;
 /// Half the width that is taken out, Hz.

@@ -265,9 +265,6 @@ struct Search {
     found: Option<(f64, Match)>,
 }
 
-/// For an iMet only every so many of a channel's samples are used.
-const THIN: usize = 3;
-
 /// Listens for an iMet.
 struct Ear {
     signal: Signal,
@@ -285,8 +282,6 @@ pub struct Channel {
     searches: Vec<Search>,
     imet: [Option<Ear>; 2],
     imet_filter: Vec<f32>,
-    /// samples to leave out before the next one that counts
-    imet_skip: usize,
     /// where the messages of the last second were
     imet_last: Vec<f64>,
     /// what came in the last seconds, believed or not, with the time and whether it had no error
@@ -329,12 +324,11 @@ impl Channel {
             middle,
             offset: middle as f64 * bank.bin(),
             searches: KINDS.into_iter().map(search).collect(),
-            imet: [Some(Ear { signal: Signal::filtered_before(rate / THIN as f64), modem: Default::default(), from: 0.0 }), None],
+            imet: [Some(Ear { signal: Signal::filtered_before(rate), modem: Default::default(), from: 0.0 }), None],
             imet_filter: bank.filter(Kind::Imet.filter().0, Kind::Imet.filter().1),
-            imet_skip: 0,
             imet_last: Vec::new(),
             imet_heard: Vec::new(),
-            notch: notch::Notch::new(rate / THIN as f64, Kind::Imet.filter().0 + 1_000.0),
+            notch: notch::Notch::new(rate, Kind::Imet.filter().0 + 1_000.0),
             dfm: Default::default(),
             since: now,
             in_spectrum: now,
@@ -396,7 +390,7 @@ impl Channel {
         if let Some(d) = wrong_by.filter(|_| self.trace.is_none()) {
             self.middle += bank.nearest(d);
             self.offset = self.middle as f64 * bank.bin();
-            self.notch = notch::Notch::new(bank.channel_rate() / THIN as f64, self.notch.reach);
+            self.notch = notch::Notch::new(bank.channel_rate(), self.notch.reach);
             self.imet[1] = None;
         }
     }
@@ -406,17 +400,12 @@ impl Channel {
         let (kind, rate) = (Kind::Imet, bank.channel_rate());
         let mut x = Vec::new();
         pieces.iter().for_each(|p| bank.channel(p, self.middle, &self.imet_filter, &mut x));
-        let count = x.len();
         if self.trace.is_some() {
             match self.kept.iter_mut().find(|k| k.0 == kind) {
                 Some(k) => k.1.extend_from_slice(&x),
                 None => self.kept.push((kind, x.clone())),
             }
         }
-        // the filter leaves 12 kHz, for which fewer samples do
-        x = x.into_iter().skip(self.imet_skip).step_by(THIN).collect();
-        self.imet_skip = (THIN - (count - self.imet_skip) % THIN) % THIN;
-        let rate = rate / THIN as f64;
         self.notch.listen(&x);
         let from = self.imet[0].as_ref().map_or(0.0, |e| e.signal.end());
         // As it came, and where there is a steady line beside it, once more without that. Both, because the whistle between
@@ -466,7 +455,7 @@ impl Channel {
                     out.push((r, self.offset + offset as f64, 10.0 * (power - 1.0).max(0.01).log10()));
                 }
                 if let Some(t) = &mut self.trace {
-                    p.times.iter_mut().for_each(|t| *t = (*t + ear.from) * THIN as f64);
+                    p.times.iter_mut().for_each(|t| *t += ear.from);
                     let fit = Match { offset, deviation: 0.0, quality: 1.0 };
                     t.push(Seen { kind, at: p.times[0], times: p.times, fit, soft: p.soft, noise, report });
                 }

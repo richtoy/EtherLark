@@ -1027,8 +1027,8 @@ Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal
 | iMet (of 42, its position and weather are separate messages) | 0 | 34 | 41 | 41 | 41 | 41 |
 
 It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
-same time. On 2 January 2027 the app received its first balloon live: an iMet-4 from Beauvechain, with an RTL-SDR and a 14 cm antenna indoors,
-up to 85 messages a minute. The M10 and M20 were only tried with simulated signals so far.
+same time. On 2 January 2027 the app received its first balloons live: an iMet-4 from Beauvechain and an RS41 from Essen, with an RTL-SDR and a 14 cm antenna indoors,
+up to 108 messages a minute. The M10 and M20 were only tried with simulated signals so far.
 
 The formats were worked out by radio amateurs. They were learnt from [rs1729's RS](https://github.com/rs1729/RS) (GPL-3.0), whose formulas for the
 sensors are partly by DF9DQ and stsst, and from [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx) (GPL-3.0). The code here is our own.
