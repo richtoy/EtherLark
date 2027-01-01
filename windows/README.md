@@ -1014,7 +1014,7 @@ frequency. Errors are repaired as far as each type allows: Reed-Solomon in the R
 were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem and InterMet types, which have only a checksum, by
 trying the least sure bits. The iMet sends a whistle on ordinary FM, like the first telephone modems (Bell 202). For it the app also takes a
 steady line of interference out of the channel, which would otherwise cover the balloon. Positions that don't fit the one before are left out,
-and an iMet appears only after a second message, since its short checksum can be right by chance.
+and an iMet appears only after a second message that agrees with the first, since its short checksum can be right by chance.
 
 Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal-to-noise ratio in 10 kHz:
 
@@ -1024,7 +1024,7 @@ Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal
 | DFM | 16 | 17 | 17 | 17 | 17 | 17 |
 | M10 | 0 | 0 | 0 | 4 | 18 | 20 |
 | M20 | 0 | 0 | 0 | 14 | 19 | 20 |
-| iMet (of 42, its position and weather are separate messages) | 0 | 22 | 41 | 41 | 41 | 41 |
+| iMet (of 42, its position and weather are separate messages) | 0 | 34 | 41 | 41 | 41 | 41 |
 
 It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
 same time. On 2 January 2027 the app received its first balloon live: an iMet-4 from Beauvechain, with an RTL-SDR and a 14 cm antenna indoors,

@@ -132,9 +132,8 @@ impl Modem {
         Some(Match { offset: mean - deviation * lean, deviation, quality: deviation * room.sqrt() / spread.sqrt() })
     }
 
-    /// The next packet, once all of it is there. `known`: a balloon was heard here before, so more errors may be repaired
-    /// without the risk of taking noise for one.
-    pub fn packet(&mut self, signal: &Signal, known: bool) -> Option<Packet> {
+    /// The next packet, once all of it is there.
+    pub fn packet(&mut self, signal: &Signal) -> Option<Packet> {
         self.at = self.at.max(self.first);
         loop {
             let fit = self.compare(self.at)?;
@@ -164,7 +163,7 @@ impl Modem {
             soft(1.005, n * CHARACTER)?;
             let good = [1.0, 0.997, 1.003].into_iter().find_map(|clock| {
                 let soft = soft(clock, n * CHARACTER)?;
-                let (bytes, repaired) = check(&soft, known)?;
+                let (bytes, repaired) = check(&soft)?;
                 let step = signal.rate() / BAUD / STEPS as f64;
                 let times = (0..soft.len()).map(|k| (from + k as f64 * STEPS as f64 * clock) * step).collect();
                 Some(Packet { bytes, repaired, times, soft })
@@ -187,7 +186,7 @@ fn bytes(soft: &[f32]) -> Vec<u8> {
 }
 
 /// The bytes of a whole packet if the checksum is right, if need be after turning some of the least sure bits round, and how many.
-pub fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
+pub fn check(soft: &[f32]) -> Option<(Vec<u8>, u32)> {
     // what a bit changes in the checksum doesn't depend on the others, so there is no need to work it out again for each try
     let error = |b: &[u8]| crc(&b[..b.len() - 2]) ^ u16::from_be_bytes([b[b.len() - 2], b[b.len() - 1]]);
     let mut b = bytes(soft);
@@ -197,9 +196,6 @@ pub fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
     let wrong = error(&b);
     if wrong == 0 {
         return Some((b, 0));
-    }
-    if !repair {
-        return None;
     }
     let mut weak: Vec<usize> = (CHARACTER..soft.len()).filter(|i| (1..9).contains(&(i % CHARACTER))).collect();
     weak.sort_by(|a, b| soft[*a].abs().total_cmp(&soft[*b].abs()));
@@ -212,6 +208,11 @@ pub fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
     let set = sets.into_iter().find(|s| (0..weak.len()).filter(|k| s >> k & 1 == 1).fold(wrong, |e, k| e ^ change[k]) == 0)?;
     (0..weak.len()).filter(|k| set >> k & 1 == 1).for_each(|k| turn(&mut b, weak[k]));
     Some((b, set.count_ones()))
+}
+
+/// Do both tell of the same things?
+pub fn alike(a: &Report, b: &Report) -> bool {
+    a.position.is_some() == b.position.is_some() && a.measured.temperature.is_some() == b.measured.temperature.is_some() && a.extra.is_some() == b.extra.is_some()
 }
 
 /// Could a balloon say this, and if it said `before` some seconds ago? The checksum is short: one in 65,000 wrong packets
@@ -227,6 +228,8 @@ pub fn likely(r: &Report, before: Option<&Report>) -> bool {
         (0..3).all(|k| near(place(r, k), place(b, k), [0.2, 0.3, 1_500.0][k]))
             && near(r.measured.temperature, b.measured.temperature, 10.0)
             && near(r.measured.pressure, b.measured.pressure, 60.0)
+            // (nearly a day apart is around midnight)
+            && r.clock.zip(b.clock).is_none_or(|(a, b)| !(120..86_280).contains(&(a - b).num_seconds().abs()))
     })
 }
 

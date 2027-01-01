@@ -444,7 +444,7 @@ impl Look<'_> {
 
     fn imet(&self, s: &Seen) -> Option<Story> {
         let n = s.soft.len() / imet::CHARACTER;
-        let p = imet::check(&s.soft, true)?;
+        let p = imet::check(&s.soft)?;
         let (bytes, repaired) = p;
         let (came, strength) = self.arrives(s);
         // the sound of the first character
@@ -513,7 +513,7 @@ impl Look<'_> {
                 ),
                 curious: vec![
                     "It sends no serial number, no date and no speed. The app works the speed out from how the position changes, and tells two balloons apart by their frequencies.".into(),
-                    "Once a balloon has been heard, the app tries to repair a message that doesn't fit by turning up to three of its seven least sure bits round.".into(),
+                    "The app tries to repair a message that doesn't fit by turning up to three of its seven least sure bits round. It believes the result only if it agrees with another message.".into(),
                     source("windows/src/sonde/imet.rs", "check"),
                 ],
             },

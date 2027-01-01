@@ -289,8 +289,8 @@ pub struct Channel {
     imet_skip: usize,
     /// where the messages of the last second were
     imet_last: Vec<f64>,
-    /// the last message of each kind that arrived without an error, and when
-    imet_clean: [Option<(f64, Report)>; 3],
+    /// what came in the last seconds, believed or not, with the time and whether it had no error
+    imet_heard: Vec<(f64, bool, Report)>,
     notch: notch::Notch,
     dfm: dfm::Collector,
     /// seconds
@@ -333,7 +333,7 @@ impl Channel {
             imet_filter: bank.filter(Kind::Imet.filter().0, Kind::Imet.filter().1),
             imet_skip: 0,
             imet_last: Vec::new(),
-            imet_clean: Default::default(),
+            imet_heard: Vec::new(),
             notch: notch::Notch::new(rate / THIN as f64, Kind::Imet.filter().0 + 1_000.0),
             dfm: Default::default(),
             since: now,
@@ -430,7 +430,7 @@ impl Channel {
         for ear in self.imet.iter_mut().flatten() {
             ear.signal.push(&x, (HISTORY_S * rate) as usize);
             ear.modem.listen(&ear.signal);
-            while let Some(mut p) = ear.modem.packet(&ear.signal, self.last_frame.is_some()) {
+            while let Some(mut p) = ear.modem.packet(&ear.signal) {
                 let (start, len) = (p.times[0], p.times.len() as f64 * rate / imet::BAUD);
                 let bits = rate / imet::BAUD * 3.0;
                 if self.imet_last.iter().any(|l| (l - start - ear.from).abs() < bits) {
@@ -438,19 +438,20 @@ impl Channel {
                 }
                 let report = imet::read(&p.bytes);
                 if let Some(r) = &report {
-                    let kind = if r.extra.is_some() { 2 } else { r.measured.temperature.is_some() as usize };
-                    let recent = |c: &Option<(f64, Report)>| c.as_ref().filter(|c| now - c.0 < KEEP_S).map(|c| c.1.clone());
-                    let likely = imet::likely(r, recent(&self.imet_clean[kind]).as_ref());
-                    // after an error was repaired, there must be another one to compare with
-                    if p.repaired > 0 && (!likely || recent(&self.imet_clean[kind]).is_none()) {
+                    if !imet::likely(r, None) {
                         continue;
                     }
-                    // a first message can be chance, two can't (in the Microscope there may be only one)
-                    let second = self.imet_clean.iter().flatten().any(|c| now - c.0 < 10.0);
-                    if p.repaired == 0 {
-                        self.imet_clean[kind] = Some((now, r.clone()));
+                    self.imet_heard.retain(|h| now - h.0 < KEEP_S);
+                    // A single message can be chance, above all after a repair. Two that fit together can't. (In the Microscope there
+                    // may be only one.)
+                    let fits = r.extra.is_none() && self.imet_heard.iter().any(|h| imet::alike(&h.2, r) && imet::likely(r, Some(&h.2)));
+                    let clean = p.repaired == 0;
+                    let another = self.imet_heard.iter().any(|h| imet::alike(&h.2, r));
+                    let believed = fits || clean && !another && (self.last_frame.is_some() || self.trace.is_some() || self.imet_heard.iter().any(|h| h.1 && now - h.0 < 10.0));
+                    if r.extra.is_none() {
+                        self.imet_heard.push((now, clean, r.clone()));
                     }
-                    if !likely || self.last_frame.is_none() && !second && self.trace.is_none() {
+                    if !(believed || clean && r.extra.is_some() && self.last_frame.is_some()) {
                         continue;
                     }
                 }
