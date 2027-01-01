@@ -1011,8 +1011,9 @@ about 45 m more than above the sea. Only the iMet gives its height above the sea
 A filter bank cuts the band into channels. Several times a second the app looks where something between 2 and 20 kHz wide is sent, and
 opens a channel there. In it, three receivers look for the start pattern of each maker, at any moment and up to some kHz beside the
 frequency. Errors are repaired as far as each type allows: Reed-Solomon in the RS41, where the bytes that
-were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem types, which have only a checksum, by
-trying the least sure bits. Positions that don't fit the one before are left out.
+were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem and InterMet types, which have only a checksum, by
+trying the least sure bits. The iMet sends a whistle on ordinary FM, like the first telephone modems (Bell 202). For it the app also takes a
+steady line of interference out of the channel, which would otherwise cover the balloon. Positions that don't fit the one before are left out.
 
 Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal-to-noise ratio in 10 kHz:
 
@@ -1022,7 +1023,7 @@ Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal
 | DFM | 16 | 17 | 17 | 17 | 17 | 17 |
 | M10 | 0 | 0 | 0 | 4 | 18 | 20 |
 | M20 | 0 | 0 | 0 | 14 | 19 | 20 |
-| iMet (of 42) | IMETROW |
+| iMet (of 42, its position and weather are separate messages) | 0 | 31 | 42 | 42 | 42 | 42 |
 
 It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
 same time. The M10 and M20 were only tried with simulated signals so far.

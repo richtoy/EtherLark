@@ -1000,7 +1000,9 @@ pub mod tests {
     #[ignore]
     fn sensitivity() {
         let rate = 512e3;
-        for what in ["RS41", "DFM", "M10", "M20", "iMet"] {
+        // `SONDE_KIND`: only one of them
+        let only = std::env::var("SONDE_KIND").unwrap_or_default();
+        for what in ["RS41", "DFM", "M10", "M20", "iMet"].into_iter().filter(|k| only.is_empty() || *k == only) {
             let n = |snr: i32| receive(&sky(rate, 21.0, &[(what, 90_000.0, snr as f64)], 11), rate as u32).1.len();
             println!("{what:5} {}", (3..=15).map(|s| format!("{s} dB: {}", n(s))).collect::<Vec<_>>().join("  "));
         }
