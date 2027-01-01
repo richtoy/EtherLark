@@ -49,6 +49,15 @@ impl Signal {
         }
     }
 
+    /// For a signal that was filtered before.
+    pub fn filtered_before(rate: f64) -> Self {
+        Self { filter: DecimFirC::new(vec![1.0], 1), ..Self::with(rate, rate / 4.0, rate / 8.0) }
+    }
+
+    pub fn rate(&self) -> f64 {
+        self.rate
+    }
+
     /// Demodulates a block and keeps `history` samples from before it.
     pub fn push(&mut self, iq: &[C32], history: usize) {
         let drop = (self.sum.len() - 1).saturating_sub(history);
@@ -115,22 +124,24 @@ impl Signal {
 
     /// How well the symbols from `t` follow `pattern` (+1 / -1, 0 = any).
     pub fn compare(&self, t: f64, len: f64, pattern: &[i8]) -> Match {
-        // Least squares fit of  symbol = offset + deviation * pattern.  The patterns have as many
-        // +1 as -1, so offset and deviation don't influence each other.
-        let (mut n, mut s, mut sp, mut ss) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        // Least squares fit of  symbol = offset + deviation * pattern
+        let (mut n, mut s, mut p1, mut sp, mut ss) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
         for (k, &p) in pattern.iter().enumerate() {
             if p != 0 {
                 let y = self.symbol(t + k as f64 * len, len);
                 n += 1.0;
                 s += y;
+                p1 += p as f32;
                 sp += y * p as f32;
                 ss += y * y;
             }
         }
-        let offset = s / n;
-        let spread = (ss / n - offset * offset).max(1e-9);
-        let deviation = sp / n;
-        Match { offset, deviation, quality: deviation.abs() / spread.sqrt() }
+        // (most patterns have as many +1 as -1: then `p1` is 0)
+        let (mean, lean) = (s / n, p1 / n);
+        let spread = (ss / n - mean * mean).max(1e-9);
+        let room = (1.0 - lean * lean).max(1e-6);
+        let deviation = (sp / n - mean * lean) / room;
+        Match { offset: mean - deviation * lean, deviation, quality: deviation.abs() * room.sqrt() / spread.sqrt() }
     }
 
     /// Moves `t` by up to half a symbol to where the pattern fits best.

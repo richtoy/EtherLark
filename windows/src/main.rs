@@ -53,6 +53,7 @@ mod receivers;
 mod sensor;
 mod settings;
 mod slow;
+mod sonde;
 mod source;
 mod ui;
 mod wifi_survey;
