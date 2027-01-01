@@ -147,6 +147,11 @@ impl MpxDemodulator {
         20.0 * self.pilot_level.max(1e-6).log10()
     }
 
+    /// How many seconds the sound lags behind the MPX.
+    pub fn sound_delay(&self) -> f64 {
+        self.sum_fir.delay() as f64 / self.input_rate
+    }
+
     pub fn pll_freq_hz(&self) -> f64 {
         self.pll_freq * self.input_rate
     }
@@ -233,6 +238,17 @@ impl MpxDemodulator {
     }
 }
 
+/// FM-modulates an MPX signal at 192 kHz, for the tests and the Microscope's example.
+pub fn fm_modulate(mpx: &[f32]) -> Vec<C32> {
+    let mut ph = 0f64;
+    mpx.iter()
+        .map(|&m| {
+            ph += 2.0 * PI * (m as f64 * MAX_DEVIATION_HZ) / MPX_RATE as f64;
+            C32::new(ph.cos() as f32, ph.sin() as f32)
+        })
+        .collect()
+}
+
 /// Measures how a phase-locked loop answers a small phase step, to pin its gains in tests.
 #[cfg(test)]
 pub(crate) mod loop_test {
@@ -286,17 +302,6 @@ mod tests {
         let rest = *error.last().unwrap();
         let step: Vec<f64> = error.iter().map(|e| (e - rest) / 0.05).collect();
         super::loop_test::check(&step, 0.001, 4.0);
-    }
-
-    /// FM-modulates an MPX signal at 192 kHz.
-    pub fn fm_modulate(mpx: &[f32]) -> Vec<C32> {
-        let mut ph = 0f64;
-        mpx.iter()
-            .map(|&m| {
-                ph += 2.0 * PI * (m as f64 * MAX_DEVIATION_HZ) / MPX_RATE as f64;
-                C32::new(ph.cos() as f32, ph.sin() as f32)
-            })
-            .collect()
     }
 
     #[test]

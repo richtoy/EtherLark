@@ -27,6 +27,7 @@ use crate::dsp::demod::Demod;
 use crate::dsp::lab::{LabAnalyzer, LabParams, LabStatus};
 use crate::dsp::resampler::Channelizer;
 use crate::dsp::spectrum::SpectrumProcessor;
+use crate::freeze::{Ring, Tuning};
 use crate::rds::{RdsDecoder, RdsStation};
 use crate::settings::{FileFormat, Mode, SourceConfig};
 use crate::source::{self, IqBlock, Source, file::Playback};
@@ -208,6 +209,8 @@ pub struct Status {
 pub struct Engine {
     pub tx: Sender<Cmd>,
     pub status: Arc<Mutex<Status>>,
+    /// the last moments of the signal, for the Microscope
+    pub ring: Arc<Mutex<Ring>>,
 }
 
 impl Engine {
@@ -217,14 +220,17 @@ impl Engine {
         let (tx, rx) = bounded::<Cmd>(256);
         let status = Arc::new(Mutex::new(Status::default()));
         let st = status.clone();
+        let ring = Arc::new(Mutex::new(Ring::default()));
+        let kept = ring.clone();
         std::thread::Builder::new()
             .name("engine".into())
             .spawn(move || {
                 let mut w = Worker::new(rx, st, audio, Box::new(repaint));
+                w.ring = kept;
                 w.run();
             })
             .expect("engine thread");
-        Engine { tx, status }
+        Engine { tx, status, ring }
     }
     pub fn send(&self, c: Cmd) {
         let _ = self.tx.send(c);
@@ -248,6 +254,8 @@ struct Worker {
     status: Arc<Mutex<Status>>,
     audio: Arc<AudioShared>,
     repaint: Box<dyn Fn() + Send>,
+    /// see [`Engine::ring`]
+    ring: Arc<Mutex<Ring>>,
     /// The running SDR/file/network source, as a trait object (see source/mod.rs).
     source: Option<Box<dyn Source>>,
     /// Receiving end of the source's IQ channel. Disconnected = the source died.
@@ -332,6 +340,7 @@ impl Worker {
             status,
             audio,
             repaint,
+            ring: Default::default(),
             source: None,
             iq_rx: None,
             cfg: SourceConfig::default(),
@@ -427,6 +436,7 @@ impl Worker {
                             let _ = iq_rx.try_recv();
                         }
                         self.status.lock().overflow_blocks += 1;
+                        self.ring.lock().clear();
                     }
                     self.process(blk);
                 }
@@ -461,6 +471,7 @@ impl Worker {
         match cmd {
             Cmd::Start(cfg) => {
                 self.stop_source();
+                self.ring.lock().clear();
                 self.cfg = cfg.clone();
                 self.asked_frequency = cfg.frequency;
                 match source::open(&cfg) {
@@ -707,6 +718,16 @@ impl Worker {
         st.fm = FmStats::default();
     }
 
+    /// Hands a block's raw bytes to the ring from which the Microscope takes them.
+    fn keep(&mut self, blk: &mut IqBlock, center: f64) {
+        let Some(format) = self.source.as_ref().map(|s| s.raw_format()) else { return };
+        let mut ring = self.ring.lock();
+        if blk.jumped {
+            ring.clear();
+        }
+        ring.push(std::mem::take(&mut blk.raw), Tuning { format, center, rate: blk.rate });
+    }
+
     /// Processes one block of IQ: spectrum, recording, demodulation, statistics.
     fn process(&mut self, mut blk: IqBlock) {
         let t0 = Instant::now();
@@ -740,6 +761,7 @@ impl Worker {
         // ---- CATV mode: the controller sweeps / captures and may own the tuning
         if self.demod_params.mode == Mode::Catv {
             if self.process_catv(&mut blk) {
+                self.keep(&mut blk, center);
                 self.load_acc += t0.elapsed().as_secs_f64();
                 self.time_acc += n as f64 / rate;
                 return;
@@ -832,6 +854,9 @@ impl Worker {
                 self.finish_recording();
             }
         }
+
+        // ---- what the Microscope can freeze: the raw bytes, which nothing here needs any more
+        self.keep(&mut blk, center);
 
         // ---- demodulation
         // clone the small params struct so `self` can be borrowed mutably below

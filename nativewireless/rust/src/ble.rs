@@ -29,7 +29,7 @@ pub const TUNE_OFFSET: u64 = 5_000_000;
 const SPS: usize = 4;
 const RATE: f64 = 4e6;
 /// Advertising access address, as sent (LSB first), preceded by the 0xAA preamble.
-const ACCESS_ADDRESS: u32 = 0x8E89_BED6;
+pub(crate) const ACCESS_ADDRESS: u32 = 0x8E89_BED6;
 const SYNC_BITS: u64 = 0xAA | ((ACCESS_ADDRESS as u64) << 8);
 /// Preamble + access address.
 const SYNC_LEN: usize = 40;
@@ -69,6 +69,8 @@ pub struct BlePacket {
     pub rssi_db: f32,
     /// frequency error of the transmitter (plus the HackRF's), Hz
     pub cfo_hz: f32,
+    /// how it was read, if [`BleReceiver::explain`] asked for that
+    pub trace: Option<Box<BleTrace>>,
 }
 
 impl BlePacket {
@@ -80,8 +82,35 @@ impl BlePacket {
     }
 }
 
+/// What the decoder saw of one packet, for the Windows app's Microscope: see
+/// [`BleReceiver::explain`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BleTrace {
+    /// the filtered signal, 4 samples per bit, from [`BleTrace::LEAD`] samples before the packet
+    pub z: Vec<C32>,
+    /// frequency at each of these samples, Hz from the channel's middle (over one bit)
+    pub hz: Vec<f32>,
+    /// likeness to the known start (1 = perfect) for each possible end of it, 4 per bit, and which
+    /// of them it is
+    pub match_at: Vec<f32>,
+    pub matched: usize,
+    /// for each bit after the known start, how clear it is; positive for a 1
+    pub soft: Vec<f32>,
+    /// header, contents and checksum as sent (whitened), and as they are meant
+    pub air: Vec<u8>,
+    pub bytes: Vec<u8>,
+    /// bits that were turned round to make the checksum fit
+    pub repaired: Vec<usize>,
+}
+impl BleTrace {
+    /// Samples before and after the packet: 6 bits' worth (the receiver keeps 8 before it).
+    pub const LEAD: usize = 6 * SPS;
+}
+
 pub struct BleReceiver {
     pub channel: u8,
+    /// give a trace along with every packet; false in normal use
+    explain: bool,
     taps: [f32; FIR_TAPS],
     /// filter history, real and imaginary parts, written twice so that the last [`FIR_TAPS`]
     /// samples are always one slice
@@ -215,6 +244,7 @@ impl BleReceiver {
         let sync: Vec<f32> = (0..SYNC_LEN).map(|j| sign(SYNC_BITS, j)).collect();
         Self {
             channel,
+            explain: false,
             taps,
             hist_re: [0.0; 2 * FIR_TAPS],
             hist_im: [0.0; 2 * FIR_TAPS],
@@ -231,6 +261,31 @@ impl BleReceiver {
             noise: 0.0,
             t: 0,
         }
+    }
+
+    /// From now on, packets come with what the decoder saw of them. They stay the same otherwise.
+    pub fn explain(&mut self) {
+        self.explain = true;
+    }
+
+    /// The trace of a packet whose access address ends at sample `n`. `corr` is the likeness to
+    /// the known start for the samples from `n0` on.
+    fn trace(&self, n: usize, corr: &[f32], n0: usize) -> BleTrace {
+        let mut t = BleTrace::default();
+        if self.decode(n, Some(&mut t)).is_none() {
+            return t;
+        }
+        let from = n - SYNC_LEN * SPS - BleTrace::LEAD;
+        let to = (n + t.soft.len() * SPS + BleTrace::LEAD).min(self.z.len());
+        t.z = self.z[from..to].to_vec();
+        t.hz = (from..to)
+            .map(|i| (self.z[i] * self.z[i - SPS].conj()).arg() / SPS as f32)
+            .map(|step| step * RATE as f32 / std::f32::consts::TAU)
+            .collect();
+        let first = (n - n0).saturating_sub(SYNC_LEN * SPS / 2);
+        t.matched = n - n0 - first;
+        t.match_at = corr[first..(n - n0 + SYNC_LEN * SPS / 2).min(corr.len())].to_vec();
+        t
     }
 
     /// Noise floor in the packet filter's 1.3 MHz, dBFS.
@@ -339,21 +394,26 @@ impl BleReceiver {
             let best = (n..last)
                 .max_by(|&a, &b| corr[a - n0].total_cmp(&corr[b - n0]))
                 .unwrap_or(n);
-            let mut pkt = self.decode(best);
+            let mut pkt = self.decode(best, None);
+            let mut at = best;
             if !pkt.as_ref().is_some_and(|p| p.crc_ok) {
                 for m in [best - 1, best + 1] {
-                    if let Some(p) = self.decode(m).filter(|p| p.crc_ok) {
-                        pkt = Some(p);
+                    if let Some(p) = self.decode(m, None).filter(|p| p.crc_ok) {
+                        (pkt, at) = (Some(p), m);
                         break;
                     }
                 }
             }
             n = best + SPS;
-            if let Some(p) = pkt {
+            if let Some(mut p) = pkt {
+                let certain = p.crc_ok || self.sync_errors(best) <= 1;
+                if certain && self.explain {
+                    p.trace = Some(Box::new(self.trace(at, &corr, n0)));
+                }
                 if p.crc_ok {
                     n = best + (2 + p.payload.len() + 3) * 8 * SPS;
                     out.push(p);
-                } else if self.sync_errors(best) <= 1 {
+                } else if certain {
                     // certainly a packet; a stronger one may start inside it, so go on from here
                     out.push(p);
                 }
@@ -399,8 +459,9 @@ impl BleReceiver {
         coarse + turn(32, coarse)
     }
 
-    /// Decodes the packet whose access address ends at sample `n` (a bit edge).
-    fn decode(&self, n: usize) -> Option<BlePacket> {
+    /// Decodes the packet whose access address ends at sample `n` (a bit edge). `trace` is only
+    /// written to.
+    fn decode(&self, n: usize, trace: Option<&mut BleTrace>) -> Option<BlePacket> {
         let step = self.frequency_error(n);
         let bits = BitReader {
             z: &self.z,
@@ -408,6 +469,7 @@ impl BleReceiver {
             edge: n,
             step,
         };
+        // how certain each bit is
         let mut soft: Vec<f32> = Vec::with_capacity(400);
         let mut air: Vec<u8> = Vec::with_capacity(48);
         let read = |count: usize, air: &mut Vec<u8>, soft: &mut Vec<f32>| {
@@ -462,6 +524,20 @@ impl BleReceiver {
                 }
             }
         }
+        if let Some(t) = trace {
+            let bit = |of: &[u8], i: usize| of[i / 8] >> (i % 8) & 1 == 1;
+            t.soft = soft
+                .iter()
+                .enumerate()
+                .map(|(i, &m)| if bit(&air, i) { m } else { -m })
+                .collect();
+            let read = unwhiten(&air);
+            t.repaired = (0..soft.len())
+                .filter(|&i| bit(&read, i) != bit(&bytes, i))
+                .collect();
+            t.air.clone_from(&air);
+            t.bytes.clone_from(&bytes);
+        }
         let span = &self.z[n - SYNC_LEN * SPS..n + soft.len() * SPS];
         let power = span.iter().map(|z| z.norm_sqr()).sum::<f32>() / span.len() as f32;
         Some(BlePacket {
@@ -473,6 +549,7 @@ impl BleReceiver {
             fixed,
             rssi_db: 10.0 * power.max(1e-20).log10(),
             cfo_hz: step * RATE as f32 / std::f32::consts::TAU,
+            trace: None,
         })
     }
 }
@@ -798,6 +875,7 @@ pub fn fmt_addr(a: &[u8; 6]) -> String {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    pub use crate::example::{adv_pdu, ble_signal};
 
     /// Nordic's published byte-wise whitening, for cross-checking [`Whitener`].
     fn nordic_whiten(data: &mut [u8], ch: u8) {
@@ -865,89 +943,6 @@ pub mod tests {
         }
     }
 
-    pub fn adv_pdu(addr: [u8; 6], name: &str) -> Vec<u8> {
-        let mut payload: Vec<u8> = addr.iter().rev().copied().collect();
-        payload.extend_from_slice(&[2, 0x01, 0x06]);
-        payload.push(name.len() as u8 + 1);
-        payload.push(0x09);
-        payload.extend_from_slice(name.as_bytes());
-        payload.extend_from_slice(&[5, 0xFF, 0xE5, 0x02, 0x01, 0x02]); // Espressif
-        let mut pdu = vec![0x40, payload.len() as u8]; // ADV_IND, TxAdd random
-        pdu.extend(payload);
-        pdu
-    }
-
-    /// GFSK (BT 0.5, h 0.5) packet at 20 MS/s, placed at +5 MHz (hardware tuned 5 MHz low).
-    pub fn ble_signal(pdu: &[u8], ch: u8, cfo_hz: f64, snr_db: f64, seed: u64) -> Vec<C32> {
-        let mut bits: Vec<u8> = (0..8).map(|k| (0xAAu8 >> k) & 1).collect();
-        bits.extend((0..32).map(|k| ((ACCESS_ADDRESS >> k) & 1) as u8));
-        let mut w = Whitener::new(ch);
-        let crc = crc24(pdu);
-        for &b in pdu.iter().chain(crc.iter()) {
-            let wb = w.byte(b);
-            bits.extend((0..8).map(|k| (wb >> k) & 1));
-        }
-        let sps = 20usize;
-        let lead = 4000;
-        let n = lead + bits.len() * sps + 4000;
-        // NRZ
-        let mut nrz = vec![0f64; n];
-        for (i, &b) in bits.iter().enumerate() {
-            for k in 0..sps {
-                nrz[lead + i * sps + k] = if b == 1 { 1.0 } else { -1.0 };
-            }
-        }
-        // Gaussian filter BT = 0.5
-        let bt = 0.5;
-        let sigma = (2f64.ln()).sqrt() / (std::f64::consts::TAU * bt) * sps as f64;
-        let half = (3.0 * sigma) as i64;
-        let g: Vec<f64> = (-half..=half)
-            .map(|k| (-(k as f64).powi(2) / (2.0 * sigma * sigma)).exp())
-            .collect();
-        let gs: f64 = g.iter().sum();
-        let mut ph = 0.0f64;
-        let mut rng = seed;
-        let mut noise = || {
-            rng = rng
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let u1 = ((rng >> 11) as f64 / (1u64 << 53) as f64).max(1e-12);
-            rng = rng
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let u2 = (rng >> 11) as f64 / (1u64 << 53) as f64;
-            let r = (-2.0 * u1.ln()).sqrt();
-            (
-                r * (std::f64::consts::TAU * u2).cos(),
-                r * (std::f64::consts::TAU * u2).sin(),
-            )
-        };
-        let amp = 0.3;
-        let sig = amp * 10f64.powf(-snr_db / 20.0) / std::f64::consts::SQRT_2;
-        let mut out = Vec::with_capacity(n);
-        for t in 0..n {
-            let mut f = 0.0;
-            for (j, gk) in g.iter().enumerate() {
-                let idx = t as i64 + j as i64 - half;
-                if idx >= 0 && (idx as usize) < n {
-                    f += nrz[idx as usize] * gk;
-                }
-            }
-            f /= gs;
-            let on = t >= lead && t < lead + bits.len() * sps;
-            ph += std::f64::consts::TAU * (250_000.0 * f + 5e6 + cfo_hz) / 20e6;
-            let mut v = if on {
-                C32::new((amp * ph.cos()) as f32, (amp * ph.sin()) as f32)
-            } else {
-                C32::new(0.0, 0.0)
-            };
-            let (a, b) = noise();
-            v += C32::new((a * sig) as f32, (b * sig) as f32);
-            out.push(v);
-        }
-        out
-    }
-
     fn run(x: &[C32], ch: u8) -> Vec<BlePacket> {
         let mut rx = BleReceiver::new(ch);
         let mut out = Vec::new();
@@ -977,6 +972,32 @@ pub mod tests {
         assert!((p.cfo_hz - 30_000.0).abs() < 15_000.0, "cfo {}", p.cfo_hz);
     }
 
+    /// Looking inside doesn't change what is found, and every packet has its trace.
+    #[test]
+    fn explaining_changes_nothing() {
+        for (snr, seed) in [(20.0, 3), (5.0, 4), (3.0, 5), (2.0, 6)] {
+            let pdu = adv_pdu([0xC0, 1, 2, 3, 4, 5], "Kitchen scale");
+            let x = ble_signal(&pdu, 38, -40_000.0, snr, seed);
+            let plain = run(&x, 38);
+            let mut rx = BleReceiver::new(38);
+            rx.explain();
+            let mut out = Vec::new();
+            for blk in x.chunks(131_072).chain([&[C32::new(0.0, 0.0); 40_000][..]]) {
+                rx.process(blk, &mut out);
+            }
+            assert_eq!(plain.len(), out.len());
+            for (p, mut q) in plain.iter().zip(out) {
+                let t = q.trace.take().unwrap();
+                assert_eq!(format!("{p:?}"), format!("{q:?}"));
+                assert_eq!(t.bytes[2..t.bytes.len() - 3], p.payload);
+                assert_eq!(t.repaired.len(), p.fixed as usize);
+                assert_eq!(t.soft.len(), 8 * t.air.len());
+                let top = t.match_at.iter().copied().fold(0.0, f32::max);
+                assert!(t.match_at[t.matched] > 0.8 * top);
+            }
+        }
+    }
+
     #[test]
     fn says_what_a_device_is() {
         let adv = |kind: u8, payload: &[u8]| {
@@ -989,6 +1010,7 @@ pub mod tests {
                 fixed: 0,
                 rssi_db: 0.0,
                 cfo_hz: 0.0,
+                trace: None,
             })
         };
         let a = adv(0, &[1, 2, 3, 4, 5, 6, 5, 0xFF, 0x4C, 0, 0x12, 0]);

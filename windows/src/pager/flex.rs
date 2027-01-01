@@ -34,9 +34,9 @@ use std::collections::HashMap;
 /// First symbols are always at this speed.
 const SYNC_BAUD: f64 = 1600.0;
 /// Fixed half of the A pattern; the other half says how the rest of the frame is sent.
-const A_FIXED: u32 = 0x5939;
+pub const A_FIXED: u32 = 0x5939;
 /// (code, symbols per second, levels) with 1 = the higher frequency
-const SPEEDS: [(u16, u32, u32); 5] =
+pub const SPEEDS: [(u16, u32, u32); 5] =
     [(0x78F3, 1600, 2), (0x84E7, 3200, 2), (0x4F97, 1600, 4), (0x215F, 3200, 4), (0xB383, 3200, 4)];
 /// Symbols from the start of A to the frame information word, and to sync 2.
 const TO_FIW: f64 = 80.0;
@@ -77,7 +77,32 @@ struct Pending {
     frame: u8,
 }
 
+/// A frame with everything that was read from it, for the Microscope. Positions in samples.
+#[derive(Clone, Debug)]
+pub struct Seen {
+    /// where the first block begins, and where the frame ends
+    pub data: f64,
+    pub end: f64,
+    /// samples per symbol of the blocks
+    pub len: f64,
+    pub levels: u32,
+    pub fit: Match,
+    pub cycle: u8,
+    pub frame: u8,
+    /// for each phase in use: its number, and its words as received and after the repair
+    pub phases: Vec<(u8, [u32; 88], [Option<u32>; 88])>,
+}
+
+impl Seen {
+    /// Where "A" begins, after the first 32 symbols.
+    pub fn start(&self) -> f64 {
+        self.data - SYNC2_S * RATE - TO_SYNC2 * RATE / SYNC_BAUD
+    }
+}
+
 pub struct Decoder {
+    /// Every frame, for the Microscope. None = not wanted.
+    pub trace: Option<Vec<Seen>>,
     sync: Vec<i8>,
     code: Vec<i8>,
     /// next position to look for a frame start
@@ -100,6 +125,7 @@ impl Decoder {
         sync.extend(vec![0; 16]);
         sync.extend(half(!A_FIXED & 0xFFFF));
         Self {
+            trace: None,
             sync,
             code: Vec::new(),
             at: 0.0,
@@ -221,12 +247,17 @@ impl Decoder {
         self.network.levels = p.levels;
         self.network.frames += 1;
         let stamp = p.end / RATE;
+        if let Some(t) = &mut self.trace {
+            let (data, end, levels, fit) = (p.data, p.end, p.levels, p.fit);
+            t.push(Seen { data, end, len, levels, fit, cycle: p.cycle, frame: p.frame, phases: Vec::new() });
+        }
         self.groups.retain(|_, g| stamp - g.0 < 300.0);
         for (phase, w) in words.iter().enumerate() {
             if (phase % 2 == 1 && p.levels == 2) || (phase >= 2 && p.baud < 2000.0) {
                 continue;
             }
             let mut repaired = 0;
+            let raw = *w;
             let w = w.map(|w| match repair(w) {
                 Some((w, n)) => {
                     repaired += n;
@@ -239,6 +270,9 @@ impl Decoder {
                 }
             });
             self.network.words += 88;
+            if let Some(f) = self.trace.as_mut().and_then(|t| t.last_mut()) {
+                f.phases.push((phase as u8, raw, w));
+            }
             self.phase(&w, phase as u8, p, stamp, out);
         }
         // a text whose end never came: show what there is
@@ -441,108 +475,8 @@ fn digit(v: u32) -> char {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::pager::fsk::tests::modulate;
-
-    fn word(info: u32) -> u32 {
-        bch::encode(info.reverse_bits() >> 11).reverse_bits()
-    }
-    /// Fills in the lowest four bits so that the word adds up to 15.
-    fn summed(w: u32) -> u32 {
-        let s: u32 = (1..6).map(|i| w >> (4 * i) & 0xF).sum();
-        w | (0xF - (s & 0xF))
-    }
-
-    /// A text message body: header, signature, characters.
-    fn text_words(text: &str, piece: u32, more: bool, number: u32) -> Vec<u32> {
-        let mut c: Vec<u32> = text.bytes().map(|b| b as u32).collect();
-        if piece == 3 {
-            c.insert(0, !c.iter().sum::<u32>() & 0x7F);
-        }
-        while c.len() % 3 != 0 {
-            c.push(3);
-        }
-        let mut w = vec![(more as u32) << 10 | piece << 11 | number << 13];
-        w.extend(c.chunks(3).map(|c| c[0] | c[1] << 7 | c[2] << 14));
-        let sum: u32 = w.iter().map(|x| (x & 0xFF) + (x >> 8 & 0xFF) + (x >> 16)).sum();
-        w[0] |= !sum & 0x3FF;
-        w
-    }
-
-    /// What unused words hold: 0 and all ones in turn, which keeps the signal alternating.
-    pub fn filling() -> Vec<u32> {
-        (0..88).map(|k| if k % 2 == 0 { 0 } else { 0x1F_FFFF }).collect()
-    }
-
-    /// Puts (address words, vector type, extra vector bits, body) into the 88 words of a phase.
-    fn layout(items: &[(Vec<u32>, u32, u32, Vec<u32>)]) -> Vec<u32> {
-        let slots: usize = items.iter().map(|i| i.0.len()).sum();
-        let first = 3; // block information, date, time
-        let vectors = first + slots;
-        let mut next = vectors + slots;
-        let mut w = filling();
-        w[0] = summed((first as u32 - 1) << 8 | (vectors as u32) << 10);
-        w[1] = summed(1 << 4 | ((2026 - 1994) & 31) << 7 | 28 << 12 | 12 << 17);
-        w[2] = summed(2 << 4 | 13 << 7 | 37 << 12 | 4 << 18);
-        let mut i = first;
-        for (address, kind, extra, body) in items {
-            w[i..i + address.len()].copy_from_slice(address);
-            let v = i - first + vectors;
-            let mut v_word = kind << 4 | extra;
-            if !body.is_empty() {
-                let inline = address.len() - 1;
-                w[v + 1..v + 1 + inline].copy_from_slice(&body[..inline]);
-                let n = if *kind == 5 { body.len() } else { body.len() - 1 };
-                v_word |= (next as u32) << 7 | (n as u32) << 14;
-                w[next..next + body.len() - inline].copy_from_slice(&body[inline..]);
-                next += body.len() - inline;
-            }
-            w[v] = summed(v_word);
-            i += address.len();
-        }
-        w
-    }
-
-    /// Frequencies and durations of a frame. `phases`: 1, 2 or 4 lists of 88 words.
-    pub fn frame(speed: usize, cycle: u32, number: u32, phases: &[Vec<u32>], invert: bool) -> Vec<(f64, f64)> {
-        let (code, baud, levels) = SPEEDS[speed];
-        let mut bits: Vec<bool> = Vec::new();
-        let mut put = |v: u32, n: u32| bits.extend((0..n).rev().map(|i| v >> i & 1 == 1));
-        put(0xAAAA_AAAA, 32);
-        put((code as u32) << 16 | A_FIXED, 32);
-        put(0x5555, 16);
-        put(!((code as u32) << 16 | A_FIXED), 32);
-        put(word(summed(cycle << 4 | number << 8)).reverse_bits(), 32);
-        let high = |b: bool| if b { 4800.0 } else { -4800.0 };
-        let mut out: Vec<(f64, f64)> = bits.iter().map(|&b| (high(b), 1.0 / 1600.0)).collect();
-        let sym = 1.0 / baud as f64;
-        for k in 0..baud / 40 {
-            out.push((high(k % 2 == 0), sym));
-        }
-        let words: Vec<Vec<u32>> = phases.iter().map(|p| p.iter().map(|&w| word(w)).collect()).collect();
-        for block in 0..11 {
-            for k in 0..256 {
-                let bit = |p: usize| words[p][block * 8 + k % 8] >> (k / 8) & 1 == 1;
-                for pair in 0..(baud / 1600) as usize {
-                    out.push((
-                        match levels {
-                            2 => high(bit(pair)),
-                            _ => match (bit(2 * pair), bit(2 * pair + 1)) {
-                                (true, false) => 4800.0,
-                                (true, true) => 1600.0,
-                                (false, true) => -1600.0,
-                                (false, false) => -4800.0,
-                            },
-                        },
-                        sym,
-                    ));
-                }
-            }
-        }
-        if invert {
-            out.iter_mut().for_each(|s| s.0 = -s.0);
-        }
-        out
-    }
+    use crate::pager::example::{layout, modulate, text_words};
+    pub use crate::pager::example::{filling, frame};
 
     pub const TEXT: &str = "TEST 1 a made-up alarm for the decoder, Example Street 12 Nowhere";
 

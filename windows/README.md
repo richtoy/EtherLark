@@ -22,7 +22,7 @@ band plans and online station lists are in the Android app only.
 | [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, eye patterns | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
-| [Microscope](#microscope-inside-a-wi-fi-packet) | A Wi-Fi packet taken apart, step by step | none needed |
+| [Microscope](#microscope-inside-a-signal) | Any signal taken apart, step by step, from a built-in example or what you are receiving | none needed |
 | [Measure tab](#measure-tab) | Frequency, noise, bandwidth and hopping of a signal | any |
 
 "Any" means an RTL-SDR, a HackRF, an rtl_tcp server or a recorded file; SA needs an SDR that can
@@ -40,7 +40,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
 This guide describes the newest source code. Not in version 1.0.1 yet: ISM mode, SLOW mode, web receivers, the airband list,
-opening recordings in the Microscope, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
+Freeze, live view and recordings in the Microscope and its modes other than WIFI, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
 `etherlark.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\Etherlark`,
@@ -266,32 +266,58 @@ instead, to test the decoder with.
 
 </details>
 
-### Microscope (inside a Wi-Fi packet)
+### Microscope (inside a signal)
 [![Microscope, step 7 of 8: the dots of one symbol and the bits they stand for](../docs/assets/windows/rfa-microscope.jpg)](../docs/assets/windows/rfa-microscope.jpg)
 
-Shows in eight steps how the app gets from a radio signal to the name of a network. It works without
-a radio: the packet is a simulated one with a made-up name, decoded by the decoder of the WIFI mode.
+Takes a signal apart, step by step, from the radio wave to what it says. Every mode has something to
+show, and it works without a radio too: for each kind of signal there is a computed example with
+made-up contents, read by the app's own decoders.
 
-1. Open it from the ⚙ menu, or with the button in the WIFI mode.
+1. Open it from the ⚙ menu, and choose an example in the list at the top left.
 2. **Back** and **Next**, or the left and right arrow keys, go through the steps. A click on a part
-   of the packet at the top jumps to it.
+   of the signal at the top jumps to it.
 3. **For the curious** opens the numbers behind a step.
 
-**Your own recordings.** **Open a recording…** lists every packet of a Wi-Fi recording, made in the
+**What you are receiving.** Press **❄** in the toolbar, or **Freeze** in the window. That opens
+the last moments of the signal (up to 12 seconds, less at a high sample rate) while reception goes on.
+If there are several messages in it, a list shows them all: click one.
+When you change the mode, the frozen signal goes. In a mode with a sound (AM, FM and so on) you then
+see the running signal at once (**Live**), in the others press **Freeze** again.
+
+[![DAB+ in the Microscope: every carrier turns by one of four angles](docs/rfa-microscope-dab.jpg)](docs/rfa-microscope-dab.jpg)
+
+| Mode | What you see |
+|---|---|
+| AM, NFM, LSB, USB, CW, LAB | The radio wave as a turning arrow, slowed down, beside the sound it makes. **Live** shows it while you listen |
+| WFM | The same, and what is hidden beside the music: the stereo sound and RDS, down to its bits |
+| DAB+ | 1536 carriers, echoes and how late they are, the repair of the bits, and the table of contents. The sound itself isn't taken apart |
+| WIFI | 802.11a/g in eight steps, and old 802.11b. Newer packets (802.11n, ac, ax) stop after their first header |
+| BT | Bluetooth LE and classic packets, from the frequency jumps to the fields of a message |
+| CATV | 256 points that carry 8 bits each, the repair, and the packets with the station list |
+| ADS-B, PAGER | Pulses or tones, bits, checksums, and the message |
+| ISM | Pulses and their lengths, or two tones, then what the remote, sensor or smart home device says |
+| SLOW | A line in 300 Hz, its arrow in real time, and what a narrow filter is good for |
+
+**Moving arrows.** The drop-down list below the picture sets how much slower than in reality it
+moves. Pause it, step through it, or drag the slider to a moment.
+
+**Wi-Fi recordings.** **Open a Wi-Fi recording…** lists every packet of a recording, made in the
 WIFI mode with one channel chosen (HackRF, 20 million samples a second).
 
 [![Microscope with a recording: the bar with all packets, and what is in one of them](docs/rfa-microscope-recording.jpg)](docs/rfa-microscope-recording.jpg)
 
 - Click a packet, in the list or on the bar, to take it apart. The mouse wheel zooms the bar in, down
   to single packets.
-- 802.11a/g packets (blue) open in all eight steps. Newer ones (802.11n, ac, ax; yellow) stop after
-  their first header, because the app reads no more of them. 802.11b can't be opened yet.
 - **Save this packet…** makes a small recording of one packet.
-- Contents show only where the WIFI mode shows them too: what networks announce and what devices ask
-  for. Of data packets you see who sends to whom, and "not shown" for the rest. **Hide names and
-  addresses** is for screenshots.
 - Recordings can be large (40 MB a second). The app reads only the piece it needs, so that is no
   problem.
+
+Recordings of other modes: play the file as the source, and press **❄** when something interesting comes.
+
+**Privacy.** Contents show only where the mode shows them too. Of Wi-Fi data, Bluetooth connections,
+Logitech devices and smart home messages you see the outside, and "not shown" for the rest. Pager
+messages and codes of remotes are gone when you leave the mode. **Hide names and addresses** is for
+screenshots.
 
 ### BT mode (HackRF)
 [![BT mode on advertising channel 37](docs/rfa-ble.jpg)](docs/rfa-ble.jpg)

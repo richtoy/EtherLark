@@ -324,9 +324,21 @@ pub fn analyse_packets(
     mapping: &mut Option<(u32, fec::Mapping)>,
     passes: Option<usize>,
 ) -> (ChannelReport, Vec<[u8; 188]>) {
-    let mut out_packets = Vec::new();
     let t0 = Instant::now();
-    let q = qam::demodulate(x, fs, None, true);
+    decode_packets(qam::demodulate(x, fs, None, true), freq, rs, mapping, passes, t0)
+}
+
+/// The second half of [`analyse_packets`], from the demodulated symbols on. `t0`: when the work
+/// on this capture began.
+pub fn decode_packets(
+    q: qam::QamResult,
+    freq: u64,
+    rs: &fec::Rs,
+    mapping: &mut Option<(u32, fec::Mapping)>,
+    passes: Option<usize>,
+    t0: Instant,
+) -> (ChannelReport, Vec<[u8; 188]>) {
+    let mut out_packets = Vec::new();
     let mut rep = ChannelReport {
         freq,
         symbol_rate: q.symbol_rate,

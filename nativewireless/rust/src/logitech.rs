@@ -110,7 +110,7 @@ pub fn from_device(frame: u8) -> bool {
 }
 
 /// Checksum over address, control field and payload: polynomial 0x1021, start value 0xFFFF.
-fn crc16(bits: impl Iterator<Item = bool>) -> u16 {
+pub(crate) fn crc16(bits: impl Iterator<Item = bool>) -> u16 {
     bits.fold(0xFFFF, |r: u16, b| {
         (r << 1) ^ if (r >> 15 == 1) != b { 0x1021 } else { 0 }
     })
@@ -775,22 +775,6 @@ pub mod tests {
         p
     }
 
-    /// The bits of a packet as sent, preamble included.
-    fn packet_bits(addr: [u8; 5], number: u8, payload: &[u8]) -> Vec<bool> {
-        let msb = |v: u16, n: usize| (0..n).rev().map(move |k| v >> k & 1 == 1);
-        let mut b: Vec<bool> = addr.iter().flat_map(|&a| msb(a as u16, 8)).collect();
-        b.extend(
-            msb(payload.len() as u16, 6)
-                .chain(msb(number as u16, 2))
-                .chain([false]),
-        );
-        b.extend(payload.iter().flat_map(|&p| msb(p as u16, 8)));
-        let crc = crc16(b.iter().copied());
-        b.extend(msb(crc, 16));
-        let preamble = if b[0] { 0xAA } else { 0x55 };
-        msb(preamble, 8).chain(b).collect()
-    }
-
     pub struct Rng(pub u64);
     impl Rng {
         fn uniform(&mut self) -> f64 {
@@ -808,44 +792,7 @@ pub mod tests {
         }
     }
 
-    /// Adds a packet at 20 MS/s to `x`, from sample `at` on.
-    pub fn add_packet(
-        x: &mut [C32],
-        at: usize,
-        channel: usize,
-        cfo_hz: f64,
-        (addr, number, payload): ([u8; 5], u8, &[u8]),
-    ) {
-        use std::f64::consts::TAU;
-        let bits = packet_bits(addr, number, payload);
-        // Gaussian filter (BT 0.5) over the bits, 10 samples each
-        let sigma = 2f64.ln().sqrt() / (TAU * 0.5) * 10.0;
-        let level = |i: i64| match usize::try_from(i.div_euclid(10)) {
-            Ok(b) if b < bits.len() => {
-                if bits[b] {
-                    1.0
-                } else {
-                    -1.0
-                }
-            }
-            _ => 0.0,
-        };
-        let g: Vec<f64> = (-12..=12)
-            .map(|k| (-(k * k) as f64 / (2.0 * sigma * sigma)).exp())
-            .collect();
-        let norm: f64 = g.iter().sum();
-        let f0 = Receiver::offset_hz(channel) as f64 + cfo_hz;
-        let mut phase = 1.0f64;
-        for i in 0..bits.len() * 10 {
-            let dev: f64 = (-12..=12i64)
-                .zip(&g)
-                .map(|(k, g)| g * level(i as i64 + k))
-                .sum::<f64>()
-                / norm;
-            phase += TAU * (f0 + 320e3 * dev) / 20e6;
-            x[at + i] += C32::new((0.1 * phase.cos()) as f32, (0.1 * phase.sin()) as f32);
-        }
-    }
+    pub use crate::example::mouse_packet as add_packet;
 
     /// Noise that gives packets from [`add_packet`] this SNR in 2 MHz.
     pub fn noise(len: usize, snr_db: f64, seed: u64) -> Vec<C32> {

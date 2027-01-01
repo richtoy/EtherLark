@@ -182,10 +182,10 @@ impl RfaApp {
         }
         if ui
             .button("🔬 Microscope")
-            .on_hover_text("Shows step by step how a Wi-Fi packet is decoded, with a built-in example or your own recording")
+            .on_hover_text("Shows step by step how a packet is decoded: a built-in example, the signal of this moment, or a Wi-Fi recording")
             .clicked()
         {
-            self.microscope.open = true;
+            self.microscope.show(self.s.mode);
         }
         ui.add_space(4.0);
 

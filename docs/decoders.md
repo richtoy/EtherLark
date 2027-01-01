@@ -25,7 +25,7 @@ extension, no account and no internet connection, and they only receive.
 | [Slow signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals) | Fine waterfall, phase, frequency and eye patterns of signals with symbols of a second to minutes; no decoding | RTL-SDR, HackRF, web receiver | | yes |
 | [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
 | [Test signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals) and [measurements](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | yes |
-| [Microscope](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-wi-fi-packet) | A Wi-Fi packet taken apart in eight steps, from a built-in example or your own recording | none, or a HackRF recording | | yes |
+| [Microscope](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-signal) | Any signal taken apart step by step, from a built-in example or what you are receiving | none for the examples | | yes |
 
 The modes for Windows only need a larger screen than a phone's. [Only on the
 PC](./windows-modes.md) shows what they look like, and the

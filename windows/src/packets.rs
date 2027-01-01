@@ -1,4 +1,5 @@
 //! The packets in a Wi-Fi recording: a list of all of them, and each one again for a closer look.
+//! A frozen piece of the running signal is a recording too, only not in a file.
 //!
 //! ```text
 //!  file ─▶ "packet-list" thread: the WIFI mode's receiver, as fast as it can ─▶ Index (the list)
@@ -11,6 +12,7 @@
 
 use crate::dsp::C32;
 use crate::dsp::wifi::{Burst, BurstKind, DsssResult, WifiReceiver, parse_mac, parse_mac_header};
+use crate::freeze::Frozen;
 use crate::settings::{FileFormat, SourceConfig};
 use crate::source::{convert, file::parse_file_name};
 use parking_lot::Mutex;
@@ -30,10 +32,16 @@ const FLUSH: usize = 20_000;
 /// What is saved before and after a packet, 100 µs: the receiver needs to hear the noise.
 const MARGIN: u64 = 2000;
 
-/// An IQ file, read piece by piece.
+#[derive(Clone, Debug)]
+enum Place {
+    File(PathBuf),
+    Memory(Frozen),
+}
+
+/// An IQ file, read piece by piece, or a frozen signal.
 #[derive(Clone, Debug)]
 pub struct Recording {
-    pub path: PathBuf,
+    place: Place,
     pub format: FileFormat,
     /// 0 if unknown
     pub center: u64,
@@ -63,18 +71,44 @@ impl Recording {
             return Err(format!("{name} is empty."));
         }
         Ok(Self {
-            path: path.into(),
+            place: Place::File(path.into()),
             format,
             center: freq.or(same.then_some(cfg.file_frequency)).unwrap_or(0),
             len,
         })
     }
 
+    /// The last moments of the running signal. None if they are not at the rate that Wi-Fi needs.
+    pub fn frozen(f: Frozen) -> Option<Self> {
+        (f.tuning.rate == RATE && f.len() > 0).then(|| Self {
+            format: f.tuning.format,
+            center: f.tuning.center as u64,
+            len: f.len(),
+            place: Place::Memory(f),
+        })
+    }
+
+    pub fn is_frozen(&self) -> bool {
+        matches!(self.place, Place::Memory(_))
+    }
+
+    /// The file's name, or what was frozen.
+    pub fn name(&self) -> String {
+        match &self.place {
+            Place::File(p) => p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            Place::Memory(f) => format!("Frozen: {:.2} s at {:.1} MHz", f.seconds(), f.tuning.center / 1e6),
+        }
+    }
+
     /// The file's bytes for samples `from..to`, as far as they exist.
     fn raw(&self, from: u64, to: u64) -> std::io::Result<Vec<u8>> {
         let bps = self.format.bytes_per_sample() as u64;
         let (from, to) = (from.min(self.len), to.min(self.len));
-        let mut f = File::open(&self.path)?;
+        let path = match &self.place {
+            Place::File(p) => p,
+            Place::Memory(f) => return Ok(f.raw(from, to)),
+        };
+        let mut f = File::open(path)?;
         f.seek(SeekFrom::Start(from * bps))?;
         let mut raw = vec![0; (to.saturating_sub(from) * bps) as usize];
         f.read_exact(&mut raw)?;
@@ -102,9 +136,11 @@ impl Recording {
     /// Writes the packet to a recording of its own, bit for bit, with a little of what is around it.
     pub fn save(&self, start: u64, len: u64, to: &Path) -> Result<(), String> {
         // creating the file would empty the recording itself
-        if let (Ok(a), Ok(b)) = (to.canonicalize(), self.path.canonicalize()) {
-            if a == b {
-                return Err("That is the recording itself. Choose another name.".into());
+        if let Place::File(path) = &self.place {
+            if let (Ok(a), Ok(b)) = (to.canonicalize(), path.canonicalize()) {
+                if a == b {
+                    return Err("That is the recording itself. Choose another name.".into());
+                }
             }
         }
         self.raw(start.saturating_sub(MARGIN), start + len + MARGIN)
@@ -116,9 +152,9 @@ impl Recording {
 /// How far the Microscope can take a packet apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Depth {
-    /// 802.11a/g: all steps
+    /// 802.11a/g, and 802.11b at 1 and 2 Mbit/s: all steps
     Full,
-    /// 802.11n, ac and ax: up to the first header
+    /// 802.11n, ac and ax, and the fast ones of 802.11b: up to the first header
     Header,
     /// not at all
     No,
@@ -132,6 +168,8 @@ pub struct Entry {
     pub len: u64,
     pub name: &'static str,
     pub depth: Depth,
+    /// 802.11b, which is sent in quite another way than all the rest
+    pub old: bool,
     pub rate_kbps: u32,
     /// 0 = not known
     pub bytes: usize,
@@ -159,6 +197,7 @@ impl Entry {
                 BurstKind::Other => "Other",
             },
             depth: Depth::No,
+            old: false,
             rate_kbps: 0,
             bytes: 0,
             power_db: b.power_db,
@@ -171,10 +210,12 @@ impl Entry {
         };
         let mut mac = None;
         if let DsssResult::Frame(f) = &b.dsss {
+            (e.old, e.depth) = (true, Depth::Full);
             e.rate_kbps = f.rate_kbps;
             e.bytes = f.psdu.len();
             if f.rate_kbps > 2000 {
                 e.name = "802.11b CCK (not decoded)";
+                e.depth = Depth::Header;
             } else {
                 e.name = "802.11b (checksum wrong)";
                 e.fcs_ok = Some(f.fcs_ok);
@@ -274,9 +315,7 @@ impl Index {
 }
 
 fn scan(rec: &Recording, threshold_db: f32, s: &Shared) -> std::io::Result<()> {
-    let mut f = File::open(&rec.path)?;
     let mut rx = WifiReceiver::new(threshold_db);
-    let mut raw = vec![0; BLOCK * rec.format.bytes_per_sample()];
     let (mut x, mut found) = (Vec::with_capacity(BLOCK), Vec::new());
     let add = |rx: &WifiReceiver, found: &mut Vec<Burst>| {
         let (noise, dc) = (rx.noise_db(), rx.dc());
@@ -290,10 +329,10 @@ fn scan(rec: &Recording, threshold_db: f32, s: &Shared) -> std::io::Result<()> {
     let mut left = rec.len;
     while left > 0 && !s.stop.load(Ordering::Relaxed) {
         let n = left.min(BLOCK as u64) as usize;
-        let part = &mut raw[..n * rec.format.bytes_per_sample()];
-        f.read_exact(part)?;
+        let at = rec.len - left;
+        let raw = rec.raw(at, at + n as u64)?;
         x.clear();
-        convert(rec.format, part, &mut x);
+        convert(rec.format, &raw, &mut x);
         rx.process(&x, &mut found);
         add(&rx, &mut found);
         left -= n as u64;

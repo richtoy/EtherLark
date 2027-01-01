@@ -14,6 +14,7 @@
 //! mode is left. The tests use made-up messages only; keep real ones out of the repository.
 
 pub mod bch;
+pub mod example;
 pub mod flex;
 pub mod fsk;
 pub mod pocsag;
@@ -178,7 +179,7 @@ pub mod tests {
         sym.push((0.0, 0.5));
         let mut r = Receiver::new();
         let mut last = PagerStatus::default();
-        for b in fsk::tests::modulate(&sym, fsk::RATE, 0.0, 20.0, 1).chunks(2400) {
+        for b in example::modulate(&sym, fsk::RATE, 0.0, 20.0, 1).chunks(2400) {
             last = r.process(b).unwrap_or(last);
         }
         assert_eq!((last.received, last.messages.len(), last.flex.frames), (3, 3, 1));
@@ -221,7 +222,7 @@ pub mod tests {
         sym.push((0.0, 0.5));
         sym.extend(pocsag::tests::transmission(1200.0, &pocsag::tests::items(), false));
         sym.push((0.0, 2.0));
-        let iq = fsk::tests::modulate(&sym, 1_024_000.0, 200_000.0, 25.0, 1);
+        let iq = example::modulate(&sym, 1_024_000.0, 200_000.0, 25.0, 1);
         let raw: Vec<u8> = iq.iter().flat_map(|x| [x.re, x.im]).map(|v| (v * 25.0 + 127.5).round().clamp(0.0, 255.0) as u8).collect();
         std::fs::write(format!("{dir}/demo_169450000Hz_1024000sps.cu8"), raw).unwrap();
     }

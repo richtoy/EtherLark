@@ -391,4 +391,4 @@ pub fn devices(s: &IsmStatus) -> Vec<Row<'_>> {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

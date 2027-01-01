@@ -8,6 +8,11 @@ pub fn build(map: ColorMap) -> Vec<Color32> {
     (0..256).map(|i| color(map, i)).collect()
 }
 
+/// The Microscope's: `v` from 0 to 1.
+pub fn shade(v: f32) -> Color32 {
+    color(ColorMap::Turbo, (v.clamp(0.0, 1.0) * 255.0) as i32)
+}
+
 fn color(map: ColorMap, i: i32) -> Color32 {
     match map {
         ColorMap::Gqrx => {
