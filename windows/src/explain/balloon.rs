@@ -77,7 +77,7 @@ fn says(r: &Option<Report>) -> String {
 }
 
 /// The last page: what the position means.
-fn place(r: &Report, part: usize, first: Vec<Row>, how: &str) -> Option<Page> {
+fn place(r: &Report, part: usize, first: Vec<Row>, how: &str, (path, function): (&str, &str)) -> Option<Page> {
     let (lat, lon, alt) = r.position?;
     let mut rows = first;
     rows.push(row("", "Latitude", format!("{lat:.5}°")));
@@ -107,6 +107,7 @@ fn place(r: &Report, part: usize, first: Vec<Row>, how: &str) -> Option<Page> {
         curious: vec![
             "The height is measured from the ellipsoid that GPS uses. In the Benelux, sea level is about 45 m above it.".into(),
             "A balloon climbs about 5 m/s, and bursts somewhere between 25 and 35 km, where the air is so thin that it has grown to several times its size.".into(),
+            source(path, function),
         ],
     })
 }
@@ -130,6 +131,7 @@ impl Look<'_> {
             p.short = "This balloon sends without a pause, so there is no silence to compare with: the noise was measured beside it. The app looks for the pattern that every message begins with.".into();
         }
         p.curious.push("It sends with 0.1 watt or less, much less than a bicycle lamp. As nothing stands in the way, that reaches several hundred kilometres.".into());
+        p.curious.push(source("windows/src/sonde/bank.rs", "Bank::noise"));
         (p, signal_db - noise_db)
     }
 
@@ -153,6 +155,7 @@ impl Look<'_> {
             s.fit.deviation.abs() / 1e3,
             (self.center + self.offset + s.fit.offset as f64) / 1e6
         );
+        p.curious.push(source("windows/src/pager/fsk.rs", "Signal::symbol"));
         p
     }
 
@@ -211,6 +214,7 @@ impl Look<'_> {
             curious: vec![
                 "The code is Reed-Solomon, as on a CD. Blue and green bytes belong to two separate words, which take turns: a crackle that destroys 20 bytes in a row costs each only 10.".into(),
                 "24 check bytes can repair 12 wrong bytes in any place, or up to 24 if it is known which ones are wrong. So the app gives the places that were hard to read.".into(),
+                source("windows/src/sonde/ecc.rs", "Rs::repair"),
             ],
         };
         let blocks = rs41::blocks(&f.bytes);
@@ -230,6 +234,7 @@ impl Look<'_> {
                 curious: vec![
                     format!("The mixing is an exclusive or (XOR): the first of these bytes was sent as {:02X}, the mask there is {:02X}, and together they make {:02X}.", sent[0], rs41::MASK[from], f.raw[from]),
                     "This is no secret: the mask is the same in every balloon of this type.".into(),
+                    source("windows/src/sonde/rs41.rs", "frame"),
                 ],
             },
             repair,
@@ -246,6 +251,7 @@ impl Look<'_> {
                     "The checksums are CRC-16. They notice what slipped through the repair.".into(),
                     "The balloon numbers its messages, and counts on from the moment it is switched on.".into(),
                     "The last block is only zeros, to make all messages equally long.".into(),
+                    source("windows/src/sonde/rs41.rs", "blocks"),
                 ],
             },
         ];
@@ -262,7 +268,7 @@ impl Look<'_> {
                 .collect()
         });
         if let Some(p) = s.report.as_ref().zip(earth).and_then(|(r, rows)| {
-            place(r, 2, rows, "The balloon has a GPS receiver. It sends its position as three distances from the middle of the Earth, and the app turns them into latitude, longitude and height.")
+            place(r, 2, rows, "The balloon has a GPS receiver. It sends its position as three distances from the middle of the Earth, and the app turns them into latitude, longitude and height.", ("windows/src/sonde/rs41.rs", "read"))
         }) {
             pages.push(p);
         }
@@ -336,6 +342,7 @@ impl Look<'_> {
                     "This is called Manchester code. It costs half of the speed: 2500 halves a second make 1250 bits.".into(),
                     "To decide on a bit, the app compares its two halves with each other. That is surer than reading each of them alone.".into(),
                     if s.fit.deviation < 0.0 { "In this balloon the lower frequency stands for 1, as in the newer DFM-17." } else { "In this balloon the higher frequency stands for 1." }.into(),
+                    source("windows/src/sonde/dfm.rs", "words"),
                 ],
             },
             Page {
@@ -354,6 +361,7 @@ impl Look<'_> {
                 curious: vec![
                     "The code is a Hamming code with 4 bits of message in 8. It notices two wrong bits in a word, but can't tell which ones: then the app leaves the part out.".into(),
                     "There is no checksum over the whole message. So now and then something wrong slips through, and the app compares each position with the one before.".into(),
+                    source("windows/src/sonde/ecc.rs", "nearest"),
                 ],
             },
             Page {
@@ -364,10 +372,11 @@ impl Look<'_> {
                 curious: vec![
                     "The settings and sensors go the same way, in portions of their own in the first part of each message. A whole round of them takes two to three seconds.".into(),
                     "Also the serial number comes in there, in two halves. That is why a new balloon has no name for the first seconds.".into(),
+                    source("windows/src/sonde/dfm.rs", "Collector::setting"),
                 ],
             },
         ];
-        pages.extend(s.report.as_ref().and_then(|r| place(r, 2, Vec::new(), "The balloon has a GPS receiver, and sends latitude and longitude in steps of a ten-millionth of a degree: about a centimetre.")));
+        pages.extend(s.report.as_ref().and_then(|r| place(r, 2, Vec::new(), "The balloon has a GPS receiver, and sends latitude and longitude in steps of a ten-millionth of a degree: about a centimetre.", ("windows/src/sonde/dfm.rs", "Collector::report"))));
         let at = |p: usize| 2 * dfm::PARTS[p].0;
         Some(self.story(s, strength, &[("Start", 0, 32), ("Settings", 32, at(1)), ("Data", at(1), at(2)), ("Data", at(2), 2 * dfm::BITS)], pages))
     }
@@ -396,6 +405,7 @@ impl Look<'_> {
                     "So it doesn't matter which of the two frequencies is which, and a receiver that has them upside down reads the same.".into(),
                     "The two colours are bytes. These are the first four; the first says how long the message is, the second which kind of balloon it is.".into(),
                     "9600 halves a second make 4800 bits.".into(),
+                    source("windows/src/sonde/meteomodem.rs", "frame"),
                 ],
             },
             Page {
@@ -413,10 +423,11 @@ impl Look<'_> {
                 curious: vec![
                     "A whole message in a fraction of a second, and then silence until the next one: that saves the battery, and leaves room for other balloons.".into(),
                     "If the checksum is wrong, the app tries the four bits that were hardest to read, alone and two at a time.".into(),
+                    source("windows/src/sonde/meteomodem.rs", "checksum"),
                 ],
             },
         ];
-        pages.extend(s.report.as_ref().and_then(|r| place(r, 1, Vec::new(), "The balloon has a GPS receiver, and sends position, height and speed once a second.")));
+        pages.extend(s.report.as_ref().and_then(|r| place(r, 1, Vec::new(), "The balloon has a GPS receiver, and sends position, height and speed once a second.", ("windows/src/sonde/meteomodem.rs", "read"))));
         Some(self.story(s, strength, &[("Start", 0, 32), ("Message", 32, 32 + 16 * n)], pages))
     }
 }
@@ -489,6 +500,7 @@ fn sensors(b: &[u8], blocks: &[rs41::Block]) -> Option<Page> {
             "The oscillator drifts with the cold, by far more than the temperature changes it. But it drifts in the same way for the known parts, so the comparison stays right.".into(),
             "No two sensors are alike. The balloon sends the calibration data of its own in 51 portions, one in each message, so the app shows temperature and humidity only after some time.".into(),
             "The humidity sensor is heated so that no ice grows on it in clouds.".into(),
+            source("windows/src/sonde/rs41.rs", "Calibration::temperature"),
         ],
     })
 }

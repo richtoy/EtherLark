@@ -117,7 +117,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
         "Bluetooth devices announce themselves on three channels only: 2402, 2426 and 2480 MHz, in the gaps \
          between the usual Wi-Fi channels. This was {mhz} MHz."
     ));
-    pages.push(first);
+    pages.push(first.source("nativewireless/rust/src/ble.rs", "BleReceiver::track_noise"));
 
     // ---- up and down
     let shown = (lead as usize + 24) * 4;
@@ -150,6 +150,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
                 "The middle lies {off:+.1} kHz beside the channel's: the error of the sender's crystal and of the \
                  receiver's together. Bluetooth allows 150 kHz."
             ),
+            source("nativewireless/rust/src/ble.rs", "BleReceiver::process"),
         ],
     });
 
@@ -179,6 +180,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
                 .into(),
             format!("Here the likeness is {:.2}. Noise alone passes 0.52 a few times per second.", t.match_at[t.matched]),
             "From the 40 known bits the app also measures the frequency error, before it reads the unknown ones.".into(),
+            source("nativewireless/rust/src/ble.rs", "BleReceiver::search"),
         ],
     });
 
@@ -219,6 +221,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
             "At most two bits are corrected. With a checksum of 24 bits, a wrong packet gets through about once \
              in 800 000 tries."
                 .into(),
+            source("nativewireless/rust/src/ble.rs", "BitReader::bit"),
         ],
     });
 
@@ -246,6 +249,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
         curious: vec![
             format!("The pattern (whitening) comes from a shift register, x⁷ + x⁴ + 1, that starts with the channel's number: {}.", p.channel),
             "The first two bytes are the header: what kind of packet it is and how long its contents are.".into(),
+            source("nativewireless/rust/src/ble.rs", "Whitener::byte"),
         ],
     });
 
@@ -272,6 +276,7 @@ fn announcement(p: &BlePacket, t: &BleTrace, noise_db: f32) -> Option<Story> {
             "The contents are a row of small pieces: length, kind, value. A receiver skips the kinds it doesn't know.".into(),
             "Phones change their address every 15 minutes or so, so that nobody can follow them by it.".into(),
             "Everybody in reach can read announcements; they are not encrypted. That is their purpose.".into(),
+            source("nativewireless/rust/src/ble.rs", "parse_adv"),
         ],
     });
     let says = adv.name.clone().map(secret).or(adv.what.map(String::from)).or(adv.company.and_then(ble::company_name).map(String::from));
@@ -493,7 +498,10 @@ fn classic_story(
     }
     let mut strip = Strip::new(z, -start, 4.0, "µs", &parts);
     strip.until = (p.dur_us > shown).then_some(p.dur_us);
-    let mut pages = vec![came(z, "Bluetooth packet", p.dur_us, p.rssi_db, noise_db, 10.0)];
+    let mut pages = vec![
+        came(z, "Bluetooth packet", p.dur_us, p.rssi_db, noise_db, 10.0)
+            .source("nativewireless/rust/src/btclassic.rs", "ClassicReceiver::scan_channel"),
+    ];
 
     // ---- hopping: when and where the packets of this connection were
     let (t0, t1) = (hops[0].0, hops[hops.len() - 1].0.max(hops[0].0 + 1.0));
@@ -533,6 +541,7 @@ fn classic_story(
                  frozen signal. The others came on channels outside of what it can hear.",
                 hops.len()
             ),
+            source("nativewireless/rust/src/btclassic.rs", "ClassicReceiver::filter_bank"),
         ],
     });
 
@@ -571,6 +580,7 @@ fn classic_story(
                 "The middle lies {:+.0} kHz beside the channel's: the frequency error of the two radios.",
                 t.middle / std::f32::consts::TAU * 1e3
             ),
+            source("nativewireless/rust/src/btclassic.rs", "lap_of"),
         ],
     });
 
@@ -630,6 +640,7 @@ fn classic_story(
                 } else {
                     "This packet ends here: it has no contents. Such packets only keep the connection going.".to_string()
                 },
+                source("nativewireless/rust/src/btclassic.rs", "uap_of"),
             ],
         });
     }
@@ -668,6 +679,8 @@ struct Outside {
     checked: bool,
     short: String,
     curious: Vec<String>,
+    /// the file with its decoder
+    code: &'static str,
 }
 
 fn outside(f: &Frozen, o: Outside) -> Story {
@@ -694,7 +707,7 @@ fn outside(f: &Frozen, o: Outside) -> Story {
     let n = (((start + o.preamble_us + 8.0) * 4.0) as usize).min(hz.len());
     let khz: Vec<f32> = hz[..n].iter().map(|v| (v / 1e3).clamp(-900.0, 900.0)).collect();
     let pages = vec![
-        came(&z, "packet of a connection", o.long_us, o.strength_db, o.noise_db, 7.0),
+        came(&z, "packet of a connection", o.long_us, o.strength_db, o.noise_db, 7.0).source(o.code, "Receiver::scan_channel"),
         Page {
             title: "Up is 1, down is 0",
             part: Some(0),
@@ -712,7 +725,7 @@ fn outside(f: &Frozen, o: Outside) -> Story {
                  and down in turn, so that the receiver can get ready.",
                 o.speed
             ),
-            curious: vec![format!("Frequency shift keying, about {:.0} kHz up and down.", o.deviation)],
+            curious: vec![format!("Frequency shift keying, about {:.0} kHz up and down.", o.deviation), source(o.code, "Receiver::burst")],
         },
         Page {
             title: "The outside of the envelope",
@@ -720,7 +733,8 @@ fn outside(f: &Frozen, o: Outside) -> Story {
             pictures: vec![picture("What can be told", Drawn::Rows(o.rows))],
             short: o.short,
             curious: o.curious,
-        },
+        }
+        .source(o.code, "Receiver::decode"),
     ];
     Story {
         name: o.name,
@@ -783,6 +797,7 @@ fn links(f: &Frozen) -> Vec<Story> {
                         .into(),
                     "Contents are encrypted in nearly all connections.".into(),
                 ],
+                code: "nativewireless/rust/src/bleconn.rs",
             },
         )
     };
@@ -833,6 +848,7 @@ fn mice(f: &Frozen) -> Vec<Story> {
                      theirs anyway."
                         .into(),
                 ],
+                code: "nativewireless/rust/src/logitech.rs",
             },
         )
     };

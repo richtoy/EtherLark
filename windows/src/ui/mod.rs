@@ -1,5 +1,6 @@
 pub mod adsb;
 pub mod airband;
+pub mod ais;
 pub mod analyzer;
 pub mod balloon;
 pub mod catv;
@@ -27,3 +28,6 @@ pub mod wireless;
 
 /// The Windows guide, opened from the ⚙ menu and the About window
 pub const GUIDE_URL: &str = "https://github.com/richtoy/Etherlark/blob/master/windows/README.md";
+
+/// Where the source files are, followed by a path from the top of the repository
+pub const SOURCE_URL: &str = "https://github.com/richtoy/Etherlark/blob/master/";

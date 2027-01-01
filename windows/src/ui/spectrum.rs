@@ -794,6 +794,17 @@ impl SpectrumView {
                 painter.vline(band.center().x, spec.top()..=spec.bottom(), line);
             }
         }
+        if p.mode == Mode::Ais {
+            // both channels have a name, as the red line in the middle is between them
+            for (name, offset) in crate::ais::CHANNELS {
+                let x = x_of(crate::ais::FREQ as f64 + offset);
+                if plot.x_range().contains(x) {
+                    painter.vline(x, spec.top()..=wf.bottom(), Stroke::new(1.0, Color32::from_rgba_unmultiplied(230, 60, 60, 150)));
+                    let (at, side) = if offset < 0.0 { (x - 4.0, egui::Align2::RIGHT_TOP) } else { (x + 4.0, egui::Align2::LEFT_TOP) };
+                    painter.text(pos2(at, spec.top() + 40.0), side, name.to_string(), egui::FontId::proportional(13.0), text_col);
+                }
+            }
+        }
         if !matches!(p.mode, Mode::Off | Mode::Balloon) && p.sa.is_none() {
             let (lo, hi) = p.mode.passband(p.width);
             let ch = p.channel as f64;

@@ -16,6 +16,7 @@ extension, no account and no internet connection, and they only receive.
 | [Logitech Unifying](./bluetooth.md#logitech) | Older Logitech mice and keyboards (orange star) | HackRF | yes | yes |
 | [Cable TV](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#catv-mode-hackrf-cable-tv) | DVB-C channels, signal quality, station lists, cable radio | HackRF | | yes |
 | [Aircraft (ADS-B)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ads-b-mode-aircraft) | Position, height, speed and call sign of aircraft, on a map | RTL-SDR, HackRF | | yes |
+| [Ships (AIS)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ais-mode-ships) | Position, speed, course, name and destination of ships, on a map | RTL-SDR, HackRF | | yes |
 | [Weather balloons](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#balloon-mode-weather-balloons) | Position, height, temperature, humidity and wind of radiosondes, on a map | RTL-SDR, HackRF | | yes |
 | [Airband list](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#airband-list-air-stations-around-you) | Towers, approach and area control around you by name, marked when heard | RTL-SDR, HackRF | | yes |
 | [Pagers (FLEX, POCSAG)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#pager-mode-flex-and-pocsag) | Pager messages, such as the Dutch P2000 network | RTL-SDR, HackRF | | yes |
@@ -47,7 +48,7 @@ the phone, build Etherlark: see
 [Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
 Other digital modes on the phone (RTTY, FT8, ADS-B, POCSAG, LoRa and so on)
 belong to the author's own Digital Extension on Google Play, which does not work
-with this fork. The aircraft, weather balloon, pager, and ISM (remotes, sensors, smart home) modes of the Windows app are separate
+with this fork. The aircraft, ship, weather balloon, pager, and ISM (remotes, sensors, smart home) modes of the Windows app are separate
 work and contain nothing from that extension.
 
 ---

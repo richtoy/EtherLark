@@ -97,7 +97,7 @@ pub enum Cmd {
     AdsbHome(Option<(f64, f64)>),
     /// SLOW mode settings.
     Slow(crate::slow::SlowConfig),
-    /// ADS-B / PAGER / ISM / BALLOON / SLOW: forget everything received.
+    /// ADS-B / AIS / PAGER / ISM / BALLOON / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -187,6 +187,8 @@ pub struct Status {
     pub catv: Option<crate::catv::CatvStatus>,
     /// ADS-B mode: the aircraft, twice a second
     pub adsb: Option<crate::adsb::AdsbStatus>,
+    /// AIS mode: the ships, twice a second
+    pub ais: Option<crate::ais::AisStatus>,
     /// PAGER mode: the messages
     pub pager: Option<crate::pager::PagerStatus>,
     /// BALLOON mode
@@ -291,6 +293,7 @@ struct Worker {
     /// ADS-B and PAGER decoders (created on the first block in those modes)
     adsb: Option<crate::adsb::Receiver>,
     adsb_home: Option<(f64, f64)>,
+    ais: Option<crate::ais::Receiver>,
     pager: Option<crate::pager::Receiver>,
     ism: Option<crate::ism::Receiver>,
     balloon: Option<crate::sonde::Receiver>,
@@ -372,6 +375,7 @@ impl Worker {
             catv_overflows: 0,
             adsb: None,
             adsb_home: None,
+            ais: None,
             pager: None,
             ism: None,
             balloon: None,
@@ -548,12 +552,14 @@ impl Worker {
                     }
                     // what these received is gone when their mode is left
                     self.adsb = None;
+                    self.ais = None;
                     self.pager = None;
                     self.ism = None;
                     self.slow = None;
                     self.balloon = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
+                    st.ais = None;
                     st.pager = None;
                     st.ism = None;
                     st.slow = None;
@@ -677,12 +683,14 @@ impl Worker {
             }
             Cmd::DecoderReset => {
                 self.adsb = None;
+                self.ais = None;
                 self.pager = None;
                 self.ism = None;
                 self.slow = None;
                 self.balloon = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
+                st.ais = None;
                 st.pager = None;
                 st.ism = None;
                 st.slow = None;
@@ -932,6 +940,22 @@ impl Worker {
                     };
                     if let Some(s) = rx.process(&blk.samples) {
                         self.status.lock().adsb = Some(s);
+                        (self.repaint)();
+                    }
+                }
+            }
+            Mode::Ais => {
+                // both channels have to be in the band, anywhere
+                if !crate::ais::Receiver::in_band(rate, center) {
+                    self.ais = None;
+                    self.status.lock().ais = Some(Default::default());
+                } else {
+                    let rx = match &mut self.ais {
+                        Some(a) if a.fits(blk.rate, center) => a,
+                        a => a.insert(crate::ais::Receiver::new(blk.rate, center)),
+                    };
+                    if let Some(s) = rx.process(&blk.samples) {
+                        self.status.lock().ais = Some(s);
                         (self.repaint)();
                     }
                 }
