@@ -127,7 +127,8 @@ fn story(x: &[C32], channel: char, b: &Burst, r: &Report, noise_db: f32) -> Stor
         field(end..end + 2, "Checksum", "correct".into(), false, false),
     ];
     let pages = vec![
-        arrival(around, Unit::ms(RATE), "message from a ship", ms(whole), &Arrival { signal_db: b.level_db, noise_db, threshold_db: None }),
+        arrival(around, Unit::ms(RATE), "message from a ship", ms(whole), &Arrival { signal_db: b.level_db, noise_db, threshold_db: None })
+            .source("windows/src/ais/mod.rs", "Receiver::status"),
         tones.page(
             Some(1),
             vec![
@@ -136,7 +137,8 @@ fn story(x: &[C32], channel: char, b: &Burst, r: &Report, noise_db: f32) -> Stor
                 "The jumps have soft edges, so that the signal needs little room beside the next channel. This is called GMSK.".into(),
                 "The app reads the bits from the angle of the arrow and not only from its speed. That also works with weaker signals.".into(),
             ],
-        ),
+        )
+        .source("windows/src/ais/demod.rs", "Channel::read"),
         Page {
             title: "Flags, and bits that don't belong",
             part: Some(2),
@@ -149,6 +151,7 @@ fn story(x: &[C32], channel: char, b: &Burst, r: &Report, noise_db: f32) -> Stor
                 "Blue is the message, grey is the checksum.".into(),
                 "The checksum is a CRC-16. Something wrong gets through once in 65 000 times, so the app also looks whether the length fits the type of message.".into(),
                 format!("This was sent on channel {channel}. Ships use two channels in turn, so that they are heard even if one is disturbed."),
+                source("windows/src/ais/demod.rs", "unpack"),
             ],
         },
         Page {
@@ -160,6 +163,7 @@ fn story(x: &[C32], channel: char, b: &Burst, r: &Report, noise_db: f32) -> Stor
                 "Nobody hands out the turns. Each minute has 2250 slots, and every ship says in its messages which one it will use next. The others keep away from that.".into(),
                 "Every byte is sent with its lowest bit first, but the message in it is read from the highest bit on.".into(),
                 "Nothing is encrypted: other ships should see it, so that nobody collides. Big ships have to send it, small ones may.".into(),
+                source("windows/src/ais/message.rs", "decode"),
             ],
         },
     ];
