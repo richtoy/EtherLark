@@ -97,7 +97,9 @@ pub enum Cmd {
     AdsbHome(Option<(f64, f64)>),
     /// SLOW mode settings.
     Slow(crate::slow::SlowConfig),
-    /// ADS-B / PAGER / ISM / SLOW: forget everything received.
+    /// ZIGBEE mode: channel, and how long to stay when taking all in turn.
+    Zigbee(u8, Duration),
+    /// ADS-B / PAGER / ISM / ZIGBEE / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -191,6 +193,8 @@ pub struct Status {
     pub pager: Option<crate::pager::PagerStatus>,
     /// ISM mode: what the three decoders heard
     pub ism: Option<crate::ism::IsmStatus>,
+    /// ZIGBEE mode: networks, devices and packets
+    pub zigbee: Option<crate::zigbee::ZigbeeStatus>,
     /// SLOW mode: waterfall, line and phase
     pub slow: Option<crate::slow::SlowStatus>,
     /// Snapshot of the RDS station state; None until a PI has been decoded.
@@ -291,6 +295,11 @@ struct Worker {
     adsb_home: Option<(f64, f64)>,
     pager: Option<crate::pager::Receiver>,
     ism: Option<crate::ism::Receiver>,
+    /// ZIGBEE decoder; its channel and the time for each step; steps done, and when the present one began
+    zigbee: Option<crate::zigbee::Receiver>,
+    zb_channel: (u8, Duration),
+    zb_step: usize,
+    zb_since: Instant,
     slow: Option<crate::slow::Receiver>,
     slow_cfg: crate::slow::SlowConfig,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
@@ -371,6 +380,10 @@ impl Worker {
             adsb_home: None,
             pager: None,
             ism: None,
+            zigbee: None,
+            zb_channel: (crate::zigbee::ALL, Duration::from_secs(2)),
+            zb_step: 0,
+            zb_since: Instant::now(),
             slow: None,
             slow_cfg: Default::default(),
             rds: None,
@@ -546,11 +559,13 @@ impl Worker {
                     self.adsb = None;
                     self.pager = None;
                     self.ism = None;
+                    self.zigbee = None;
                     self.slow = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
                     st.ism = None;
+                    st.zigbee = None;
                     st.slow = None;
                     st.rds = None;
                     st.fm = FmStats::default();
@@ -670,12 +685,21 @@ impl Worker {
                 self.adsb = None;
                 self.pager = None;
                 self.ism = None;
+                self.zigbee = None;
                 self.slow = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
                 st.ism = None;
+                st.zigbee = None;
                 st.slow = None;
+            }
+            Cmd::Zigbee(channel, dwell) => {
+                if channel != self.zb_channel.0 {
+                    self.zb_step = 0;
+                    self.zb_since = Instant::now();
+                }
+                self.zb_channel = (channel, dwell);
             }
             Cmd::Slow(c) => {
                 if let Some(s) = &mut self.slow {
@@ -939,6 +963,28 @@ impl Worker {
                         self.status.lock().ism = Some(s);
                         (self.repaint)();
                     }
+                }
+            }
+            Mode::Zigbee => {
+                let (channel, dwell) = self.zb_channel;
+                if channel == crate::zigbee::ALL && self.zb_since.elapsed() >= dwell {
+                    self.zb_step += 1;
+                    self.zb_since = Instant::now();
+                }
+                let fixed = self.source.as_ref().is_some_and(|s| s.fixed_tuning().is_some());
+                let want = crate::zigbee::tune(channel, self.zb_step);
+                if self.cfg.frequency != want && !fixed {
+                    let mut cfg = self.cfg.clone();
+                    cfg.frequency = want;
+                    if let Some(Err(e)) = self.source.as_mut().map(|s| s.apply(&cfg)) {
+                        self.status.lock().error = Some(e);
+                    }
+                    self.cfg = cfg;
+                }
+                let rx = self.zigbee.get_or_insert_with(crate::zigbee::Receiver::new);
+                if let Some(s) = rx.process(std::mem::take(&mut blk.samples), blk.rate, center, blk.jumped, fixed) {
+                    self.status.lock().zigbee = Some(s);
+                    (self.repaint)();
                 }
             }
             Mode::Slow => {

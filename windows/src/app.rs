@@ -151,6 +151,10 @@ pub struct RfaApp {
     pub ism_search: String,
     pub ism_selected: Option<crate::ism::Id>,
     pub home_selected: Option<crate::home::Device>,
+    /// ZIGBEE mode, with the device picked and the last settings sent
+    pub zigbee: Option<crate::zigbee::ZigbeeStatus>,
+    pub zigbee_selected: Option<crate::zigbee::Device>,
+    last_zigbee: Option<(u8, u32)>,
     /// SLOW mode: what the engine worked out, its waterfall as a picture, the true frequency typed
     pub slow: Option<crate::slow::SlowStatus>,
     pub slow_view: crate::ui::slow::View,
@@ -328,6 +332,9 @@ impl RfaApp {
             ism: None,
             ism_search: String::new(),
             ism_selected: None,
+            zigbee: None,
+            zigbee_selected: None,
+            last_zigbee: None,
             home_selected: None,
             slow: None,
             slow_view: Default::default(),
@@ -380,7 +387,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|ism|slow|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|ism|zigbee|slow|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope | --microscope-example NUMBER | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -584,6 +591,12 @@ impl RfaApp {
             Mode::Adsb => crate::adsb::FREQ,
             Mode::Pager => self.s.pager.freq,
             Mode::Ism => self.s.ism.freq,
+            // while all are taken in turn: one of those being received
+            Mode::Zigbee => match (self.s.zigbee.channel, &self.zigbee) {
+                (crate::zigbee::ALL, Some(z)) if z.center > 0.0 => z.center as u64 - 2_500_000,
+                (crate::zigbee::ALL, _) => crate::zigbee::tune(crate::zigbee::ALL, 0) - 2_500_000,
+                (c, _) => crate::zigbee::freq(c) as u64,
+            },
             Mode::Slow => self.s.slow.freq,
             _ => self.s.channel_freq,
         }
@@ -742,6 +755,12 @@ impl RfaApp {
             self.engine.send(Cmd::Slow(self.s.slow.clone()));
             self.last_slow = Some(self.s.slow.clone());
         }
+        let z = &self.s.zigbee;
+        if force || self.last_zigbee != Some((z.channel, z.dwell_ms)) {
+            self.last_zigbee = Some((z.channel, z.dwell_ms));
+            let dwell = std::time::Duration::from_millis(z.dwell_ms.clamp(200, 60_000) as u64);
+            self.engine.send(Cmd::Zigbee(z.channel, dwell));
+        }
         if force || self.last_adsb_home != self.s.adsb.home {
             self.engine.send(Cmd::AdsbHome(self.s.adsb.home));
             self.last_adsb_home = self.s.adsb.home;
@@ -789,6 +808,8 @@ impl RfaApp {
             self.prepare_adsb();
         } else if self.s.mode == Mode::Ism {
             self.prepare_ism();
+        } else if self.s.mode == Mode::Zigbee {
+            self.prepare_zigbee();
         } else {
             self.ensure_channel_in_band();
         }
@@ -943,6 +964,10 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.ism = st.ism.clone(),
         }
+        match (&st.zigbee, &self.zigbee) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.zigbee = st.zigbee.clone(),
+        }
         match (&st.slow, &self.slow) {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.slow = st.slow.clone(),
@@ -1085,6 +1110,10 @@ impl RfaApp {
                 self.set_ism_band(f);
                 return;
             }
+            Mode::Zigbee => {
+                self.set_zigbee_channel(crate::zigbee::nearest(f));
+                return;
+            }
             Mode::Pager => {
                 self.s.pager.freq = f;
                 self.ensure_channel_in_band();
@@ -1209,6 +1238,40 @@ impl RfaApp {
         }
     }
 
+    /// ZIGBEE needs 20 Msps, for four channels at a time, and has its own gains.
+    fn prepare_zigbee(&mut self) {
+        let src = &mut self.s.source;
+        if src.kind == SourceKind::File {
+            return;
+        }
+        let z = &mut self.s.zigbee;
+        if z.restore.is_none() {
+            z.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
+            z.gains.apply(src);
+        }
+        // (on other receivers the panel says that a HackRF is needed)
+        if src.kind == SourceKind::HackRf {
+            src.sample_rate = crate::zigbee::RATE;
+        }
+        src.frequency = crate::zigbee::tune(z.channel, 0);
+    }
+
+    fn leave_zigbee(&mut self) {
+        let restore = self.s.zigbee.restore.take();
+        if restore.is_some() {
+            self.s.zigbee.gains = crate::settings::Gains::of(&self.s.source);
+        }
+        self.restore_source(restore);
+    }
+
+    /// `channel`: 11 to 26, or `zigbee::ALL`
+    pub fn set_zigbee_channel(&mut self, channel: u8) {
+        if channel != self.s.zigbee.channel {
+            self.s.zigbee.channel = channel;
+            self.prepare_zigbee();
+        }
+    }
+
     /// Puts back what was set before a mode with its own tuning and gains.
     fn restore_source(&mut self, before: Option<(u32, u64, crate::settings::Gains)>) {
         let src = &mut self.s.source;
@@ -1235,7 +1298,7 @@ impl RfaApp {
 
     pub fn ensure_channel_in_band(&mut self) {
         if self.s.source.kind == SourceKind::File
-            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ism)
+            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ism | Mode::Zigbee)
         {
             return;
         }
@@ -1310,6 +1373,14 @@ impl RfaApp {
             let bands: Vec<_> = crate::ism::BANDS.into_iter().filter(|b| crate::ism::reaches(self.s.source.kind, b.1)).collect();
             let i = bands.iter().position(|b| b.1 == self.s.ism.freq).unwrap_or(0) as i32;
             self.set_ism_band(bands[(i + n).rem_euclid(bands.len() as i32) as usize].1);
+            return;
+        }
+        if self.s.mode == Mode::Zigbee {
+            let c = match self.s.zigbee.channel {
+                crate::zigbee::ALL => if n > 0 { 11 } else { 26 },
+                c => (c as i32 + n).clamp(11, 26) as u8,
+            };
+            self.set_zigbee_channel(c);
             return;
         }
         if self.s.mode == Mode::Dab {
@@ -1388,6 +1459,7 @@ impl RfaApp {
         let was_catv = self.s.mode == Mode::Catv;
         let was_adsb = self.s.mode == Mode::Adsb;
         let was_ism = self.s.mode == Mode::Ism;
+        let was_zigbee = self.s.mode == Mode::Zigbee;
         self.s.mode = m;
         if was_catv {
             self.leave_catv();
@@ -1398,7 +1470,10 @@ impl RfaApp {
         if was_ism {
             self.leave_ism();
         }
-        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ism) {
+        if was_zigbee {
+            self.leave_zigbee();
+        }
+        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ism | Mode::Zigbee) {
             if was_wireless {
                 if let Some((r, f)) = self.before_wireless.take() {
                     self.s.source.sample_rate = r;
@@ -1415,6 +1490,7 @@ impl RfaApp {
             match m {
                 Mode::Catv => self.prepare_catv(),
                 Mode::Adsb => self.prepare_adsb(),
+                Mode::Zigbee => self.prepare_zigbee(),
                 _ => self.prepare_ism(),
             }
             self.view.reset_zoom();
@@ -1982,7 +2058,7 @@ impl RfaApp {
                 let sel = self.s.mode == m;
                 let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
                 let web = self.s.source.kind == SourceKind::Kiwi && !m.narrow();
-                let ok = !web && (wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv)) || sel;
+                let ok = !web && (wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Zigbee)) || sel;
                 let needs = if web { "More bandwidth than a web receiver sends: choose another source" } else { "Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab" };
                 let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. {needs}.", m.description()));
                 if r.clicked() {
@@ -2079,7 +2155,7 @@ impl RfaApp {
                 Action::StepChannel(n) => self.step_channel(n),
                 Action::TuneSource(df) => {
                     if self.s.source.kind != SourceKind::File
-                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ism)
+                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ism | Mode::Zigbee)
                     {
                         let nf = (self.s.source.frequency as f64 + df).max(0.0);
                         self.s.source.frequency = nf as u64;

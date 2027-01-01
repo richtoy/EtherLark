@@ -29,6 +29,7 @@ from Google Play or F-Droid.
 | [Remote controls at 433 MHz (gates, blinds, sockets)](windows/README.md#remote-controls) | | ✓ |
 | [Weather stations and tyre pressure sensors](windows/README.md#weather-stations-and-tyre-sensors) | | ✓ |
 | [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#smart-home-radio-at-868-mhz) | | ✓ |
+| [Philips Hue and other Zigbee smart homes, and Thread](windows/README.md#zigbee-mode-philips-hue-hackrf): who talks to whom | | ✓ |
 | [Remotes, sensors and smart home in one table](windows/README.md#ism-mode-remotes-sensors-and-smart-home), with filters | | ✓ |
 | [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, eye patterns | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
