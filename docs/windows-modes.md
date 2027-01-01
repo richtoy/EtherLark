@@ -118,7 +118,7 @@ app remembers what is hidden. It only receives.
 
 Shows signals that take a second or minutes for one symbol, such as time signals and
 very slow Morse: a waterfall fine enough to tell hundredths of a hertz apart, and their
-phase, frequency and level over time. It can follow a drifting carrier. An eye pattern
+phase, frequency and level over time. It can follow a drifting carrier. An [eye pattern](./advanced.md#eye-patterns)
 shows how well the symbols of FSK, ASK and PSK signals can be told apart. It doesn't decode them.
 
 **Receiver:** RTL-SDR, HackRF, or a public Web-888 or KiwiSDR receiver on the internet. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)
