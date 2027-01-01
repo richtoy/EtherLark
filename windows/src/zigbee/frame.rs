@@ -180,7 +180,8 @@ fn data(p: &mut Parsed, b: &[u8]) {
     }
     match c >> 2 & 15 {
         2 => zigbee(p, b),
-        3 => {
+        // (these switches call everybody and give no sender; in other networks the same bits mean something else)
+        3 if p.mac.from.is_none() => {
             p.family = Family::GreenPower;
             p.what = if c & 3 == 0 { "Button pressed" } else { "Switch makes itself known" };
             // with a second byte, whose bits 3 and 4 tell about the security
@@ -280,6 +281,8 @@ mod tests {
         assert_eq!(what(&[0x02, 0, 1]), (Family::Other, "Confirmation"));
         // Green Power: no sender, to all networks
         assert_eq!(what(&[0x01, 0x08, 5, 0xFF, 0xFF, 0xFF, 0xFF, 0x0C, 1, 2, 3, 4, 0x22]), (Family::GreenPower, "Button pressed"));
+        // the same bits with a sender: another kind of network
+        assert_eq!(what(&[0x41, 0x88, 5, 0x34, 0x12, 0xFF, 0xFF, 1, 0, 0x0C, 1, 2, 3, 4, 0x22]).0, Family::Other);
         // Thread: encrypted below, key number in use
         let thread = [0x69, 0x98, 1, 0x34, 0x12, 0, 4, 0, 8, 0x0D, 1, 0, 0, 0, 1, 0xEE, 0xEE];
         assert_eq!(what(&thread), (Family::Thread, "Message"));
