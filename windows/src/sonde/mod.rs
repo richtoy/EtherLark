@@ -208,7 +208,7 @@ impl Kind {
             Kind::Rs41 => (4_000.0, 2_500.0),
             Kind::Dfm => (5_000.0, 2_500.0),
             Kind::Meteomodem => (9_000.0, 3_000.0),
-            Kind::Imet => (5_500.0, 2_500.0),
+            Kind::Imet => (4_000.0, 2_000.0),
         }
     }
     pub fn start(self) -> Vec<i8> {
@@ -333,7 +333,7 @@ impl Channel {
             }
             if s.kind == Kind::Imet {
                 self.modem.listen(&s.signal);
-                while let Some(p) = self.modem.packet(&s.signal) {
+                while let Some(p) = self.modem.packet(&s.signal, self.last_frame.is_some()) {
                     self.last_frame = Some(now);
                     let (start, len) = (p.times[0], p.times.len() as f64 * rate / imet::BAUD);
                     let noise = bank.noise(self.offset, 2.0 * s.kind.filter().0 + s.kind.filter().1).max(1e-20);
@@ -921,7 +921,7 @@ pub mod tests {
     #[test]
     fn weak_signals() {
         let rate = 1.024e6;
-        for (what, snr, least) in [("RS41", 7.0, 8), ("DFM", 9.0, 5), ("M20", 13.0, 7), ("iMet", 9.0, 12)] {
+        for (what, snr, least) in [("RS41", 7.0, 8), ("DFM", 9.0, 5), ("M20", 13.0, 7), ("iMet", 7.0, 15)] {
             let n = receive(&sky(rate, 11.0, &[(what, 150_000.0, snr)], 7), rate as u32).1.len();
             assert!(n >= least, "{what} at {snr} dB: {n}");
         }

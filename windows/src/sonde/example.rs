@@ -295,7 +295,9 @@ pub fn send_imet(out: &mut [C32], rate: f64, at: f64, bytes: &[u8], freq: f64, a
     for (i, x) in out.iter_mut().enumerate().skip((at * rate).ceil() as usize) {
         let Some(bit) = bits.get(((i as f64 / rate - at) * imet::BAUD) as usize) else { break };
         sound = (sound + imet::TONES[1 - *bit as usize] / rate).fract();
-        phase = (phase + (freq + 3_000.0 * (sound * std::f64::consts::TAU).sin()) / rate).fract();
+        // (as strong as they came from a real one)
+        let deviation = if *bit == 1 { 4_000.0 } else { 3_100.0 };
+        phase = (phase + (freq + deviation * (sound * std::f64::consts::TAU).sin()) / rate).fract();
         *x += C32::from_polar(amp, (phase * std::f64::consts::TAU) as f32);
     }
 }

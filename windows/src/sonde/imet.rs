@@ -27,6 +27,8 @@ const STEPS: usize = 8;
 const MOST_EXTRA: usize = 64;
 /// What every packet begins with: a 1 before it, the character 01, and a kind from 1 to 7 (0 = any bit here).
 const START: [i8; 21] = [1, -1, 1, -1, -1, -1, -1, -1, -1, -1, 1, -1, 0, 0, 0, -1, -1, -1, -1, -1, 1];
+/// So many of the least sure bits are tried, up to three of them at a time.
+const WEAK: usize = 7;
 /// How well the start must fit.
 const QUALITY: f32 = 0.7;
 
@@ -88,7 +90,11 @@ impl Modem {
             if t + around > signal.end() {
                 break;
             }
-            self.sound.push(signal.symbol(t, step) - signal.symbol(t - around / 2.0, around));
+            let sound = signal.symbol(t, step) - signal.symbol(t - around / 2.0, around);
+            // In a weak signal the noise nearly cancels the carrier at times, and its frequency is then anything. So what comes
+            // with less power than usual counts for less.
+            let usual = signal.power(t - around / 2.0, around).max(1e-30);
+            self.sound.push(sound * (signal.power(t, step) / usual).min(1.0) as f32);
             self.next += 1;
         }
         let waves: [[(f32, f32); STEPS]; 2] = TONES.map(|f| std::array::from_fn(|i| ((i as f64 * f / BAUD / STEPS as f64 * std::f64::consts::TAU) as f32).sin_cos()));
@@ -126,8 +132,9 @@ impl Modem {
         Some(Match { offset: mean - deviation * lean, deviation, quality: deviation * room.sqrt() / spread.sqrt() })
     }
 
-    /// The next packet, once all of it is there.
-    pub fn packet(&mut self, signal: &Signal) -> Option<Packet> {
+    /// The next packet, once all of it is there. `known`: a balloon was heard here before, so more errors may be repaired
+    /// without the risk of taking noise for one.
+    pub fn packet(&mut self, signal: &Signal, known: bool) -> Option<Packet> {
         self.at = self.at.max(self.first);
         loop {
             let fit = self.compare(self.at)?;
@@ -157,7 +164,7 @@ impl Modem {
             soft(1.005, n * CHARACTER)?;
             let good = [1.0, 0.997, 1.003].into_iter().find_map(|clock| {
                 let soft = soft(clock, n * CHARACTER)?;
-                let (bytes, repaired) = check(&soft)?;
+                let (bytes, repaired) = check(&soft, known)?;
                 let step = signal.rate() / BAUD / STEPS as f64;
                 let times = (0..soft.len()).map(|k| (from + k as f64 * STEPS as f64 * clock) * step).collect();
                 Some(Packet { bytes, repaired, times, soft })
@@ -179,29 +186,32 @@ fn bytes(soft: &[f32]) -> Vec<u8> {
     soft.chunks_exact(CHARACTER).map(|c| (0..8).fold(0, |v, i| v | ((c[i + 1] > 0.0) as u8) << i)).collect()
 }
 
-/// The bytes of a whole packet if the checksum is right, if need be after turning one or two of the least sure bits round.
-fn check(soft: &[f32]) -> Option<(Vec<u8>, u32)> {
-    let good = |b: &[u8]| b[0] == 1 && crc(&b[..b.len() - 2]).to_be_bytes() == b[b.len() - 2..];
-    let b = bytes(soft);
-    if good(&b) {
+/// The bytes of a whole packet if the checksum is right, if need be after turning some of the least sure bits round, and how many.
+fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
+    // what a bit changes in the checksum doesn't depend on the others, so there is no need to work it out again for each try
+    let error = |b: &[u8]| crc(&b[..b.len() - 2]) ^ u16::from_be_bytes([b[b.len() - 2], b[b.len() - 1]]);
+    let mut b = bytes(soft);
+    if b[0] != 1 {
+        return None;
+    }
+    let wrong = error(&b);
+    if wrong == 0 {
         return Some((b, 0));
     }
-    let mut weak: Vec<usize> = (0..soft.len()).filter(|i| (1..9).contains(&(i % CHARACTER))).collect();
-    weak.sort_by(|a, b| soft[*a].abs().total_cmp(&soft[*b].abs()));
-    weak.truncate(4);
-    for (k, &i) in weak.iter().enumerate() {
-        for &j in &weak[..=k] {
-            let mut b = b.clone();
-            b[i / CHARACTER] ^= 1 << (i % CHARACTER - 1);
-            if i != j {
-                b[j / CHARACTER] ^= 1 << (j % CHARACTER - 1);
-            }
-            if good(&b) {
-                return Some((b, 1 + (i != j) as u32));
-            }
-        }
+    if !repair {
+        return None;
     }
-    None
+    let mut weak: Vec<usize> = (CHARACTER..soft.len()).filter(|i| (1..9).contains(&(i % CHARACTER))).collect();
+    weak.sort_by(|a, b| soft[*a].abs().total_cmp(&soft[*b].abs()));
+    weak.truncate(WEAK);
+    let turn = |b: &mut [u8], i: usize| b[i / CHARACTER] ^= 1 << (i % CHARACTER - 1);
+    let change: Vec<u16> = weak.iter().map(|&i| { turn(&mut b, i); let e = error(&b) ^ wrong; turn(&mut b, i); e }).collect();
+    // the fewest first
+    let mut sets: Vec<u32> = (1..1u32 << weak.len()).filter(|s| s.count_ones() <= 3).collect();
+    sets.sort_by_key(|s| s.count_ones());
+    let set = sets.into_iter().find(|s| (0..weak.len()).filter(|k| s >> k & 1 == 1).fold(wrong, |e, k| e ^ change[k]) == 0)?;
+    (0..weak.len()).filter(|k| set >> k & 1 == 1).for_each(|k| turn(&mut b, weak[k]));
+    Some((b, set.count_ones()))
 }
 
 /// What a packet says.
