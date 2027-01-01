@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import antennas
 import diagrams
 import waterfalls
 from shrink import HERE, checksum
@@ -70,12 +71,13 @@ def main():
         diagrams.OUT = Path(d)
         diagrams.main()
         waterfalls.main()
+        antennas.main()
         drawn = {f.stem: f.read_text(encoding="utf-8") for f in Path(d).glob("*.svg")}
     for name in sorted(drawn.keys() | alts.keys()):
         if name not in drawn:
             wrong.append(f"{name}.svg: no script draws it")
         elif name not in alts or not same(drawn[name], (SVG / f"{name}.svg").read_text(encoding="utf-8")):
-            wrong.append(f"{name}.svg: out of date, run diagrams.py and waterfalls.py")
+            wrong.append(f"{name}.svg: out of date, run diagrams.py, waterfalls.py and antennas.py")
         elif not (PNG / f"{name}.png").exists() \
                 or Image.open(PNG / f"{name}.png").info.get("Source-SHA256") != checksum(SVG / f"{name}.svg"):
             wrong.append(f"{name}.png: not rendered from the current SVG, run render.js and shrink.py")

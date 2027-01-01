@@ -77,7 +77,8 @@ settings.
 
 An antenna for 1090 MHz helps a lot: a simple quarter-wave whip (6.9 cm) placed
 high and outdoors, or at least at a window facing the sky, receives much more
-than a telescopic antenna indoors.
+than a telescopic antenna indoors. See [typical
+antennas](./antennas.md#aircraft-positions).
 
 ---
 

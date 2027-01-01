@@ -23,8 +23,9 @@ extension, no account and no internet connection, and they only receive.
 | [Remote controls](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-controls) | Type, button and code of remotes for gates, blinds, sockets and more, mostly at 433 MHz | RTL-SDR, HackRF | | yes |
 | [Weather stations and tyre sensors](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#weather-stations-and-tyre-sensors) | Temperature, humidity, wind, rain and more from weather sensors, and the pressure of tyres, at 433, 868 and 315 MHz | RTL-SDR, HackRF | | yes |
 | [Smart home radio (Z-Wave, Tado)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#smart-home-radio-at-868-mhz) | Which devices talk at 868 MHz, when and to whom; not what they say | RTL-SDR, HackRF | | yes |
+| [Zigbee (Philips Hue) and Thread](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-mode-philips-hue-hackrf) | Networks, lamps, switches and sensors at 2.4 GHz: which talk, when and to whom; not what they say | HackRF | | yes |
 | [Remotes, sensors and smart home together](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ism-mode-remotes-sensors-and-smart-home) | Everything at 433 or 868 MHz in one table; hide what you don't want to see | RTL-SDR, HackRF | | yes |
-| [Slow signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals) | Fine waterfall, phase, frequency and eye patterns of signals with symbols of a second to minutes; no decoding | RTL-SDR, HackRF, web receiver | | yes |
+| [Slow signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals) | Fine waterfall, phase, frequency and [eye patterns](./advanced.md#eye-patterns) of signals with symbols of a second to minutes; no decoding | RTL-SDR, HackRF, web receiver | | yes |
 | [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
 | [Test signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals) and [measurements](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#measure-tab) | FSK, ASK, OOK and Morse from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | RTL-SDR, HackRF | | yes |
 | [Microscope](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#microscope-inside-a-signal) | Any signal taken apart step by step, from a built-in example or what you are receiving | none for the examples | | yes |
@@ -59,7 +60,8 @@ work and contain nothing from that extension.
 - **Wi-Fi and Bluetooth** need a **HackRF**, because a whole 20 MHz of the band
   is received at once. RTL-SDRs neither reach 2.4 GHz nor receive that much.
 - **Antenna**: use one made for the band. An FM or DAB antenna hears little at
-  2.4 GHz, and a 2.4 GHz antenna is weak at 5 GHz.
+  2.4 GHz, and a 2.4 GHz antenna is weak at 5 GHz. [Typical Antennas](./antennas.md)
+  shows one for each kind of signal.
 - **Phone**: Wi-Fi and Bluetooth need a 64-bit ARM phone (nearly all phones of
   the last years). They are hard work for the processor, so the phone gets warm
   and the battery drains faster.

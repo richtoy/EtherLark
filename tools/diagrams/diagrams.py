@@ -4,6 +4,7 @@
     pip install numpy
     python3 tools/diagrams/diagrams.py        (writes tools/diagrams/svg/*.svg)
     python3 tools/diagrams/waterfalls.py      (the waterfall pictures, svg/wf-*.svg)
+    python3 tools/diagrams/antennas.py        (the antennas of docs/antennas.md, svg/ant-*.svg)
     node tools/diagrams/render.js             (docs/assets/how/*.png, needs Playwright)
     python3 tools/diagrams/shrink.py          (smaller PNG files, needs Pillow)
     python3 tools/diagrams/check.py --fix     (copies the descriptions into the pages' alt texts)

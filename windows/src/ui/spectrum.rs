@@ -805,7 +805,17 @@ impl SpectrumView {
                 }
             }
         }
-        if !matches!(p.mode, Mode::Off | Mode::Balloon) && p.sa.is_none() {
+        if p.mode == Mode::Zigbee {
+            for c in crate::zigbee::CHANNELS {
+                let f = crate::zigbee::freq(c);
+                let band = Rect::from_min_max(pos2(x_of(f - 1e6), spec.top()), pos2(x_of(f + 1e6), wf.bottom())).intersect(plot);
+                if band.width() > 0.0 {
+                    painter.rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(255, 255, 255, if dark { 22 } else { 40 }));
+                    painter.text(pos2(band.center().x, spec.top() + 40.0), egui::Align2::CENTER_TOP, c.to_string(), egui::FontId::proportional(13.0), text_col);
+                }
+            }
+        }
+        if !matches!(p.mode, Mode::Off | Mode::Zigbee | Mode::Balloon) && p.sa.is_none() {
             let (lo, hi) = p.mode.passband(p.width);
             let ch = p.channel as f64;
             let xa = x_of(ch + lo);

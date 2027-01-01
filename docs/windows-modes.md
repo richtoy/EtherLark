@@ -8,7 +8,8 @@ side, which are hard to use on a screen as small as a phone's.
 
 This page shows what each one does. The titles in the table lead to the sections
 below, and each section links to the full description on GitHub.
-[Decoders of This Fork](./decoders.md) has a table of what each app can do.
+[Decoders of This Fork](./decoders.md) has a table of what each app can do, and
+[Typical Antennas](./antennas.md) shows which antenna fits which signal.
 
 | Mode | What it shows |
 |---|---|
@@ -21,6 +22,7 @@ below, and each section links to the full description on GitHub.
 | [Weather and Tyre Sensors](#weather-and-tyre-sensors) | Weather stations and tyre pressure sensors nearby |
 | [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
 | [Remotes, Sensors and Smart Home Together](#remotes-sensors-and-smart-home-together) | The three above in one table, with filters |
+| [Zigbee and Philips Hue](#zigbee-and-philips-hue) | Smart lamps, switches and sensors at 2.4 GHz |
 | [Slow Signals](#slow-signals) | Signals with symbols of a second to minutes |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
 | [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
@@ -128,11 +130,29 @@ app remembers what is hidden. It only receives.
 
 ---
 
+## Zigbee and Philips Hue
+
+Shows the smart homes that use Zigbee at 2.4 GHz, such as Philips Hue, and those that use
+Thread: every network, its lamps, switches and sensors, and who talks to whom, when and how
+strong. Press a dimmer and you can see its message arrive, and the lamps pass it on to each
+other.
+
+It also shows how busy each channel is with Wi-Fi, which helps to choose a better channel for
+your lamps. The messages are encrypted: what they say isn't shown, and it only receives.
+
+**Receiver:** HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-mode-philips-hue-hackrf)
+
+[![A made-up Hue network: channel use, time line, devices and packets](assets/windows/rfa-zigbee.jpg)](assets/windows/rfa-zigbee.jpg)
+
+*The devices in this picture are made up.*
+
+---
+
 ## Slow Signals
 
 Shows signals that take a second or minutes for one symbol, such as time signals and
 very slow Morse: a waterfall fine enough to tell hundredths of a hertz apart, and their
-phase, frequency and level over time. It can follow a drifting carrier. An eye pattern
+phase, frequency and level over time. It can follow a drifting carrier. An [eye pattern](./advanced.md#eye-patterns)
 shows how well the symbols of FSK, ASK and PSK signals can be told apart. It doesn't decode them.
 
 **Receiver:** RTL-SDR, HackRF, or a public Web-888 or KiwiSDR receiver on the internet. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)

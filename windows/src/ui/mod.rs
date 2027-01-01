@@ -9,6 +9,7 @@ pub mod freq;
 pub mod home;
 pub mod info;
 pub mod ism;
+pub mod zigbee;
 pub mod lab;
 pub mod layout;
 pub mod map;

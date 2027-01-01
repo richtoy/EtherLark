@@ -29,7 +29,7 @@ How it works, in pictures: [Wi-Fi](./how-demodulators-work.md#wi-fi).
 | 2.4 GHz | 1-13 |
 | 5 GHz | 36-64, 100-140 and 149-165 |
 
-5 GHz needs an antenna made for it and the amplifier on. Signals there reach
+5 GHz needs an [antenna made for it](./antennas.md#wi-fi-and-bluetooth) and the amplifier on. Signals there reach
 less far, and walls weaken them more.
 
 ---

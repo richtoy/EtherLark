@@ -19,6 +19,7 @@
 - [SDR Source](./sdr-source.md)
 - [FFT & Waterfall Display](./fft.md)
 - [Signal Demodulation](./demodulation.md)
+- [Typical Antennas](./antennas.md)
 - How It Works
     - [From the Air to the Screen](./how-it-works.md)
     - [How the Demodulators Work](./how-demodulators-work.md)
@@ -89,7 +90,7 @@ This video shows RF Analyzer, the app that Etherlark is based on.
 
 See [Decoders of This Fork](./decoders.md) for what each one needs, and for the
 modes that are [only on the PC](./windows-modes.md): aircraft, ships, airband
-list, weather balloons, pagers, remote controls, weather and tyre sensors, smart home radio, slow signals, cable TV, spectrum analyser, test signals and the
+list, weather balloons, pagers, remote controls, weather and tyre sensors, smart home radio, Zigbee, slow signals, cable TV, spectrum analyser, test signals and the
 Microscope.
 
 ### New in RF Analyzer 2.3

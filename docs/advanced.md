@@ -87,6 +87,49 @@ In contrast, if you're using a lower sample rate or analyzing wideband signals
 
 ---
 
+## Eye Patterns
+
+A digital signal sends its message as a row of **symbols**: short steps, each
+with one of a few agreed values. An **eye pattern** (or eye diagram) shows at a
+glance how well a receiver can tell these values apart.
+
+To draw one, cut the received signal into pieces that are two symbols long, and
+draw all the pieces on top of one another. Each symbol comes from somewhere and
+goes somewhere else, so the lines cross between the symbols. In the middle of a
+symbol they meet at the agreed values, with an empty space in between. That
+space looks like an eye.
+
+[![Eye patterns of a QPSK and a 4-FSK signal](assets/windows/rfa-slow-eye.jpg)](assets/windows/rfa-slow-eye.jpg)
+
+*Two simulated signals in the Windows app. The middle of a symbol is at 0.*
+
+What the eye tells you:
+
+- **Wide open:** the values are far apart, and the receiver makes few mistakes.
+- **Closing from above and below:** noise, or symbols that run into each other
+  because of echoes or a filter that is too narrow. More symbols are misread.
+- **Closing from the sides:** the symbols don't come at even moments, or the
+  symbol rate is set a little wrong. The receiver has less time to read each one.
+- **Closed:** the values can't be told apart. The signal is too weak, or the
+  kind of signal or the symbol rate isn't the right one.
+
+The best moment to read a symbol is where the eye is open widest.
+
+The number of eyes depends on the number of values. Two values, one bit per
+symbol, give one eye. Four values, two bits per symbol, give three eyes above
+one another, as in the lower picture. They are smaller, so noise closes them
+sooner.
+
+What goes up and down depends on the signal: the frequency for FSK, the strength
+for ASK, and the two parts I and Q for PSK, with an eye for each. I and Q are
+explained in [How It Works](./how-it-works.md#the-output-of-the-sdr-iq-data).
+
+The Windows app draws eye patterns in its
+[SLOW mode](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)
+and its [LAB mode](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#lab-mode-test-signals).
+
+---
+
 ## Ham Radio
 
 **Amateur radio**, often simply called **ham radio**, is a globally licensed
