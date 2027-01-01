@@ -6,7 +6,7 @@
 //! ```text
 //! 101010… (24 bits)  sync (32)  trailer (4)  0E  14 bytes, each lowest bit first       CRC-16
 //!                                                ├ 5 number of the remote
-//!                                                ├ group: 1-4, 0 = all
+//!                                                ├ switch: 1-4, 0 = all
 //!                                                ├ counts the presses
 //!                                                ├ command, value
 //!                                                ├ 00 00 00 01
@@ -141,13 +141,12 @@ fn read(iq: &[C32], rate: f64) -> Option<[u8; 14]> {
 
 pub fn info(b: &[u8; 14]) -> Info {
     let (group, command, value) = (b[5], b[7], b[8]);
-    let place = if group == 0 { "all lamps".into() } else { format!("group {group}") };
     let button = match command {
         0x31 => "All on".into(),
         0x38 => "All off".into(),
-        // each group has commands of its own
-        0x34 | 0x35 | 0x3C | 0x3B => "On".into(),
-        0x36 | 0x37 | 0x3E | 0x3D => "Off".into(),
+        // the four switches at the bottom, 1 to 4 from left to right; each has commands of its own
+        0x34 | 0x35 | 0x3C | 0x3B => format!("On, switch {group}"),
+        0x36 | 0x37 | 0x3E | 0x3D => format!("Off, switch {group}"),
         0x32 => "+".into(),
         0x3A => "−".into(),
         0x33 => "Sun (warmer)".into(),
@@ -156,12 +155,20 @@ pub fn info(b: &[u8; 14]) -> Info {
         0x41 => "Snowflake (held)".into(),
         c => format!("{c:02X}"),
     };
-    let level = if matches!(command, 0x32 | 0x3A) { format!(", level {value} %") } else { String::new() };
+    // The other buttons work on the lamps of the switch that was pressed last.
+    let note = match command {
+        0x31 | 0x38 => "all lamps".into(),
+        0x34..=0x37 | 0x3B..=0x3E => String::new(),
+        _ => {
+            let place = if group == 0 { "all lamps".into() } else { format!("lamps of switch {group}") };
+            if matches!(command, 0x32 | 0x3A) { format!("{place}, level {value} %") } else { place }
+        }
+    };
     Info {
         serial: Some(b[..5].iter().fold(0, |n, x| n << 8 | *x as u64)),
         button,
         counter: Some(b[6] as u32),
-        note: place + &level,
+        note,
         // A held sun or snowflake counts on after 40 frames, without a pause: still one press.
         same: matches!(command, 0x41 | 0x42).then(|| b[..6].iter().chain(&b[7..9]).fold(0, |n, x| n << 8 | *x as u128)),
         sure: true,
@@ -209,7 +216,11 @@ pub mod tests {
         let b = f.windows(BITS).find_map(parse).unwrap();
         let i = info(&b);
         assert_eq!((i.serial, i.counter), (Some(0x11_2233_4455), Some(42)));
-        assert_eq!((i.button.as_str(), i.note.as_str()), ("−", "group 2, level 65 %"));
+        assert_eq!((i.button.as_str(), i.note.as_str()), ("−", "lamps of switch 2, level 65 %"));
+        for (switch, on, off) in [(1, 0x34, 0x36), (2, 0x35, 0x37), (3, 0x3C, 0x3E), (4, 0x3B, 0x3D)] {
+            let name = |command| info(&frame([1; 5], switch, 1, command, 0).windows(BITS).find_map(parse).unwrap()).button;
+            assert_eq!((name(on), name(off)), (format!("On, switch {switch}"), format!("Off, switch {switch}")));
+        }
         // one wrong bit anywhere behind the trailer is noticed
         for k in 60..f.len() {
             let mut g = f.clone();

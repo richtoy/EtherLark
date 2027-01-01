@@ -774,8 +774,8 @@ fn lamp_remote() {
         }
         assert_eq!(s.received, 2, "{rate}: {:#?}", s.messages);
         let m = &s.messages;
-        assert_eq!((m[0].info.button.as_str(), m[0].info.counter), ("On", Some(8)));
-        assert_eq!((m[1].info.button.as_str(), m[1].info.note.as_str()), ("−", "group 1, level 75 %"));
+        assert_eq!((m[0].info.button.as_str(), m[0].info.counter), ("On, switch 1", Some(8)));
+        assert_eq!((m[1].info.button.as_str(), m[1].info.note.as_str()), ("−", "lamps of switch 1, level 75 %"));
         assert!(m.iter().all(|m| m.frames >= 32 && (m.level_db + 21.9).abs() < 1.5), "{rate}: {:?}", m.iter().map(|m| (m.frames, m.level_db)).collect::<Vec<_>>());
     }
 }
