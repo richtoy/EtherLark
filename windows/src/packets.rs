@@ -88,6 +88,10 @@ impl Recording {
         })
     }
 
+    pub fn is_frozen(&self) -> bool {
+        matches!(self.place, Place::Memory(_))
+    }
+
     /// The file's name, or what was frozen.
     pub fn name(&self) -> String {
         match &self.place {

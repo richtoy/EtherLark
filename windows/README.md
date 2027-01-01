@@ -281,6 +281,8 @@ made-up contents, read by the app's own decoders.
 **What you are receiving.** Press **❄** in the toolbar, or **Freeze** in the window. That opens
 the last moments of the signal (up to 12 seconds, less at a high sample rate) while reception goes on.
 If there are several messages in it, a list shows them all: click one.
+When you change the mode, the frozen signal goes. In a mode with a sound (AM, FM and so on) you then
+see the running signal at once (**Live**), in the others press **Freeze** again.
 
 [![DAB+ in the Microscope: every carrier turns by one of four angles](docs/rfa-microscope-dab.jpg)](docs/rfa-microscope-dab.jpg)
 

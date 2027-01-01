@@ -91,6 +91,10 @@ pub struct Microscope {
     /// don't show names and addresses (for screenshots)
     hide: bool,
     error: Option<String>,
+    /// the app's mode when the window was last drawn
+    mode: Option<Mode>,
+    /// nothing is shown since the mode changed, other than that one can press Freeze
+    invite: bool,
 }
 
 /// The running signal, taken apart again and again.
@@ -121,22 +125,40 @@ impl Microscope {
     /// Opens the window, with the example that fits the mode if it is empty.
     pub fn show(&mut self, mode: Mode) {
         self.open = true;
-        if self.subject.is_none() && self.list.is_none() && self.finds.is_none() && self.live.is_none() {
-            let of = |m: Mode| explain::EXAMPLES.iter().position(|e| e.modes.contains(&m));
-            self.open_example(of(mode).unwrap_or(0));
+        let empty = self.subject.is_none() && self.list.is_none() && self.finds.is_none() && self.live.is_none();
+        if empty && !self.invite {
+            self.open_example(explain::example_of(mode).unwrap_or(0));
         }
     }
 
-    /// Forgets what must not outlive its mode, also while the window is closed.
-    fn keep_only(&mut self, mode: Mode) {
-        if self.finds.as_ref().is_some_and(|f| f.mode != mode && explain::forgets(f.mode)) {
+    /// Called for every picture, also while the window is closed. When the app's mode changes, what was
+    /// received in the old one goes: it would be taken for the new one's signal, and pager messages
+    /// must not outlive their mode. Only a recording that was opened from a file stays.
+    fn turn_to(&mut self, mode: Mode) {
+        if self.mode.replace(mode).is_none_or(|old| old == mode) {
+            return;
+        }
+        let received = self.finds.is_some() || self.live.is_some() || self.invite || self.list.as_ref().is_some_and(|l| l.rec.is_frozen());
+        if received {
             self.empty();
+            if !self.open {
+                // (it opens with the new mode's example)
+            } else if explain::live(mode) {
+                let now = Instant::now();
+                self.live = Some(Live { mode, coming: None, started: now, next: now });
+            } else {
+                self.invite = true;
+            }
+        } else if self.example.is_some()
+            && let Some(i) = explain::example_of(mode)
+        {
+            self.open_example(i);
         }
     }
 
     fn empty(&mut self) {
-        let (open, hide) = (self.open, self.hide);
-        *self = Self { open, hide, ..Default::default() };
+        let (open, hide, mode) = (self.open, self.hide, self.mode);
+        *self = Self { open, hide, mode, ..Default::default() };
     }
 
     pub fn open_example(&mut self, i: usize) {
@@ -309,7 +331,7 @@ impl RfaApp {
     }
 
     pub fn microscope_window(&mut self, ctx: &egui::Context) {
-        self.microscope.keep_only(self.s.mode);
+        self.microscope.turn_to(self.s.mode);
         if !self.microscope.open {
             return;
         }
@@ -330,6 +352,13 @@ impl RfaApp {
                     todo = m.top(ui, mode);
                     if let Some(e) = &m.error {
                         ui.label(RichText::new(e).color(RED));
+                    }
+                    if m.invite {
+                        ui.label(if explain::can_find(mode) {
+                            format!("The mode is now {}. Press Freeze to take its signal apart, or choose an example.", mode.name())
+                        } else {
+                            format!("In the mode {} there is nothing to take apart. Choose another mode, or an example.", mode.name())
+                        });
                     }
                     m.content(ui);
                 });
@@ -731,16 +760,50 @@ mod tests {
         assert!(m.live.is_none() && m.error.is_some());
     }
 
-    /// Pager messages are gone when the mode is left, as in the mode itself.
+    /// Pager messages are gone when the mode is left, as in the mode itself, also with the window closed.
     #[test]
     fn private_things_are_forgotten() {
         let finds = |mode| Some(Finds { mode, about: String::new(), coming: None, all: vec![explain::pager::pocsag_example().unwrap()] });
         let mut m = Microscope { finds: finds(Mode::Pager), ..Default::default() };
         m.open_find(0);
-        m.keep_only(Mode::Pager);
+        m.turn_to(Mode::Pager);
         assert!(m.subject.is_some());
-        m.keep_only(Mode::Wfm);
+        m.turn_to(Mode::Wfm);
         assert!(m.subject.is_none() && m.finds.is_none());
+        // (the window is closed)
+        assert!(m.live.is_none() && !m.invite);
+    }
+
+    /// What was frozen in one mode isn't shown in the next.
+    #[test]
+    fn follows_the_mode() {
+        let mut m = Microscope::default();
+        m.turn_to(Mode::Dab);
+        m.show(Mode::Dab);
+        let shown = |m: &Microscope| m.example.map(|i| explain::EXAMPLES[i].name);
+        assert_eq!(shown(&m), Some("Digital radio (DAB+)"));
+        m.turn_to(Mode::Am);
+        assert_eq!(shown(&m), Some("AM: a test tone"));
+        m.turn_to(Mode::Dab);
+
+        // frozen in DAB+, then to FM: live. And on to ADS-B, and to FM again
+        m.empty();
+        m.finds = Some(Finds { mode: Mode::Dab, about: String::new(), coming: None, all: vec![explain::dab::example().unwrap()] });
+        m.open_find(0);
+        for (mode, live) in [(Mode::Wfm, true), (Mode::Adsb, false), (Mode::Off, false), (Mode::Wfm, true)] {
+            m.turn_to(mode);
+            m.show(mode);
+            assert!(m.subject.is_none() && m.finds.is_none() && m.example.is_none() && m.error.is_none());
+            assert_eq!((m.live.as_ref().map(|l| l.mode), m.invite), (live.then_some(mode), !live));
+        }
+        // a frozen Wi-Fi signal goes too
+        m.empty();
+        let quiet = Frozen::from_samples(&vec![Default::default(); 9000], crate::packets::RATE, 2412e6);
+        m.turn_to(Mode::Wifi);
+        m.open_frozen(Some(quiet), listening(Mode::Wifi));
+        assert!(m.list.is_some());
+        m.turn_to(Mode::Dab);
+        assert!(m.list.is_none() && m.invite);
     }
 
     /// Without a signal, or in a mode without signals to take apart, it says so.

@@ -149,6 +149,8 @@ fn arrow_at(m: &Motion, t: f64) -> C32 {
 }
 
 fn plane(pt: &egui::Painter, r: Rect, m: &Motion, at: f64, window: f64) {
+    // a signal that suddenly grows stronger doesn't run over the curves
+    let pt = &pt.with_clip_rect(r.intersect(pt.clip_rect()));
     let p = Plane::new(pt, r, m.range);
     // where its tip was just before, the older the fainter
     let long = (window / 3.0).min(400.0 / m.rate).max(4.0 / m.rate);

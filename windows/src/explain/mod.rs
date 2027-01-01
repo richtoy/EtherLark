@@ -410,9 +410,9 @@ pub fn live(mode: Mode) -> bool {
     matches!(mode, Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Lsb | Mode::Usb | Mode::Cw | Mode::Lab)
 }
 
-/// Does the mode forget what it received when it is left? Then the Microscope has to do the same.
-pub fn forgets(mode: Mode) -> bool {
-    matches!(mode, Mode::Pager | Mode::Ism)
+/// The example in [`EXAMPLES`] that fits the mode.
+pub fn example_of(mode: Mode) -> Option<usize> {
+    EXAMPLES.iter().position(|e| e.modes.contains(&mode))
 }
 
 /// Can [`find`] take the signals of this mode apart?
