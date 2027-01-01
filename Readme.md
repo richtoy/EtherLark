@@ -31,7 +31,7 @@ from Google Play or F-Droid.
 | [Weather stations and tyre pressure sensors](windows/README.md#weather-stations-and-tyre-sensors) | | ✓ |
 | [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#smart-home-radio-at-868-mhz) | | ✓ |
 | [Remotes, sensors and smart home in one table](windows/README.md#ism-mode-remotes-sensors-and-smart-home), with filters | | ✓ |
-| [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, eye patterns | | ✓ |
+| [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, [eye patterns](docs/advanced.md#eye-patterns) | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
 | [Microscope](windows/README.md#microscope-inside-a-signal): any signal taken apart, step by step | | ✓ |
 

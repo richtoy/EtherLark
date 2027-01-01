@@ -20,7 +20,7 @@ band plans and online station lists are in the Android app only.
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
-| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, eye patterns | any |
+| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, [eye patterns](../docs/advanced.md#eye-patterns) | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Microscope](#microscope-inside-a-signal) | Any signal taken apart, step by step, from a built-in example or what you are receiving | none needed |
@@ -114,8 +114,11 @@ Steady carriers inside the block and signals beside it are filtered out before d
 ### LAB mode (test signals)
 [![LAB mode decoding 4-FSK from ADF Lab](../docs/assets/windows/rfa-lab-4fsk.jpg)](../docs/assets/windows/rfa-lab-4fsk.jpg)
 
+Reads test signals, for example from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab), a small transmitter
+you can build yourself.
+
 192 kS/s channel, 1–90 kHz wide. Decodes 2-FSK, 4-FSK, OOK, 4-ASK and Morse:
-- frequency-vs-time and amplitude-vs-time traces (optionally frozen at each burst), eye diagram
+- frequency-vs-time and amplitude-vs-time traces (optionally frozen at each burst), [eye diagram](../docs/advanced.md#eye-patterns)
   and symbol-level histogram;
 - carrier offset, tone spacing, measured symbol rate, SNR;
 - frames `AA AA AA AA | 2D D4 | len | payload | CRC-16/CCITT-FALSE` (MSB first; 4-level schemes
@@ -927,7 +930,7 @@ The app keeps the last two hours of these 300 Hz. A change of width, resolution 
 to what was received before, so there is no need to wait for the signal to come again.
 
 **Eye pattern.** Tick **Eye pattern** to lay the newest symbols over one another. An open middle means that
-they can be told apart.
+they can be told apart: [how to read an eye pattern](../docs/advanced.md#eye-patterns).
 
 [![Eye patterns of a QPSK and a 4-FSK signal](../docs/assets/windows/rfa-slow-eye.jpg)](../docs/assets/windows/rfa-slow-eye.jpg)
 
