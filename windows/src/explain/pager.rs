@@ -86,7 +86,8 @@ impl Channel {
         let (body, _) = self.piece(from, to);
         let signal_db = db(power(body));
         let a = Arrival { signal_db, noise_db: self.noise_db, threshold_db: None };
-        let mut p = arrival(x, Unit::ms(RATE), "pager transmission", ((to - from) / RATE * 1e3) as f32, &a);
+        let mut p = arrival(x, Unit::ms(RATE), "pager transmission", ((to - from) / RATE * 1e3) as f32, &a)
+            .source("windows/src/pager/fsk.rs", "Signal::power");
         if signal_db - self.noise_db < 6.0 {
             // a transmitter that never pauses
             p.short = "This transmitter sends all the time, so there is no pause to compare with. The app looks for the \
@@ -144,7 +145,8 @@ impl Channel {
             tones.page(Some(1), vec![
                 "The lower frequency means 1, the higher one 0.".into(),
                 "The transmission starts with a long 101010…, so that a sleeping pager can wake up and find the rhythm.".into(),
-            ]),
+            ])
+            .source("windows/src/pager/fsk.rs", "Signal::symbol"),
             Page {
                 title: "Words that repair themselves",
                 part: Some(address),
@@ -161,6 +163,7 @@ impl Channel {
                     "Yellow: 0 for a pager's number, 1 for a piece of the message. Blue: the information. Grey: the check bits.".into(),
                     "The code is called BCH(31,21). It repairs two wrong bits in a word and notices three.".into(),
                     "A pager wakes up only for its own of the 8 pairs of words. The last three bits of its number aren't sent, as they follow from the pair.".into(),
+                    source("windows/src/pager/bch.rs", "repair"),
                 ],
             },
         ];
@@ -239,7 +242,8 @@ impl Channel {
             tones.page(Some(4), vec![
                 format!("This frame has {} bits a second. The first part of it is always sent at 1600, so that every pager can read it.", m.baud),
                 "The first part also says which speed the rest has, and which of the 128 frames of a cycle it is. A pager wakes up only for its own.".into(),
-            ]),
+            ])
+            .source("windows/src/pager/fsk.rs", "Signal::symbol"),
             Page {
                 title: "Shuffled bits",
                 part: Some(4),
@@ -263,6 +267,7 @@ impl Channel {
                         1 => "The frame carries one stream of data.".into(),
                         n => format!("The frame carries {n} streams of data that take turns. This message is in stream {}.", (b'A' + phase) as char),
                     },
+                    source("windows/src/pager/flex.rs", "Decoder::frame"),
                 ],
             },
             Page {
@@ -283,6 +288,7 @@ impl Channel {
                 curious: vec![
                     format!("This is frame {} of 128 in cycle {} of 15. Of its 88 words {used} are in use. It lasts 1.875 s.", f.frame, f.cycle),
                     format!("{} numbers in this frame belong to this message.", if m.group { m.to.len() } else { own.max(1) }),
+                    source("windows/src/pager/flex.rs", "Decoder::phase"),
                 ],
             },
             message(m, Some(4), match m.kind {
@@ -327,6 +333,10 @@ fn numbers(m: &Paged) -> String {
 }
 
 fn message(m: &Paged, part: Option<usize>, letters: &str) -> Page {
+    let (code, name) = match m.system {
+        System::Flex => ("windows/src/pager/flex.rs", "Decoder::text"),
+        System::Pocsag => ("windows/src/pager/pocsag.rs", "contents"),
+    };
     let to: Vec<String> = m.to.iter().take(20).map(secret).collect();
     let mut rows = vec![
         row("", "To", to.join(", ")),
@@ -353,6 +363,7 @@ fn message(m: &Paged, part: Option<usize>, letters: &str) -> Page {
         curious: vec![
             "Pager messages are usually not encrypted. The app keeps them in memory only and forgets them when you leave the PAGER mode.".into(),
             "Pagers only listen and never answer, so nobody can tell where they are. That, and the strong transmitters, is why they are still used.".into(),
+            source(code, name),
         ],
     }
 }

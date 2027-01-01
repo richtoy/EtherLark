@@ -145,6 +145,8 @@ struct Way {
     bits: Option<(usize, bool, Vec<bool>)>,
     /// symbols a second with two tones, if known
     baud: Option<f64>,
+    /// where the decoder measures this: file and function
+    code: (&'static str, &'static str),
 }
 
 impl Way {
@@ -186,6 +188,7 @@ fn story(f: &Frozen, item: &Item) -> Option<Story> {
                 bits: None,
                 // at the slowest speed of Z-Wave each bit is two symbols
                 baud: Some(if speed < 10e3 { speed * 2.0 } else { speed }),
+                code: ("windows/src/home/link.rs", "Link::search"),
             };
             (way, format!("{}: {}", p.system.name(), p.kind), packet_says(p), packet_page(p))
         }
@@ -211,7 +214,7 @@ fn story(f: &Frozen, item: &Item) -> Option<Story> {
     let (signal_db, noise_db) = levels(&p.z);
     let on_axis = |t: f64| (t - way.begin) as f32 * p.rate as f32 / unit.samples;
     let strip = Strip::new(&p.z, on_axis(p.from), unit.samples, unit.name, &[("Message", 0.0, on_axis(way.end))]);
-    let mut pages = vec![arrival(&p.z, unit, "message", on_axis(way.end), &Arrival { signal_db, noise_db, threshold_db: None })];
+    let mut pages = vec![arrival(&p.z, unit, "message", on_axis(way.end), &Arrival { signal_db, noise_db, threshold_db: None }).source(way.code.0, way.code.1)];
     if way.fsk {
         pages.extend(tones(f, &way));
     } else {
@@ -236,18 +239,20 @@ fn us(p: &[Pulse]) -> f64 {
 fn press_way(f: &Frozen, m: &Press) -> Option<Way> {
     if m.freq_hz > 1e9 {
         // 16 bytes and the start, a microsecond a bit
-        return Some(Way { begin: m.at, end: m.at + 150e-6, freq: m.freq_hz, fsk: true, pulses: vec![], bits: None, baud: Some(1e6) });
+        let code = ("windows/src/remote/lamp.rs", "read");
+        return Some(Way { begin: m.at, end: m.at + 150e-6, freq: m.freq_hz, fsk: true, pulses: vec![], bits: None, baud: Some(1e6), code });
     }
     // Once more around the first message, now keeping the pulses. (The signal's level is measured
     // over the piece, so there has to be silence in it.)
     let p = piece(f, m.at - 0.12, m.at + 0.6, m.freq_hz, 100e3, 400e3);
+    let code = ("windows/src/remote/signal.rs", if m.fsk { "Signal::fsk" } else { "Signal::pulses" });
     let s = remote::signal::Signal::new(&p.z, p.rate, 0.0, p.from);
     for t in s.trains().into_iter().filter(|t| t.fsk == m.fsk) {
         if !m.known() {
             let i = t.pulses.iter().position(|q| q.on && (q.at - m.at).abs() < 0.002)?;
             let n = t.pulses[i..].iter().position(|q| !q.on && q.us > 5_000.0).unwrap_or(t.pulses.len() - i);
             let pulses = t.pulses[i..i + n].to_vec();
-            return Some(Way { begin: m.at, end: m.at + us(&pulses), freq: m.freq_hz, fsk: false, pulses, bits: None, baud: None });
+            return Some(Way { begin: m.at, end: m.at + us(&pulses), freq: m.freq_hz, fsk: false, pulses, bits: None, baud: None, code });
         }
         let Some((h, _)) = remote::best(remote::decode(&t.pulses)).into_iter().find(|(h, _)| h.data == m.code && h.bits == m.bits) else {
             continue;
@@ -260,7 +265,7 @@ fn press_way(f: &Frozen, m: &Press) -> Option<Way> {
             let lead = h.first + p.pwm.lead.len() - first;
             (lead, p.pwm.order == Order::OnOff, (0..h.bits).rev().map(|k| h.data >> k & 1 == 1).collect())
         });
-        return Some(Way { begin, end: begin + us(&pulses), freq: m.freq_hz, fsk: t.fsk, pulses, bits, baud: None });
+        return Some(Way { begin, end: begin + us(&pulses), freq: m.freq_hz, fsk: t.fsk, pulses, bits, baud: None, code });
     }
     None
 }
@@ -278,7 +283,8 @@ fn sensor_way(f: &Frozen, s: &Sensor) -> Option<Way> {
     let n = t.pulses[i..].iter().position(|q| !q.on && q.us > quiet).unwrap_or(t.pulses.len() - i);
     let pulses = t.pulses[i..i + n].to_vec();
     let begin = pulses.first()?.at;
-    Some(Way { begin, end: begin + us(&pulses), freq: s.freq_hz, fsk: s.fsk, pulses, bits: None, baud: None })
+    let code = ("windows/src/sensor/radio.rs", if s.fsk { "fsk" } else { "ook" });
+    Some(Way { begin, end: begin + us(&pulses), freq: s.freq_hz, fsk: s.fsk, pulses, bits: None, baud: None, code })
 }
 
 // ---------------------------------------------------------------- how it is sent
@@ -320,6 +326,7 @@ fn on_and_off(p: &Piece, way: &Way) -> Option<Page> {
         curious: vec![
             "It is called OOK, on-off keying. It is Morse code for machines. The transmitter costs a few cents, and uses no power in the pauses.".into(),
             format!("It is sent at {:.3} MHz. Cheap transmitters are rarely exactly where they should be, so the app looks 1 MHz to either side.", way.freq / 1e6),
+            source(way.code.0, way.code.1),
         ],
     })
 }
@@ -355,6 +362,7 @@ fn lengths(way: &Way) -> Option<Page> {
             format!("The app knows {} kinds of remote controls of this sort, and over a hundred sensors and others.", PROTOCOLS.len()),
             "In cheap devices a resistor sets the beat, and it varies with the temperature and the battery. So the app allows for some difference.".into(),
             "Often several kinds fit the same pulses. Then the one that fits best is shown, or the one with a checksum that is right.".into(),
+            source(way.code.0, way.code.1),
         ],
     })
 }
@@ -397,7 +405,8 @@ fn tones(f: &Frozen, way: &Way) -> Option<Page> {
             "It is called FSK, frequency shift keying. It takes a better transmitter than switching on and off, but noise does less harm.".into(),
             "A message usually starts with 1 0 1 0 1 0, so that the receiver finds the beat. Then comes a pattern that says: here it begins.".into(),
         ],
-    ))
+    )
+    .source(way.code.0, way.code.1))
 }
 
 // ---------------------------------------------------------------- what it says
@@ -451,6 +460,7 @@ fn press_page(m: &Press) -> Page {
         curious: vec![
             "Nobody confirms anything. So the remote simply sends the same several times, as long as the button is held.".into(),
             "The app only listens. It cannot send, and it keeps codes only until the mode is left.".into(),
+            source("windows/src/remote/mod.rs", "decode"),
         ],
     }
 }
@@ -497,6 +507,7 @@ fn sensor_page(s: &Sensor) -> Page {
                 "The number is chosen by chance when a new battery is put in. That is why the display at home has to look for the sensor again.".into()
             },
             "The makers don't publish how their messages are built. Hobbyists have found it out, by comparing many of them.".into(),
+            source("windows/src/sensor/mod.rs", "decode"),
         ],
     }
 }
@@ -520,6 +531,7 @@ fn packet_says(p: &Packet) -> String {
 }
 
 fn packet_page(p: &Packet) -> Page {
+    let code = if p.system == System::ZWave { "windows/src/home/zwave.rs" } else { "windows/src/home/ieee802154.rs" };
     let mut rows = vec![row("", "Kind", format!("{}, {}", p.system.name(), p.kind)), row("", "From", p.from.map_or("not said".into(), |a| who(p, a))), row("", "To", to(p))];
     if p.system == System::ZWave {
         rows.push(row("", "Home", secret(format!("{:08X}", p.network))));
@@ -552,6 +564,7 @@ fn packet_page(p: &Packet) -> Page {
             format!("It was sent at {:.1} kbit/s, on {:.3} MHz.", p.speed, p.freq / 1e6),
             "The checksum at the end was right, or the app wouldn't show the message.".into(),
             "Your neighbours' devices are on the same channel. That is one reason why the app never shows the contents, not even where they aren't encrypted.".into(),
+            source(code, "parse"),
         ],
     }
 }

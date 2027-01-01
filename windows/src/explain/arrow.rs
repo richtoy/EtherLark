@@ -265,6 +265,7 @@ fn am(h: &Heard, l: &Listening) -> Story {
                 ),
                 "The app removes the average length (that is the carrier, which holds no sound) and evens out the volume.".into(),
                 format!("There are {rate:.0} arrows a second."),
+                source("windows/src/dsp/demod.rs", "AmDemod::process"),
             ],
         },
         Page {
@@ -296,6 +297,7 @@ fn am(h: &Heard, l: &Listening) -> Story {
                 },
                 "Most of the power is in the carrier, which says nothing. Single sideband leaves out the carrier and one of the two sides.".into(),
                 format!("The filter lets {:.1} kHz through on each side.", w / 1e3),
+                source("windows/src/dsp/demod.rs", "AmDemod::process"),
             ],
         },
     ];
@@ -341,6 +343,7 @@ fn narrow_fm(h: &Heard, l: &Listening) -> Story {
                 "One turn a second is 1 Hz, so the speed of the arrow is the same as the frequency.".into(),
                 "Noise mostly changes the length, which FM doesn't use. That is why FM sounds clean.".into(),
                 format!("There are {rate:.0} arrows a second."),
+                source("windows/src/dsp/demod.rs", "NfmDemod::process"),
             ],
         },
         Page {
@@ -374,6 +377,7 @@ fn narrow_fm(h: &Heard, l: &Listening) -> Story {
                 },
                 "A rule of thumb for the width: twice the deviation plus twice the highest tone.".into(),
                 "The deviation is measured on what is below 5 kHz, so that noise doesn't count.".into(),
+                source("windows/src/dsp/demod.rs", "NfmDemod::process"),
             ],
         },
     ];
@@ -410,6 +414,7 @@ fn sideband(h: &Heard, l: &Listening) -> Story {
                 format!("The sound that comes out is {}.", heard_words(hz)),
                 "Each turn of the arrow is one wave of the tone. Several tones are several arrows, added up.".into(),
                 "If the receiver is tuned 100 Hz beside the station, every tone is 100 Hz too high or too low. That is why voices sound odd until the tuning is right.".into(),
+                source("windows/src/dsp/demod.rs", "SsbDemod::process"),
             ],
         },
         Page {
@@ -423,6 +428,7 @@ fn sideband(h: &Heard, l: &Listening) -> Story {
             curious: vec![
                 format!("The filter lets through what is between {} and {}.", khz(from), khz(to)),
                 "In amateur radio the lower sideband is usual below 10 MHz and the upper one above it.".into(),
+                source("windows/src/dsp/demod.rs", "SsbDemod::set_width"),
             ],
         },
     ];
@@ -466,6 +472,7 @@ fn morse(h: &Heard, l: &Listening) -> Story {
                 format!("The sound that comes out is {}.", heard_words(hz)),
                 "Without that trick the arrow would stand still, and there would be nothing to hear.".into(),
                 format!("The filter is only {} Hz wide. The narrower it is, the less noise comes through.", l.width),
+                source("windows/src/dsp/demod.rs", "CwDemod::process"),
             ],
         },
         Page {
@@ -487,6 +494,7 @@ fn morse(h: &Heard, l: &Listening) -> Story {
                     "The speed is given in words a minute. At 20 words a minute a dot lasts 60 ms.".into()
                 },
                 "The reader comes from the LAB mode. It copes with a steady hand, not with every one.".into(),
+                source("windows/src/dsp/lab.rs", "MorseDec::step"),
             ],
         },
     ];
@@ -560,6 +568,7 @@ fn lab(h: &Heard, l: &Listening) -> Story {
         curious: vec![
             format!("Chosen in the LAB mode: {}.", p.modulation.name()),
             format!("The signal is {:.0} Hz beside the frequency that is tuned in.", s.offset_hz),
+            source("windows/src/dsp/lab.rs", "LabAnalyzer::process"),
         ],
     }];
     let trace = if turns { &s.trace_f } else { &s.trace_a };
@@ -576,6 +585,7 @@ fn lab(h: &Heard, l: &Listening) -> Story {
             curious: vec![
                 format!("Measured speed: {:.0} symbols a second. {} symbols were read.", s.baud_est, s.symbols),
                 format!("{:.0} dB above the noise.", s.signal_db - s.noise_db),
+                source("windows/src/dsp/lab.rs", "LabAnalyzer::slice"),
             ],
         });
     }
@@ -589,6 +599,7 @@ fn lab(h: &Heard, l: &Listening) -> Story {
             curious: vec![
                 format!("Correct: {}, wrong: {}.", s.frames_ok, s.frames_bad),
                 "The pattern is 2D D4, then follow the length, the text and a CRC-16.".into(),
+                source("windows/src/dsp/lab.rs", "Framer::bit"),
             ],
         });
     }
@@ -629,6 +640,7 @@ fn broadcast(h: &Heard) -> Story {
                 format!("The sound that comes out is {}.", heard_words(hz)),
                 format!("The turning speed goes up to {deviation:.0} kHz to either side. 75 kHz is the most that is allowed in Europe."),
                 format!("There are {rate:.0} arrows a second."),
+                source("windows/src/dsp/mpx.rs", "MpxDemodulator::process"),
             ],
         },
         Page {
@@ -659,6 +671,7 @@ fn broadcast(h: &Heard) -> Story {
                     None => "The app could not read a data signal at 57 kHz.".into(),
                 },
                 "Noise in FM rises with the frequency. That is why weak stations hiss in stereo but not in mono, and why RDS is the first to go.".into(),
+                source("windows/src/dsp/mpx.rs", "MpxDemodulator::process"),
             ],
         },
     ];
@@ -722,6 +735,7 @@ fn stereo(h: &Heard, mpx: &[C32], pilot: f32) -> Page {
         curious: vec![
             "The app follows the pilot tone with a loop that corrects itself (a PLL), so its own tone is in step to a fraction of a turn.".into(),
             "38 kHz itself is not sent, as it would only cost power. The weak pilot tone in the gap between the two parts is enough.".into(),
+            source("windows/src/dsp/mpx.rs", "MpxDemodulator::process"),
         ],
     }
 }
@@ -848,6 +862,7 @@ impl Rds {
                     "Because the arrow flips in every bit, the data signal is on average zero at 57 kHz, where the pilot tone's third multiple would disturb it.".into(),
                     "The app can't know which side is right and which is left. As only the change counts, that doesn't matter.".into(),
                     "The upright lines show where each bit was decided, and which one it is.".into(),
+                    source("windows/src/rds.rs", "RdsDemodulator::baseband"),
                 ],
             },
             Page {
@@ -871,6 +886,7 @@ impl Rds {
                     "The 10 check bits do two jobs. They show whether the block is right, and which of the four it is. So the app finds the start of a block without any mark in between.".into(),
                     "If one or two neighbouring bits are wrong, the check bits tell which ones, and the app repairs them.".into(),
                     format!("In this piece of signal {good} of {} blocks were good, {} of them repaired.", self.blocks.len(), self.blocks.iter().filter(|b| b.corrected).count()),
+                    source("windows/src/rds.rs", "BlockSync::push_bit"),
                 ],
             },
             Page {
@@ -889,6 +905,7 @@ impl Rds {
                 curious: vec![
                     "A group takes 88 ms, so there are about 11 a second. The longer text takes several seconds.".into(),
                     "The number (PI) is the same on all transmitters of a station. With it a car radio finds the strongest one while driving.".into(),
+                    source("windows/src/rds.rs", "GroupParser::parse"),
                 ],
             },
         ]
