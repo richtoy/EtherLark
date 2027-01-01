@@ -53,6 +53,8 @@ fn length(kind: u8, next: u8) -> Option<usize> {
 #[derive(Clone, Debug)]
 pub struct Packet {
     pub bytes: Vec<u8>,
+    /// how many bits had to be turned round
+    pub repaired: u32,
     /// where each bit begins, in samples of the signal
     pub times: Vec<f64>,
     /// every bit, start and stop bits too: 1 and -1 are as strong as in the packet's start
@@ -162,10 +164,10 @@ impl Modem {
             soft(1.005, n * CHARACTER)?;
             let good = [1.0, 0.997, 1.003].into_iter().find_map(|clock| {
                 let soft = soft(clock, n * CHARACTER)?;
-                let (bytes, _) = check(&soft, known)?;
+                let (bytes, repaired) = check(&soft, known)?;
                 let step = signal.rate() / BAUD / STEPS as f64;
                 let times = (0..soft.len()).map(|k| (from + k as f64 * STEPS as f64 * clock) * step).collect();
-                Some(Packet { bytes, times, soft })
+                Some(Packet { bytes, repaired, times, soft })
             });
             match good {
                 Some(p) => {
@@ -210,6 +212,22 @@ pub fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
     let set = sets.into_iter().find(|s| (0..weak.len()).filter(|k| s >> k & 1 == 1).fold(wrong, |e, k| e ^ change[k]) == 0)?;
     (0..weak.len()).filter(|k| set >> k & 1 == 1).for_each(|k| turn(&mut b, weak[k]));
     Some((b, set.count_ones()))
+}
+
+/// Could a balloon say this, and if it said `before` some seconds ago? The checksum is short: one in 65,000 wrong packets
+/// has the right one by chance, and after trying to repair them, one in 1000.
+pub fn likely(r: &Report, before: Option<&Report>) -> bool {
+    let near = |a: Option<f64>, b: Option<f64>, by: f64| a.zip(b).is_none_or(|(a, b)| (a - b).abs() < by);
+    let place = |r: &Report, k: usize| r.position.map(|p| [p.0, p.1, p.2][k]);
+    let sane = match r.measured.temperature {
+        Some(_) => r.measured.pressure.is_some() && r.measured.humidity.is_some(),
+        None => r.extra.is_some() || r.clock.is_some() && r.position.is_none_or(|p| (-500.0..45_000.0).contains(&p.2)),
+    };
+    sane && before.is_none_or(|b| {
+        (0..3).all(|k| near(place(r, k), place(b, k), [0.2, 0.3, 1_500.0][k]))
+            && near(r.measured.temperature, b.measured.temperature, 10.0)
+            && near(r.measured.pressure, b.measured.pressure, 60.0)
+    })
 }
 
 /// What a packet says.

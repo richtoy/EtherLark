@@ -256,6 +256,7 @@ pub struct Seen {
 struct Search {
     kind: Kind,
     pattern: Vec<i8>,
+    grid: Grid,
     filter: Vec<f32>,
     signal: Signal,
     samples: Vec<C32>,
@@ -263,6 +264,9 @@ struct Search {
     at: f64,
     found: Option<(f64, Match)>,
 }
+
+/// For an iMet only every so many of a channel's samples are used.
+const THIN: usize = 3;
 
 /// Listens for an iMet.
 struct Ear {
@@ -281,8 +285,12 @@ pub struct Channel {
     searches: Vec<Search>,
     imet: [Option<Ear>; 2],
     imet_filter: Vec<f32>,
-    /// where the last message was
-    imet_last: f64,
+    /// samples to leave out before the next one that counts
+    imet_skip: usize,
+    /// where the messages of the last second were
+    imet_last: Vec<f64>,
+    /// the last message of each kind that arrived without an error, and when
+    imet_clean: [Option<(f64, Report)>; 3],
     notch: notch::Notch,
     dfm: dfm::Collector,
     /// seconds
@@ -308,6 +316,7 @@ impl Channel {
             Search {
                 kind,
                 pattern: kind.start(),
+                grid: Grid::new(&kind.start()),
                 filter: bank.filter(pass, edge),
                 signal: Signal::filtered_before(rate),
                 samples: Vec::new(),
@@ -320,10 +329,12 @@ impl Channel {
             middle,
             offset: middle as f64 * bank.bin(),
             searches: KINDS.into_iter().map(search).collect(),
-            imet: [Some(Ear { signal: Signal::filtered_before(rate), modem: Default::default(), from: 0.0 }), None],
+            imet: [Some(Ear { signal: Signal::filtered_before(rate / THIN as f64), modem: Default::default(), from: 0.0 }), None],
             imet_filter: bank.filter(Kind::Imet.filter().0, Kind::Imet.filter().1),
-            imet_last: f64::MIN,
-            notch: notch::Notch::new(rate, Kind::Imet.filter().0 + 1_000.0),
+            imet_skip: 0,
+            imet_last: Vec::new(),
+            imet_clean: Default::default(),
+            notch: notch::Notch::new(rate / THIN as f64, Kind::Imet.filter().0 + 1_000.0),
             dfm: Default::default(),
             since: now,
             in_spectrum: now,
@@ -385,7 +396,7 @@ impl Channel {
         if let Some(d) = wrong_by.filter(|_| self.trace.is_none()) {
             self.middle += bank.nearest(d);
             self.offset = self.middle as f64 * bank.bin();
-            self.notch = notch::Notch::new(bank.channel_rate(), self.notch.reach);
+            self.notch = notch::Notch::new(bank.channel_rate() / THIN as f64, self.notch.reach);
             self.imet[1] = None;
         }
     }
@@ -395,12 +406,17 @@ impl Channel {
         let (kind, rate) = (Kind::Imet, bank.channel_rate());
         let mut x = Vec::new();
         pieces.iter().for_each(|p| bank.channel(p, self.middle, &self.imet_filter, &mut x));
+        let count = x.len();
         if self.trace.is_some() {
             match self.kept.iter_mut().find(|k| k.0 == kind) {
                 Some(k) => k.1.extend_from_slice(&x),
                 None => self.kept.push((kind, x.clone())),
             }
         }
+        // the filter leaves 12 kHz, for which fewer samples do
+        x = x.into_iter().skip(self.imet_skip).step_by(THIN).collect();
+        self.imet_skip = (THIN - (count - self.imet_skip) % THIN) % THIN;
+        let rate = rate / THIN as f64;
         self.notch.listen(&x);
         let from = self.imet[0].as_ref().map_or(0.0, |e| e.signal.end());
         // As it came, and where there is a steady line beside it, once more without that. Both, because the whistle between
@@ -417,23 +433,41 @@ impl Channel {
             while let Some(mut p) = ear.modem.packet(&ear.signal, self.last_frame.is_some()) {
                 let (start, len) = (p.times[0], p.times.len() as f64 * rate / imet::BAUD);
                 let bits = rate / imet::BAUD * 3.0;
-                if (self.imet_last - start - ear.from).abs() < bits {
+                if self.imet_last.iter().any(|l| (l - start - ear.from).abs() < bits) {
                     continue; // the other one had it
                 }
-                self.imet_last = start + ear.from;
+                let report = imet::read(&p.bytes);
+                if let Some(r) = &report {
+                    let kind = if r.extra.is_some() { 2 } else { r.measured.temperature.is_some() as usize };
+                    let recent = |c: &Option<(f64, Report)>| c.as_ref().filter(|c| now - c.0 < KEEP_S).map(|c| c.1.clone());
+                    let likely = imet::likely(r, recent(&self.imet_clean[kind]).as_ref());
+                    // after an error was repaired, there must be another one to compare with
+                    if p.repaired > 0 && (!likely || recent(&self.imet_clean[kind]).is_none()) {
+                        continue;
+                    }
+                    // a first message can be chance, two can't (in the Microscope there may be only one)
+                    let second = self.imet_clean.iter().flatten().any(|c| now - c.0 < 10.0);
+                    if p.repaired == 0 {
+                        self.imet_clean[kind] = Some((now, r.clone()));
+                    }
+                    if !likely || self.last_frame.is_none() && !second && self.trace.is_none() {
+                        continue;
+                    }
+                }
+                self.imet_last.retain(|l| start + ear.from - l < 2.0 * rate);
+                self.imet_last.push(start + ear.from);
                 self.last_frame = Some(now);
                 let (pass, edge) = kind.filter();
                 let noise = bank.noise(self.offset, 2.0 * pass + edge).max(1e-20);
                 let power = ear.signal.power(start, len) as f32 / noise;
                 let offset = ear.signal.symbol(start, len);
-                let report = imet::read(&p.bytes);
                 if let Some(r) = report.clone() {
                     out.push((r, self.offset + offset as f64, 10.0 * (power - 1.0).max(0.01).log10()));
                 }
                 if let Some(t) = &mut self.trace {
-                    p.times.iter_mut().for_each(|t| *t += ear.from);
+                    p.times.iter_mut().for_each(|t| *t = (*t + ear.from) * THIN as f64);
                     let fit = Match { offset, deviation: 0.0, quality: 1.0 };
-                    t.push(Seen { kind, at: start + ear.from, times: p.times, fit, soft: p.soft, noise, report });
+                    t.push(Seen { kind, at: p.times[0], times: p.times, fit, soft: p.soft, noise, report });
                 }
                 if offset.abs() as f64 > 2.5 * bank.bin() {
                     wrong_by = Some(offset as f64);
@@ -446,6 +480,68 @@ impl Channel {
     }
 }
 
+/// So many places in a symbol are tried for a start.
+const PLACES: usize = 4;
+
+/// The symbols that begin at every quarter of a symbol, worked out once, and how well a pattern fits there. The search needs
+/// most of the decoder's time, and this way it is several times faster than with [`Signal::compare`].
+struct Grid {
+    /// for each of the quarters one symbol after another, so that those of a pattern are side by side
+    symbols: [Vec<f32>; PLACES],
+    /// number of the first ones, in symbols since the start
+    first: usize,
+    pattern: Vec<f32>,
+    /// mean of the pattern
+    lean: f32,
+}
+
+impl Grid {
+    fn new(pattern: &[i8]) -> Self {
+        let pattern: Vec<f32> = pattern.iter().map(|p| *p as f32).collect();
+        // (the sum below goes by eights)
+        assert!(pattern.len() % 8 == 0);
+        Self { symbols: Default::default(), first: 0, lean: pattern.iter().sum::<f32>() / pattern.len() as f32, pattern }
+    }
+
+    /// Takes in what is new. `len`: samples in a symbol.
+    fn update(&mut self, signal: &Signal, len: f64) {
+        let first = (signal.start() / len).ceil() as usize;
+        if first > self.first {
+            let old = first - self.first;
+            self.symbols.iter_mut().for_each(|s| drop(s.drain(..old.min(s.len()))));
+            self.first = first;
+        }
+        for (place, s) in self.symbols.iter_mut().enumerate() {
+            let at = |k: usize| (k as f64 + place as f64 / PLACES as f64) * len;
+            let mut k = self.first + s.len();
+            while at(k) + len <= signal.end() {
+                s.push(signal.symbol(at(k), len));
+                k += 1;
+            }
+        }
+    }
+
+    /// Quality and deviation at a quarter's number, as [`Signal::compare`] gives them. None: not all of it is there.
+    fn compare(&self, quarter: usize) -> Option<(f32, f32)> {
+        let from = (quarter / PLACES).checked_sub(self.first)?;
+        let y = self.symbols[quarter % PLACES].get(from..from + self.pattern.len())?;
+        let (mut s, mut sp, mut ss) = ([0f32; 8], [0f32; 8], [0f32; 8]);
+        for (y, p) in y.chunks_exact(8).zip(self.pattern.chunks_exact(8)) {
+            for i in 0..8 {
+                s[i] += y[i];
+                sp[i] += y[i] * p[i];
+                ss[i] += y[i] * y[i];
+            }
+        }
+        let n = self.pattern.len() as f32;
+        let mean = |v: [f32; 8]| v.iter().sum::<f32>() / n;
+        let (s, sp, ss) = (mean(s), mean(sp), mean(ss));
+        let room = (1.0 - self.lean * self.lean).max(1e-6);
+        let deviation = (sp - s * self.lean) / room;
+        Some((deviation.abs() * room.sqrt() / (ss - s * s).max(1e-9).sqrt(), deviation))
+    }
+}
+
 impl Search {
     /// The next place where the start of a frame may be.
     fn next_start(&mut self) -> Option<(f64, Match)> {
@@ -453,12 +549,15 @@ impl Search {
             return Some(f);
         }
         let len = self.signal.rate() / self.kind.baud();
-        let step = len / 4.0;
+        let step = len / PLACES as f64;
         self.at = self.at.max(self.signal.start() + len);
         let last = self.signal.end() - (self.pattern.len() + 2) as f64 * len;
-        while self.at < last {
-            let m = self.signal.compare(self.at, len, &self.pattern);
-            if m.quality > self.kind.quality() && (800.0..12_000.0).contains(&m.deviation.abs()) {
+        self.grid.update(&self.signal, len);
+        let mut quarter = (self.at / step).ceil() as usize;
+        while (quarter as f64) * step < last {
+            let (quality, deviation) = self.grid.compare(quarter)?;
+            if quality > self.kind.quality() && (800.0..12_000.0).contains(&deviation.abs()) {
+                self.at = quarter as f64 * step;
                 // the best place within the next symbol
                 let (t, _) = (0..5)
                     .map(|k| self.at + k as f64 * step)
@@ -466,7 +565,8 @@ impl Search {
                     .max_by(|a, b| a.1.total_cmp(&b.1))?;
                 return Some(self.signal.align(t, len, &self.pattern));
             }
-            self.at += step;
+            quarter += 1;
+            self.at = quarter as f64 * step;
         }
         None
     }
@@ -955,6 +1055,22 @@ pub mod tests {
         assert_eq!(n.measured, Measured { temperature: Some(-18.5), humidity: Some(40.0), pressure: Some(500.25) });
     }
 
+    /// A packet that noise made, or that was repaired wrongly, is no balloon.
+    #[test]
+    fn imet_says_likely_things() {
+        let p = imet_packets(7, &Flight::after(0.0));
+        let (place, air) = (imet::read(&p[..18]).unwrap(), imet::read(&p[18..]).unwrap());
+        let later = imet_packets(37, &Flight::after(30.0));
+        assert!(imet::likely(&place, None) && imet::likely(&air, None) && imet::likely(&imet::read(&later[..18]).unwrap(), Some(&place)));
+        let wrong = Report { position: Some((54.0, 0.0, 6_808.0)), ..place.clone() };
+        assert!(!imet::likely(&wrong, Some(&place)));
+        // one alone isn't believed
+        let rate = 512e3;
+        let mut x = sky(rate, 4.0, &[], 3);
+        send_imet(&mut x, rate, 1.0, &p[..18], 90_000.0, 8.0);
+        assert!(receive(&x, rate as u32).0.sondes.is_empty());
+    }
+
     /// A steady carrier beside an iMet, stronger than it.
     #[test]
     fn imet_beside_a_carrier() {
@@ -1044,6 +1160,27 @@ pub mod tests {
         }
         assert!(r.list.unwrap().is_empty());
         assert!(r.channels.iter().all(|c| c.offset == r.channels[0].offset));
+    }
+
+    /// Prints how much of the time the decoder needs with all channels in use.
+    #[test]
+    #[ignore]
+    fn load() {
+        for rate in [2.4e6, 8e6] {
+            let mut x = sky(rate, 4.0, &[("iMet", 100_000.0, 15.0)], 5);
+            for k in (0..14).filter(|k| *k != 7) {
+                let freq = (k as f64 - 6.7) * 120_000.0;
+                for (i, v) in x.iter_mut().enumerate() {
+                    *v += C32::from_polar((rate / 1e6) as f32, ((i as f64 * freq / rate).fract() * std::f64::consts::TAU + (i as f64 / rate * 9e3).sin() * 1.5) as f32);
+                }
+            }
+            let mut r = Receiver::new(rate as u32, 403e6);
+            let t = std::time::Instant::now();
+            x.chunks(rate as usize / 20).for_each(|b| {
+                r.process(b);
+            });
+            println!("{rate}: {} channels, {:.0} % of the time", r.channels.len(), t.elapsed().as_secs_f64() / 4.0 * 100.0);
+        }
     }
 
     /// Interference on many more places than there are channels, all stronger than the balloon, and a receiver that

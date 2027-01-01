@@ -1013,7 +1013,8 @@ opens a channel there. In it, three receivers look for the start pattern of each
 frequency. Errors are repaired as far as each type allows: Reed-Solomon in the RS41, where the bytes that
 were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem and InterMet types, which have only a checksum, by
 trying the least sure bits. The iMet sends a whistle on ordinary FM, like the first telephone modems (Bell 202). For it the app also takes a
-steady line of interference out of the channel, which would otherwise cover the balloon. Positions that don't fit the one before are left out.
+steady line of interference out of the channel, which would otherwise cover the balloon. Positions that don't fit the one before are left out,
+and an iMet appears only after a second message, since its short checksum can be right by chance.
 
 Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal-to-noise ratio in 10 kHz:
 
@@ -1023,10 +1024,11 @@ Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal
 | DFM | 16 | 17 | 17 | 17 | 17 | 17 |
 | M10 | 0 | 0 | 0 | 4 | 18 | 20 |
 | M20 | 0 | 0 | 0 | 14 | 19 | 20 |
-| iMet (of 42, its position and weather are separate messages) | 0 | 31 | 42 | 42 | 42 | 42 |
+| iMet (of 42, its position and weather are separate messages) | 0 | 22 | 41 | 41 | 41 | 41 |
 
 It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
-same time. The M10 and M20 were only tried with simulated signals so far.
+same time. On 2 January 2027 the app received its first balloon live: an iMet-4 from Beauvechain, with an RTL-SDR and a 14 cm antenna indoors,
+up to 85 messages a minute. The M10 and M20 were only tried with simulated signals so far.
 
 The formats were worked out by radio amateurs. They were learnt from [rs1729's RS](https://github.com/rs1729/RS) (GPL-3.0), whose formulas for the
 sensors are partly by DF9DQ and stsst, and from [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx) (GPL-3.0). The code here is our own.
