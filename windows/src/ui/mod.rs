@@ -9,6 +9,7 @@ pub mod info;
 pub mod ism;
 pub mod lab;
 pub mod layout;
+pub mod map;
 pub mod microscope;
 pub mod packet_list;
 pub mod pager;
