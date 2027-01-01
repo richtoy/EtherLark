@@ -276,7 +276,9 @@ made-up contents, read by the app's own decoders.
 1. Open it from the ⚙ menu, and choose an example in the list at the top left.
 2. **Back** and **Next**, or the left and right arrow keys, go through the steps. A click on a part
    of the signal at the top jumps to it.
-3. **For the curious** opens the numbers behind a step.
+3. **For the curious** opens the numbers behind a step. At the end
+   it has a link to the source file on GitHub that does this step in the decoder, and the name of
+   the function to look for.
 
 **What you are receiving.** Press **❄** in the toolbar, or **Freeze** in the window. That opens
 the last moments of the signal (up to 12 seconds, less at a high sample rate) while reception goes on.

@@ -164,6 +164,7 @@ fn spectrum(x: &[C32], rate: f64, rep: &catv::ChannelReport) -> Page {
             format!("The block is {:.1} MHz wide: {:.3} million symbols a second, and 15 % more for soft edges.", 2.0 * wide, rep.symbol_rate / 1e6),
             format!("Its middle is {:.1} kHz beside the frequency that is tuned in.", rep.freq_offset / 1e3),
             "An old analogue TV picture needed a channel as wide as this for one programme. Now ten or more fit into it.".into(),
+            source("windows/src/catv/qam.rs", "estimate_symbol_rate"),
         ],
     }
 }
@@ -231,6 +232,7 @@ fn rhythm(x: &[C32], rate: f64, rep: &catv::ChannelReport) -> Page {
             "Both directions are used on their own: how far to the right and how far up. That is called QAM.".into(),
             format!("The rhythm shows in the strength, which rises and falls a little with every symbol. Here it stands out by {:.0} dB.", rep.rate_line_db),
             format!("The clocks of the transmitter and of the receiver differ by {:.1} millionths. The app follows that.", rep.clock_ppm.abs()),
+            source("windows/src/catv/qam.rs", "gardner_body"),
         ],
     }
 }
@@ -265,6 +267,7 @@ fn grid(x: &[C32], rate: f64, rep: &catv::ChannelReport) -> Page {
                 }
             ),
             "The app doesn't know what was sent. It starts from what all points have in common, and once most of them are near a place, it learns from the distance to it.".into(),
+            source("windows/src/catv/qam.rs", "dd_body"),
         ],
     }
 }
@@ -293,6 +296,7 @@ fn points(decided: &[Decision], order: u32, map: Mapping) -> Page {
         curious: vec![
             "Neighbouring places differ in one bit only. So an arrow that lands beside its place spoils one bit, not all.".into(),
             "The app can't tell which way round the grid is: it looks the same after a quarter turn. So the first two bits say how far it turned since the last arrow.".into(),
+            source("windows/src/catv/fec.rs", "Mapper::symbols"),
         ],
     }
 }
@@ -325,6 +329,7 @@ fn repair(decided: &[Decision], order: u32, map: Mapping, rs: &Rs, rep: &catv::C
             "A crackle on the line spoils many bytes in a row. So the sender mixes the bytes of 12 packets (interleaving). When the app sorts them back, the damage is spread thinly, and each packet can be repaired.".into(),
             "The repair is called Reed-Solomon; CDs and QR codes use it too.".into(),
             "When packets stay broken the app decides about them again, knowing now what the arrows around them were.".into(),
+            source("windows/src/catv/fec.rs", "Rs::decode_erasures"),
         ],
     }
 }
@@ -383,6 +388,7 @@ fn one_packet(packets: &[[u8; 188]]) -> Page {
             "The first byte is always 47. That is how the app finds out where packets begin.".into(),
             "Satellite and aerial television, and the discs of films, use the same packets. It is called a transport stream.".into(),
             "The app shows the names of the stations, but not the inside of other packets.".into(),
+            source("windows/src/catv/fec.rs", "TsDecoder::decode"),
         ],
     }
 }
@@ -423,6 +429,7 @@ fn contents(i: &ts::TsInfo) -> Page {
         },
         curious,
     }
+    .source("windows/src/catv/ts.rs", "TsParser::push")
 }
 
 #[cfg(test)]

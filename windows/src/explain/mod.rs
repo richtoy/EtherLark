@@ -123,7 +123,7 @@ pub struct Page {
     pub pictures: Vec<Picture>,
     /// for everybody
     pub short: String,
-    /// for the curious
+    /// for the curious; ends with links to the source code of this step's decoder, see [`source`]
     pub curious: Vec<String>,
 }
 
@@ -350,6 +350,8 @@ pub struct Image {
 // Characters that cannot be in a text otherwise mark the secret parts of it.
 const OPEN: char = '\u{E000}';
 const CLOSE: char = '\u{E001}';
+// The same for links to the source code.
+const LINK: char = '\u{E002}';
 
 /// A signal that is computed instead of received.
 pub struct Example {
@@ -454,6 +456,17 @@ pub fn nothing_found(mode: Mode) -> &'static str {
 pub fn secret(s: impl std::fmt::Display) -> String {
     let s: String = s.to_string().chars().filter(|c| !matches!(*c, OPEN | CLOSE)).collect();
     format!("{OPEN}{s}{CLOSE}")
+}
+
+/// Marks a line for the curious that is a link to the source code: `path` from the top of the
+/// repository, and the function in it that does the step, such as `Demod::read`.
+pub fn source(path: &str, function: &str) -> String {
+    format!("{LINK}{path}{LINK}{function}")
+}
+
+/// The path and function of a line made by [`source`]. None: an ordinary line.
+pub fn source_of(line: &str) -> Option<(&str, &str)> {
+    line.strip_prefix(LINK)?.split_once(LINK)
 }
 
 /// The text to show: with the secret parts, or with "hidden" in their place.
@@ -578,12 +591,21 @@ pub fn arrival(x: &[C32], unit: Unit, what: &str, long: f32, a: &Arrival) -> Pag
     }
 }
 
+impl Page {
+    /// Adds a link to the source code, see [`source`].
+    pub fn source(mut self, path: &str, function: &str) -> Self {
+        self.curious.push(source(path, function));
+        self
+    }
+}
+
 /// The last page about a Wi-Fi packet. `part`: the strip's part with the message.
 pub fn wifi_message(b: &[u8], m: Option<&crate::dsp::wifi::MacInfo>, fcs_ok: bool, part: usize) -> Page {
     let curious = vec![
         "The checksum is a CRC-32 over all bytes before it, the same as in ZIP files and Ethernet.".into(),
         "The message is built the same way in every kind of Wi-Fi, from 1997 until today.".into(),
         "Data packets look alike up to here, but their contents are nearly always encrypted.".into(),
+        source("nativewireless/rust/src/wifi.rs", "parse_mac_header"),
     ];
     let title = "Read the message";
     let Some(m) = m else {
@@ -669,6 +691,7 @@ impl Story {
             let at = format!("{}, page \"{}\"", self.name, p.title);
             assert!(p.part.is_none_or(|i| i < self.strip.parts.len()), "{at}");
             assert!(!p.short.is_empty() && !p.curious.is_empty(), "{at}");
+            check_sources(&p.curious, &at);
             assert!((1..=2).contains(&p.pictures.len()), "{at}");
             for pic in &p.pictures {
                 match &pic.what {
@@ -696,6 +719,25 @@ impl Story {
                 }
             }
         }
+    }
+}
+
+/// Every page links to the source code, and the files and functions are there.
+#[cfg(test)]
+pub fn check_sources(curious: &[String], at: &str) {
+    let links: Vec<_> = curious.iter().filter_map(|l| source_of(l)).collect();
+    assert!(!links.is_empty(), "{at}: no link to the source code");
+    for (path, function) in links {
+        let text = std::fs::read_to_string(format!("{}/../{path}", env!("CARGO_MANIFEST_DIR"))).unwrap_or_else(|e| panic!("{at}: {path}: {e}"));
+        let has = |start: &str| {
+            text.match_indices(start).any(|(i, _)| !text[i + start.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+        };
+        let there = match function.split_once("::") {
+            _ if path.ends_with(".cpp") => has(function),
+            Some((of, name)) => has(&format!("struct {of}")) && has(&format!("fn {name}")),
+            None => has(&format!("fn {function}")),
+        };
+        assert!(there, "{at}: no {function} in {path}");
     }
 }
 
