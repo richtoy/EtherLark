@@ -9,6 +9,9 @@ use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Response,
 /// Latitude and longitude, degrees.
 pub type Place = (f64, f64);
 
+/// Distances between the circles of an enlarged map, km
+const CLOSE: [f64; 12] = [0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0];
+
 pub struct Map {
     /// draws only inside the map
     pub painter: Painter,
@@ -21,7 +24,7 @@ pub struct Map {
 impl Map {
     /// Draws circles and crosshairs. `places`: where things are, and whether each is still heard:
     /// the farthest of those decides the scale, three times one of the distances in `rings` (km).
-    /// `zoom` enlarges that. None while there is nothing to centre the map on.
+    /// `zoom` enlarges that, with circles to match. None while there is nothing to centre the map on.
     pub fn show(ui: &mut egui::Ui, home: Option<Place>, places: &[(Place, bool)], rings: &[f64], zoom: f64) -> (Response, Option<Self>) {
         // leave about half of the panel's height for the table
         let w = ui.available_width();
@@ -34,18 +37,19 @@ impl Map {
             return (resp, None);
         };
         let far = places.iter().filter(|q| q.1).map(|q| distance_bearing(center, q.0).0).fold(0.0, f64::max);
-        let ring = ring(far, rings) / zoom;
-        let scale = (rect.height() as f64 / 2.0 - 8.0) / (3.0 * ring);
+        let reach = 3.0 * ring(far, rings) / zoom;
+        let scale = (rect.height() as f64 / 2.0 - 8.0) / reach;
+        let ring = if zoom > 1.0 { ring(reach / 1.5, &CLOSE) } else { reach / 3.0 };
         let map = Self { painter: p.with_clip_rect(rect), rect, center, scale };
         let p = &map.painter;
         let grid = Stroke::new(1.0, Color32::from_gray(52));
         let small = FontId::proportional(11.0);
-        for k in 1..=5 {
+        for k in 1..=7 {
             let r = (k as f64 * ring * scale) as f32;
             p.circle_stroke(rect.center(), r, grid);
             if k <= 3 {
                 let d = k as f64 * ring;
-                let text = if ring < 1.0 { format!("{:.0} m", d * 1000.0) } else { format!("{} km", (d * 10.0).round() / 10.0) };
+                let text = if ring < 1.0 { format!("{:.0} m", d * 1000.0) } else { format!("{d:.0} km") };
                 p.text(rect.center() + vec2(3.0, -r + 1.0), Align2::LEFT_TOP, text, small.clone(), Color32::from_gray(110));
             }
         }

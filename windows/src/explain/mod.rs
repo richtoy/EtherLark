@@ -19,6 +19,7 @@
 //!   screenshots.
 
 pub mod adsb;
+pub mod ais;
 pub mod arrow;
 pub mod bluetooth;
 pub mod catv;
@@ -371,6 +372,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Single sideband: two tones", modes: &[Mode::Usb, Mode::Lsb], make: Some(arrow::ssb_example) },
     Example { name: "Morse code", modes: &[Mode::Cw], make: Some(arrow::morse_example) },
     Example { name: "Aircraft (ADS-B)", modes: &[Mode::Adsb], make: Some(adsb::example) },
+    Example { name: "Ship (AIS)", modes: &[Mode::Ais], make: Some(ais::example) },
     Example { name: "Pager message (POCSAG)", modes: &[], make: Some(pager::pocsag_example) },
     Example { name: "Pager message (FLEX, as P2000)", modes: &[Mode::Pager], make: Some(pager::flex_example) },
     Example { name: "Cable television (DVB-C)", modes: &[Mode::Catv], make: Some(catv::example) },
@@ -417,7 +419,7 @@ pub fn example_of(mode: Mode) -> Option<usize> {
 
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism)
+    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
@@ -425,6 +427,7 @@ pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
     match l.mode {
         Mode::Bt => bluetooth::find(f),
         Mode::Adsb => adsb::find(f),
+        Mode::Ais => ais::find(f),
         Mode::Pager => pager::find(f, l.channel),
         Mode::Catv => catv::find(f),
         Mode::Dab => dab::find(f, l.channel),

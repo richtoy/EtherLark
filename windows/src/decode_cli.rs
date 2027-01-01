@@ -1,16 +1,16 @@
-//! ADS-B, pager, smart home, remote control, combined (ISM), weather and tyre sensor and slow signal reception without a window, for tests and comparisons. Receive only.
+//! ADS-B, AIS, pager, smart home, remote control, combined (ISM), weather and tyre sensor and slow signal reception without a window, for tests and comparisons. Receive only.
 //!
 //! ```text
-//! etherlark --decode adsb|pager|home|remote|sensor|ism|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
+//! etherlark --decode adsb|ais|pager|home|remote|sensor|ism|slow [--rtl | --hackrf | --file F | --web HOST:PORT] [--seconds N] [--freq 169.65M]
 //!           [--gain dB] [--amp] [--lna dB] [--vga dB] [--ppm N] [--list] [--show-text]
 //!           [--record file]
 //! ```
 //!
-//! Defaults: RTL-SDR, 30 s, 1090, 169.65, 869.09 or 433.92 MHz, gain 49.6 dB (ADS-B) or 28 dB (others),
+//! Defaults: RTL-SDR, 30 s, 1090, 162, 169.65, 869.09 or 433.92 MHz, gain 49.6 dB (ADS-B), 38.6 dB (AIS) or 28 dB (others),
 //! HackRF amp off, LNA 32 (home: 24), VGA 30. A file is read as fast as it can be decoded; frequency, rate and
 //! format come from its name. `--record` also saves the raw IQ.
 //!
-//! `--list` prints one line per ADS-B message (hexadecimal), as other decoders do. Pager texts
+//! `--list` prints one line per ADS-B message (hexadecimal) or AIS message ("!AIVDM" sentences), as other decoders do. Pager texts
 //! and the codes of remotes are only counted unless `--show-text` is given: they can hold personal
 //! data, or open a door. The numbers of tyre sensors are left out in the same way: each belongs to one car. For the same reason the addresses of smart home devices are replaced by letters unless `--show-addresses` is given;
 //! `--list` then prints every packet (for sensors: when each was heard, and unknown signals), and `--headers` adds the first bytes of each frame, with
@@ -29,7 +29,7 @@ use crate::app::fmt_hz;
 use crate::dsp::resampler::Channelizer;
 use crate::settings::{SourceConfig, SourceKind};
 use crate::ui::freq::parse_frequency;
-use crate::{adsb, home, ism, pager, remote, sensor, slow, source};
+use crate::{adsb, ais, home, ism, pager, remote, sensor, slow, source};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,7 @@ pub fn run(args: &[String]) -> bool {
 /// Where the blocks go.
 enum Decoder {
     Adsb(adsb::Receiver, adsb::AdsbStatus),
+    Ais(Box<ais::Receiver>),
     Home(home::Receiver, home::HomeStatus),
     Pager { channel: Channelizer, rx: pager::Receiver, last: pager::PagerStatus },
     Slow { center: f64, rx: Box<slow::Receiver>, next: u64, eye: slow::eye::EyeConfig },
@@ -61,10 +62,11 @@ fn decode(args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).map(|s| s.as_str());
     let num = |n: &str, def: f64| value(n).map_or(Ok(def), |v| v.parse::<f64>().map_err(|_| format!("{n}: \"{v}\" is not a number")));
     let what = value("--decode").unwrap_or("");
-    if !["adsb", "pager", "home", "remote", "sensor", "ism", "slow"].contains(&what) {
-        return Err("--decode needs adsb, pager, home, remote, sensor, ism or slow".into());
+    if !["adsb", "ais", "pager", "home", "remote", "sensor", "ism", "slow"].contains(&what) {
+        return Err("--decode needs adsb, ais, pager, home, remote, sensor, ism or slow".into());
     }
     let is_adsb = what == "adsb";
+    let is_ais = what == "ais";
     let is_remote = what == "remote";
     let is_slow = what == "slow";
     let is_sensor = what == "sensor";
@@ -73,6 +75,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     let freq = match value("--freq") {
         Some(f) => parse_frequency(f).ok_or("--freq: not a frequency")?,
         None if is_adsb => adsb::FREQ,
+        None if is_ais => ais::FREQ,
         None if is_remote => remote::CHANNELS[0].1,
         None if is_sensor => sensor::CHANNELS[0].1,
         None if is_home => home::FREQ,
@@ -92,9 +95,10 @@ fn decode(args: &[String]) -> Result<(), String> {
     let mut cfg = SourceConfig {
         kind,
         // pagers: keep the receiver's own carrier out of the channel
-        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_home || is_remote || is_sensor || is_ism { freq } else { freq - 300_000 },
+        frequency: if is_slow { freq + 3_000 } else if is_adsb || is_ais || is_home || is_remote || is_sensor || is_ism { freq } else { freq - 300_000 },
         sample_rate: match (kind, is_adsb || is_home || is_ism) {
             (SourceKind::HackRf, true) => 4_000_000,
+            (SourceKind::RtlSdr | SourceKind::RtlTcp, _) if is_ais => 1_024_000,
             (SourceKind::HackRf, false) if !is_remote && !is_sensor => 2_000_000,
             (SourceKind::Kiwi, _) => 12_000,
             _ => 2_400_000,
@@ -102,7 +106,7 @@ fn decode(args: &[String]) -> Result<(), String> {
         kiwi_address: value("--web").unwrap_or("").into(),
         kiwi_agc: false,
         ppm: num("--ppm", 0.0)? as i32,
-        rtl_gain: (num("--gain", if is_adsb { 49.6 } else { 28.0 })? * 10.0).round() as i32,
+        rtl_gain: (num("--gain", if is_adsb { 49.6 } else if is_ais { 38.6 } else { 28.0 })? * 10.0).round() as i32,
         hackrf_amp: flag("--amp"),
         hackrf_lna: num("--lna", if is_home || is_ism { 24.0 } else { 32.0 })? as u32,
         hackrf_vga: num("--vga", 30.0)? as u32,
@@ -123,6 +127,11 @@ fn decode(args: &[String]) -> Result<(), String> {
     let rate = opened.as_ref().map_or(cfg.sample_rate, |s| s.rate().unwrap_or(cfg.sample_rate));
     let mut dec = if is_adsb {
         Decoder::Adsb(adsb::Receiver::new(rate), Default::default())
+    } else if is_ais {
+        if !ais::Receiver::in_band(rate as f64, cfg.frequency as f64) {
+            return Err("162 MHz and 37.5 kHz to either side must be in the received band".into());
+        }
+        Decoder::Ais(Box::new(ais::Receiver::new(rate, cfg.frequency as f64)))
     } else if is_slow {
         let eye = eye_config(value("--eye").unwrap_or_default(), value("--shape").unwrap_or_default(), num("--baud", 1.0)?, num("--symbols", 100.0)?, !flag("--no-filter"))?;
         let c = slow::SlowConfig {
@@ -152,7 +161,10 @@ fn decode(args: &[String]) -> Result<(), String> {
     if let Decoder::Adsb(rx, _) = &mut dec {
         rx.keep_messages = list;
     }
-    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
+    if let Decoder::Ais(rx) = &mut dec {
+        rx.keep_messages = list;
+    }
+    println!("{} at {}, {:.3} Msps", if is_adsb { "ADS-B" } else if is_ais { "Ships" } else if is_home { "Smart home" } else if is_remote { "Remotes" } else if is_sensor { "Sensors" } else if is_ism { "Everything" } else if is_slow { "Slow signals" } else { "Pager" }, fmt_hz(if is_home || is_ism { cfg.frequency } else { freq } as f64), rate as f64 / 1e6);
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
@@ -165,6 +177,12 @@ fn decode(args: &[String]) -> Result<(), String> {
                 }
                 for m in rx.list.drain(..) {
                     println!("*{};", m.iter().map(|b| format!("{b:02x}")).collect::<String>());
+                }
+            }
+            Decoder::Ais(rx) => {
+                rx.process(x);
+                for m in rx.list.drain(..) {
+                    println!("{m}");
                 }
             }
             Decoder::Home(rx, last) => {
@@ -260,6 +278,7 @@ fn decode(args: &[String]) -> Result<(), String> {
     match &mut dec {
         Decoder::Ism(_) => {}
         Decoder::Adsb(rx, _) => adsb_report(&rx.status()),
+        Decoder::Ais(rx) => ais_report(&rx.status()),
         Decoder::Home(_, last) => home_report(last, list, flag("--show-addresses"), flag("--headers")),
         Decoder::Slow { .. } => {}
         Decoder::Pager { last, .. } => pager_report(last, flag("--show-text")),
@@ -340,6 +359,30 @@ fn adsb_report(s: &adsb::AdsbStatus) {
             a.heading.map_or("-".into(), |v| format!("{v:.0}")),
             a.squawk.map_or("-".into(), |v| format!("{v:04}")),
             a.position.map_or("-".into(), |p| format!("{:.4} {:.4}", p.0, p.1)),
+            a.level_db,
+            a.messages
+        );
+    }
+}
+
+fn ais_report(s: &ais::AisStatus) {
+    println!("{} messages ({} on channel A, {} on B) from {} senders, noise {:.1} dBFS", s.messages, s.channels[0], s.channels[1], s.stations.len(), s.noise_db);
+    for (k, n) in &s.kinds {
+        println!("  {n:6} {k}");
+    }
+    if let Some(p) = s.tuning_error_ppm() {
+        println!("all senders together are {p:+.1} ppm beside their frequency");
+    }
+    println!("number     name                  kind              speed  course  position             level  messages");
+    for a in &s.stations {
+        println!(
+            "{:09}  {:20}  {:16}  {:>5}  {:>6}  {:19}  {:5.1}  {}",
+            a.mmsi,
+            a.said.name.as_deref().unwrap_or("-"),
+            a.kind.name(),
+            a.said.speed_kt.map_or("-".into(), |v| format!("{v:.1}")),
+            a.said.course.map_or("-".into(), |v| format!("{v:.0}")),
+            a.said.place.map_or("-".into(), |p| format!("{:.4} {:.4}", p.0, p.1)),
             a.level_db,
             a.messages
         );

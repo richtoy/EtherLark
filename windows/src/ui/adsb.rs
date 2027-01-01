@@ -46,6 +46,38 @@ fn name(a: &Aircraft) -> String {
 }
 
 impl RfaApp {
+    /// Where the antenna is: one setting for all modes that show distances.
+    pub(super) fn antenna_position(&mut self, ui: &mut egui::Ui, what_for: &str) {
+        let mut known = self.s.adsb.home.is_some();
+        if ui.checkbox(&mut known, "Antenna position").on_hover_text(format!("{what_for} It is only stored in the settings of this PC.")).changed() {
+            self.s.adsb.home = known.then_some((52.0, 5.0));
+        }
+        if let Some((lat, lon)) = &mut self.s.adsb.home {
+            ui.add(egui::DragValue::new(lat).range(-90.0..=90.0).speed(0.01).max_decimals(4).suffix("° N"));
+            ui.add(egui::DragValue::new(lon).range(-180.0..=180.0).speed(0.01).max_decimals(4).suffix("° E"));
+        }
+    }
+
+    /// The gains of a mode that keeps its own.
+    pub(super) fn own_gains(&mut self, ui: &mut egui::Ui, mode: &str) {
+        match self.s.source.kind {
+            SourceKind::File => {}
+            SourceKind::HackRf => {
+                ui.horizontal_wrapped(|ui| {
+                    let src = &mut self.s.source;
+                    ui.checkbox(&mut src.hackrf_amp, "RF amplifier");
+                    ui.label("LNA");
+                    ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
+                    ui.label("VGA");
+                    ui.add(egui::Slider::new(&mut src.hackrf_vga, 0..=62).step_by(2.0).suffix(" dB"));
+                });
+            }
+            _ => {
+                ui.label(RichText::new(format!("Gain {:.1} dB (Source tab). {mode} keeps its own gain settings.", self.s.source.rtl_gain as f32 / 10.0)).weak().small());
+            }
+        }
+    }
+
     pub fn adsb_panel(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         let s = self.adsb.clone().unwrap_or_default();
@@ -72,35 +104,13 @@ impl RfaApp {
 
         // ---- controls
         ui.horizontal_wrapped(|ui| {
-            let mut known = home.is_some();
-            if ui.checkbox(&mut known, "Antenna position").on_hover_text("For the distances, the circles on the map and aircraft on the ground. It is only stored in the settings of this PC.").changed() {
-                self.s.adsb.home = known.then_some((52.0, 5.0));
-            }
-            if let Some((lat, lon)) = &mut self.s.adsb.home {
-                ui.add(egui::DragValue::new(lat).range(-90.0..=90.0).speed(0.01).max_decimals(4).suffix("° N"));
-                ui.add(egui::DragValue::new(lon).range(-180.0..=180.0).speed(0.01).max_decimals(4).suffix("° E"));
-            }
+            self.antenna_position(ui, "For the distances, the circles on the map and aircraft on the ground.");
             ui.separator();
             if ui.small_button("Reset").on_hover_text("Forget all aircraft").clicked() {
                 self.engine.send(Cmd::DecoderReset);
             }
         });
-        match self.s.source.kind {
-            SourceKind::File => {}
-            SourceKind::HackRf => {
-                ui.horizontal_wrapped(|ui| {
-                    let src = &mut self.s.source;
-                    ui.checkbox(&mut src.hackrf_amp, "RF amplifier");
-                    ui.label("LNA");
-                    ui.add(egui::Slider::new(&mut src.hackrf_lna, 0..=40).step_by(8.0).suffix(" dB"));
-                    ui.label("VGA");
-                    ui.add(egui::Slider::new(&mut src.hackrf_vga, 0..=62).step_by(2.0).suffix(" dB"));
-                });
-            }
-            _ => {
-                ui.label(RichText::new(format!("Gain {:.1} dB (Source tab). ADS-B keeps its own gain settings.", self.s.source.rtl_gain as f32 / 10.0)).weak().small());
-            }
-        }
+        self.own_gains(ui, "ADS-B");
         ui.add_space(4.0);
 
         // ---- map

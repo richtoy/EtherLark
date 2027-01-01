@@ -34,6 +34,8 @@ pub enum Mode {
     Catv,
     /// Aircraft on 1090 MHz: Mode S and ADS-B (RTL-SDR or HackRF)
     Adsb,
+    /// Ships on 162 MHz: AIS (RTL-SDR or HackRF)
+    Ais,
     /// Pager messages: FLEX (P2000) and POCSAG
     Pager,
     /// Everything in one short-range band: remotes, weather and tyre sensors, smart home. Remote, Sensor and Home
@@ -45,7 +47,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 17] = [
+    pub const ALL: [Mode; 18] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -60,6 +62,7 @@ impl Mode {
         Mode::Bt,
         Mode::Catv,
         Mode::Adsb,
+        Mode::Ais,
         Mode::Pager,
         Mode::Ism,
         Mode::Slow,
@@ -92,6 +95,7 @@ impl Mode {
             Mode::Bt => "BT",
             Mode::Catv => "CATV",
             Mode::Adsb => "ADS-B",
+            Mode::Ais => "AIS",
             Mode::Pager => "PAGER",
             Mode::Ism => "ISM",
             Mode::Slow => "SLOW",
@@ -121,6 +125,7 @@ impl Mode {
                 "Cable TV: sweep, DVB-C and DOCSIS carriers, QAM constellation, MER, services (HackRF)"
             }
             Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
+            Mode::Ais => "Ships on 162 MHz: position, speed, name, destination (AIS)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
             Mode::Ism => "Remotes, weather and tyre sensors, and smart home: everything at 433 or 868 MHz in one table, with filters",
             Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
@@ -137,6 +142,7 @@ impl Mode {
             Mode::Lab => 192_000,
             Mode::Wifi | Mode::Bt | Mode::Catv => 20_000_000,
             Mode::Adsb => 2_400_000,
+            Mode::Ais => 1_024_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
             Mode::Ism => 2_400_000,
             Mode::Slow => crate::slow::RATE as u32,
@@ -157,6 +163,7 @@ impl Mode {
             Mode::Bt => (1_000_000, 1_000_000),
             Mode::Catv => (4_000_000, 4_000_000),
             Mode::Adsb => (1_000_000, 1_000_000),
+            Mode::Ais => (37_500, 37_500),
             Mode::Pager => (7_000, 7_000),
             Mode::Ism => (1_080_000, 1_080_000),
             Mode::Slow => (150, 150),
@@ -176,6 +183,7 @@ impl Mode {
             Mode::Bt => 1_000_000,
             Mode::Catv => 4_000_000,
             Mode::Adsb => 1_000_000,
+            Mode::Ais => 37_500,
             Mode::Pager => 7_000,
             Mode::Ism => 1_080_000,
             Mode::Slow => 150,
@@ -196,6 +204,7 @@ impl Mode {
             Mode::Bt => &[24_000_000],
             Mode::Catv => &[250_000, 1_000_000, 8_000_000],
             Mode::Adsb => &[1_000_000],
+            Mode::Ais => &[25_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
             Mode::Ism => &[1_000_000],
             Mode::Slow => &[1, 10, 50, 100, 500, 1_000],
@@ -216,6 +225,7 @@ impl Mode {
             Mode::Bt => 24_000_000,
             Mode::Catv => 8_000_000,
             Mode::Adsb => 1_000_000,
+            Mode::Ais => 25_000,
             Mode::Pager => 12_500,
             Mode::Ism => 1_000_000,
             Mode::Slow => 10,
@@ -228,7 +238,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Pager | Mode::Ism | Mode::Slow => (-w, w),
+            | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Ism | Mode::Slow => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -519,6 +529,8 @@ pub struct Settings {
     pub catv: CatvConfig,
     /// ADS-B mode
     pub adsb: AdsbConfig,
+    /// AIS mode
+    pub ais: AisConfig,
     /// PAGER mode
     pub pager: PagerConfig,
     /// smart home devices
@@ -591,6 +603,40 @@ impl Default for AdsbConfig {
             home: None,
             gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 496, amp: true, lna: 40, vga: 40 },
             order: AircraftOrder::Callsign,
+            restore: None,
+        }
+    }
+}
+
+/// Order of the ships in the table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShipOrder {
+    Name,
+    Distance,
+    Speed,
+    Length,
+    Signal,
+}
+
+/// Settings for the AIS mode. Its gains are its own, like those of ADS-B; the position of the
+/// antenna is the one in [`AdsbConfig::home`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AisConfig {
+    pub gains: Gains,
+    pub order: ShipOrder,
+    /// also show stations on the coast, buoys and beacons
+    pub others: bool,
+    /// the source before entering the mode (rate, frequency, gains), put back on leaving
+    pub restore: Option<(u32, u64, Gains)>,
+}
+
+impl Default for AisConfig {
+    fn default() -> Self {
+        Self {
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 386, amp: false, lna: 32, vga: 30 },
+            order: ShipOrder::Distance,
+            others: true,
             restore: None,
         }
     }
@@ -1060,6 +1106,7 @@ impl Default for Settings {
             wireless: WirelessConfig::default(),
             catv: CatvConfig::default(),
             adsb: AdsbConfig::default(),
+            ais: AisConfig::default(),
             pager: PagerConfig::default(),
             home: HomeConfig::default(),
             ism: IsmConfig::default(),
