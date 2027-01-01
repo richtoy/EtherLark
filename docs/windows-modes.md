@@ -13,6 +13,7 @@ below, and each section links to the full description on GitHub.
 | Mode | What it shows |
 |---|---|
 | [Aircraft](#aircraft) | Aircraft on a map |
+| [Weather Balloons](#weather-balloons) | Weather balloons on a map, and what they measure |
 | [Airband List](#airband-list) | Air stations around you by name |
 | [Pagers](#pagers) | Pager messages |
 | [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
@@ -43,6 +44,20 @@ The app shows them on a map and in a table.
 [![The map with made-up aircraft, and the table with their height and speed](assets/windows/rfa-adsb.jpg)](assets/windows/rfa-adsb.jpg)
 
 *The aircraft in this picture are made up.*
+
+---
+
+## Weather Balloons
+
+Weather services let balloons go up twice a day. The instrument below each one measures the
+air up to 35 km high and sends what it finds at 400 to 406 MHz. The app shows the flight on
+a map, with the height, temperature, humidity and wind.
+
+**Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#balloon-mode-weather-balloons)
+
+[![The map with made-up balloons, the table, and what one of them measured](assets/windows/rfa-balloon.jpg)](assets/windows/rfa-balloon.jpg)
+
+*The balloons in this picture are made up.*
 
 ---
 

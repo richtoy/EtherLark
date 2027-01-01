@@ -25,6 +25,7 @@ from Google Play or F-Droid.
 | [Wi-Fi](docs/wifi.md): networks, devices, busy channels | ✓ | ✓ |
 | [Bluetooth](docs/bluetooth.md), with [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | ✓ | ✓ |
 | [Aircraft (ADS-B)](windows/README.md#ads-b-mode-aircraft), [pagers (FLEX, POCSAG)](windows/README.md#pager-mode-flex-and-pocsag) | | ✓ |
+| [Weather balloons](windows/README.md#balloon-mode-weather-balloons) (radiosondes): position, height, temperature, humidity and wind, on a map | | ✓ |
 | [Airband list](windows/README.md#airband-list-air-stations-around-you): air stations around you, marked when heard | | ✓ |
 | [Remote controls at 433 MHz (gates, blinds, sockets)](windows/README.md#remote-controls) | | ✓ |
 | [Weather stations and tyre pressure sensors](windows/README.md#weather-stations-and-tyre-sensors) | | ✓ |
