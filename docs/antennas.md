@@ -138,7 +138,8 @@ beach. A telescopic rod of 44 cm is enough to try it near a harbour.
 
 For [weather balloons on a map](./windows-modes.md#weather-balloons), at
 400-406 MHz. They send with very little power, but from up to 35 km high, so a
-clear view of the sky matters most: outdoors, in the loft or at a window.
+clear view of the sky matters most. Put the antenna outdoors if you can, and
+away from computer screens: some fill 403-405 MHz with interference.
 Both kinds of antenna under
 [Remotes, Sensors and Smart Home](#remotes-sensors-and-smart-home) fit, with
 rods of 18 cm; one made for 433 MHz is close enough.

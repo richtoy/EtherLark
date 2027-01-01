@@ -987,7 +987,13 @@ the balloon bursts, and the box falls down on a small parachute while it goes on
 
 **When?** Most go up 45 to 75 minutes before 0 and 12 UTC and are in the air for two to three hours. Some stations do so
 only once a day, or a few times a week. A balloon sends with 0.1 W or less, but nothing stands in the way once it is high: at 10 km it can be heard over
-about 350 km, at 30 km over 600 km. An antenna for the 70 cm band, or a wire of 18 cm, near a window will do.
+about 350 km, at 30 km over 600 km. That needs an antenna with a clear view of the sky, best outdoors: one for the 70 cm band,
+or a wire of 18 cm. A balloon 200 km away is only a few degrees above the horizon, and indoors it can vanish altogether. So look at
+[SondeHub](https://sondehub.org), a map of what others receive, for one that is close.
+
+**Many signals, side by side, between 403 and 405 MHz?** That may be your own screen: a 4K screen on a fast DisplayPort link (8.1 Gbit/s)
+radiates just there, in lines 33 kHz apart. Keep the antenna away from the screen and its cable, or let the screen sleep while you listen
+with `--decode balloon`.
 
 | Maker and type | What the app reads |
 |---|---|

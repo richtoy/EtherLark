@@ -20,7 +20,7 @@
 //! channels in turn. Its addresses are replaced by numbers, too. Of its frames, `--headers` shows nothing.
 //!
 //! `balloon` listens to the whole band (400 to 406 MHz) with a HackRF, and with an RTL-SDR to 2.2 MHz around
-//! `--freq` (401.105 MHz). `--list` prints every position. Gains: 40 dB, or LNA 32, VGA 30.
+//! `--freq` (401.105 MHz). `--list` prints every position. Gains: 49.6 dB, or LNA 40, VGA 24.
 //!
 //! `slow` prints the strongest line within `--capture` (5) Hz of `--freq` + `--offset` every 10 s,
 //! measured over `--time` (30) s, and the unrest of its phase in a `--width` (1) Hz filter over the
@@ -125,10 +125,10 @@ fn decode(args: &[String]) -> Result<(), String> {
         kiwi_address: value("--web").unwrap_or("").into(),
         kiwi_agc: false,
         ppm: num("--ppm", 0.0)? as i32,
-        rtl_gain: (num("--gain", if is_adsb { 49.6 } else if is_ais { 38.6 } else if is_balloon { 40.2 } else { 28.0 })? * 10.0).round() as i32,
+        rtl_gain: (num("--gain", if is_adsb { 49.6 } else if is_ais { 38.6 } else if is_balloon { 49.6 } else { 28.0 })? * 10.0).round() as i32,
         hackrf_amp: flag("--amp"),
-        hackrf_lna: num("--lna", if is_home || is_ism { 24.0 } else { 32.0 })? as u32,
-        hackrf_vga: num("--vga", 30.0)? as u32,
+        hackrf_lna: num("--lna", if is_home || is_ism { 24.0 } else if is_balloon { 40.0 } else { 32.0 })? as u32,
+        hackrf_vga: num("--vga", if is_balloon { 24.0 } else { 30.0 })? as u32,
         ..Default::default()
     };
     if let Some(path) = value("--file") {

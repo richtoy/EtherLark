@@ -781,7 +781,8 @@ impl Default for BalloonConfig {
         Self {
             freq: crate::sonde::PARTS[0],
             search: true,
-            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 402, amp: true, lna: 24, vga: 24 },
+            // (nothing clips with these in the lab, and the HackRF adds the least noise of its own)
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 496, amp: true, lna: 40, vga: 24 },
             restore: None,
         }
     }
