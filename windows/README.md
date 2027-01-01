@@ -32,7 +32,8 @@ be tuned. A public [web receiver](#web-receivers-web-888-and-kiwisdr) works for 
 **Start** (F5) and choose a mode on the **Demodulation** tab. The manual pages for
 [FM](../docs/fm-stations.md), [DAB+](../docs/dab.md), [Wi-Fi](../docs/wifi.md) and
 [Bluetooth and Logitech](../docs/bluetooth.md) explain what the values mean. They describe the phone
-app, but the values are the same. **User guide** in the app's ⚙ menu opens this page.
+app, but the values are the same. [Typical antennas](../docs/antennas.md) shows what fits each kind of
+signal. **User guide** in the app's ⚙ menu opens this page.
 
 ## Running
 
@@ -527,7 +528,7 @@ unencrypted, so that air traffic control and other aircraft can see them.
 
 *(The aircraft in this picture are made up.)*
 
-Reception is by line of sight, so an antenna for 1090 MHz near a window or outside helps most. In one
+Reception is by line of sight, so an [antenna for 1090 MHz](../docs/antennas.md#aircraft-positions) near a window or outside helps most. In one
 on-air test with a HackRF, amp on, LNA 40 and VGA 40 (the starting values) were best: 14 aircraft in a
 minute, against 4 with the amp off and VGA 30.
 

@@ -3,6 +3,7 @@
 //
 //     python3 tools/diagrams/diagrams.py     writes tools/diagrams/svg/*.svg
 //     python3 tools/diagrams/waterfalls.py   writes tools/diagrams/svg/wf-*.svg
+//     python3 tools/diagrams/antennas.py     writes tools/diagrams/svg/ant-*.svg
 //     node tools/diagrams/render.js          writes docs/assets/how/*.png (needs Playwright)
 //     python3 tools/diagrams/shrink.py       fewer colours, so the files stay small (needs Pillow)
 //     python3 tools/diagrams/check.py --fix  puts the descriptions into the pages, then checks all

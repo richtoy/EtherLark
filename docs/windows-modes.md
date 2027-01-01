@@ -8,7 +8,8 @@ side, which are hard to use on a screen as small as a phone's.
 
 This page shows what each one does. The titles in the table lead to the sections
 below, and each section links to the full description on GitHub.
-[Decoders of This Fork](./decoders.md) has a table of what each app can do.
+[Decoders of This Fork](./decoders.md) has a table of what each app can do, and
+[Typical Antennas](./antennas.md) shows which antenna fits which signal.
 
 | Mode | What it shows |
 |---|---|

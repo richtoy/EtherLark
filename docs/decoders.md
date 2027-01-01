@@ -57,7 +57,8 @@ work and contain nothing from that extension.
 - **Wi-Fi and Bluetooth** need a **HackRF**, because a whole 20 MHz of the band
   is received at once. RTL-SDRs neither reach 2.4 GHz nor receive that much.
 - **Antenna**: use one made for the band. An FM or DAB antenna hears little at
-  2.4 GHz, and a 2.4 GHz antenna is weak at 5 GHz.
+  2.4 GHz, and a 2.4 GHz antenna is weak at 5 GHz. [Typical Antennas](./antennas.md)
+  shows one for each kind of signal.
 - **Phone**: Wi-Fi and Bluetooth need a 64-bit ARM phone (nearly all phones of
   the last years). They are hard work for the processor, so the phone gets warm
   and the battery drains faster.

@@ -113,7 +113,8 @@ the start and shows **Not enough memory**. To use less:
 
 ## Poor Signal Quality / High Noise
 
-- Use a **good antenna** & place it in an open area.
+- Use a **good antenna** & place it in an open area. [Typical
+  Antennas](./antennas.md) shows what fits each signal.
 - Disable **automatic gain** and manually adjust gain.
 - Increase **sample rate** to reduce aliasing (HackRF).
 

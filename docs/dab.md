@@ -89,4 +89,5 @@ and the samples dropped. Values that are a problem are red.
 | All channels poor on an RTL-SDR | Switch AGC off and set the gain by hand. |
 
 DAB is sent upright (vertically polarised), so stand the antenna upright too.
-About 35 cm is a good length for a simple rod.
+About 35 cm is a good length for a simple rod. See [typical antennas for
+DAB+](./antennas.md#dab).
