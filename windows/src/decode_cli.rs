@@ -169,7 +169,7 @@ fn decode(args: &[String]) -> Result<(), String> {
 
     let (mut busy, mut samples_in) = (0.0, 0u64);
     let (mut clipped, mut power) = (0u64, 0.0f64);
-    let mut feed = |x: &[crate::dsp::C32], center: f64| {
+    let mut feed = |x: &[crate::dsp::C32], center: f64, jumped: bool| {
         let t = Instant::now();
         match &mut dec {
             Decoder::Adsb(rx, last) => {
@@ -189,6 +189,9 @@ fn decode(args: &[String]) -> Result<(), String> {
                 rx.process(x);
             }
             Decoder::Zigbee(rx) => {
+                if jumped {
+                    rx.gap();
+                }
                 rx.process(x, rate, center);
             }
             Decoder::Pager { channel, rx, last } => {
@@ -240,7 +243,7 @@ fn decode(args: &[String]) -> Result<(), String> {
             }
             let mut x = Vec::new();
             source::convert(cfg.file_format, &raw, &mut x);
-            feed(&x, cfg.frequency as f64);
+            feed(&x, cfg.frequency as f64, false);
         }
     } else {
         let mut out = match value("--record") {
@@ -248,7 +251,20 @@ fn decode(args: &[String]) -> Result<(), String> {
             None => None,
         };
         let mut src = opened.take().ok_or("no receiver")?;
-        let (tx, rx) = crossbeam_channel::bounded(64);
+        // A thread in between always takes the samples, and drops them when the decoder falls behind. Otherwise the
+        // driver's thread waits for room in the queue, while this one waits for the driver to retune or to stop.
+        let (tx, from) = crossbeam_channel::bounded::<source::IqBlock>(64);
+        let (to, rx) = crossbeam_channel::bounded(64);
+        let dropped = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let count = dropped.clone();
+        std::thread::spawn(move || {
+            let mut lost = false;
+            for mut b in from {
+                b.jumped |= lost;
+                lost = to.try_send(b).is_err();
+                count.fetch_add(lost as u64, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
         src.start(tx)?;
         println!("{}", src.description());
         let began = Instant::now();
@@ -258,7 +274,7 @@ fn decode(args: &[String]) -> Result<(), String> {
             if let Some(f) = &mut out {
                 f.write_all(&b.raw).map_err(|e| e.to_string())?;
             }
-            feed(&b.samples, b.frequency as f64);
+            feed(&b.samples, b.frequency as f64, b.jumped);
             // all channels in turn: two seconds on each four
             let want = zigbee::tune(channel, began.elapsed().as_secs() as usize / 2);
             if is_zigbee && cfg.frequency != want {
@@ -266,7 +282,11 @@ fn decode(args: &[String]) -> Result<(), String> {
                 src.apply(&cfg)?;
             }
         }
+        let n = dropped.load(std::sync::atomic::Ordering::Relaxed);
         src.stop();
+        if n > 0 {
+            println!("{n} blocks of samples were lost: the computer is too slow for this");
+        }
     }
 
     let secs = samples_in as f64 / rate as f64;
