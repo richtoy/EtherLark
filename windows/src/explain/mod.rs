@@ -31,6 +31,7 @@ pub mod mac;
 pub mod noise;
 pub mod pager;
 pub mod slow;
+pub mod zigbee;
 
 use crate::dsp::C32;
 use crate::freeze::Frozen;
@@ -383,6 +384,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Remote control (433 MHz)", modes: &[Mode::Ism], make: Some(ism::remote_example) },
     Example { name: "Weather sensor (433 MHz)", modes: &[], make: Some(ism::sensor_example) },
     Example { name: "Smart home (868 MHz)", modes: &[], make: Some(ism::home_example) },
+    Example { name: "Zigbee lamp (Philips Hue)", modes: &[Mode::Zigbee], make: Some(zigbee::example) },
 ];
 
 /// What the app was receiving when the signal was frozen.
@@ -421,7 +423,7 @@ pub fn example_of(mode: Mode) -> Option<usize> {
 
 /// Can [`find`] take the signals of this mode apart?
 pub fn can_find(mode: Mode) -> bool {
-    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism)
+    live(mode) || matches!(mode, Mode::Bt | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Catv | Mode::Dab | Mode::Slow | Mode::Ism | Mode::Zigbee)
 }
 
 /// Runs the mode's decoder over a frozen signal. In order of time.
@@ -435,6 +437,7 @@ pub fn find(f: &Frozen, l: &Listening) -> Vec<Story> {
         Mode::Dab => dab::find(f, l.channel),
         Mode::Slow => slow::find(f, &l.slow),
         Mode::Ism => ism::find(f),
+        Mode::Zigbee => zigbee::find(f),
         m if live(m) => arrow::look(f, l).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -447,6 +450,7 @@ pub fn nothing_found(mode: Mode) -> &'static str {
             "No packets were found. While the BT mode changes channels, the frozen piece is short: choose one channel \
              and try again."
         }
+        Mode::Zigbee => "No packets were found. The frozen piece is about a second long: choose the channel of your network, switch a lamp, and freeze right after.",
         Mode::Dab => "No DAB signal was found. Tune in to a channel that plays, and freeze again.",
         Mode::Slow => "There is no line near the filter, or the frozen piece is shorter than 3 seconds. Choose a lower sample rate for longer pieces.",
         Mode::Catv => "No channel was found. Lock onto one in the CATV mode first, and then freeze.",

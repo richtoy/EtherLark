@@ -16,6 +16,7 @@
 //! * `ism` – ISM mode: the decoders of `remote`, `sensor` and `home` together, in one table.
 //! * `home` – ISM mode: smart home radio at 868 MHz, Z-Wave and Tado.
 //!   `decode_cli` – both without a window (--decode).
+//! * `zigbee` – ZIGBEE mode: Philips Hue, other Zigbee and Thread at 2.4 GHz.
 //! * `wireless` – WIFI and BT modes (crate `nativewireless/rust`). `wifi_survey` – headless Wi-Fi survey (--wifi-survey).
 //!   `bt_survey` – the same for Bluetooth (--bt-survey).
 //! * `source` – RTL-SDR, HackRF, rtl_tcp and IQ file inputs. `audio` – sound output.
@@ -59,6 +60,7 @@ mod source;
 mod ui;
 mod wifi_survey;
 mod window;
+mod zigbee;
 
 // WIFI and BT modes: the decoder thread and its tables, shared with the Android app
 pub use folders::config_dir;

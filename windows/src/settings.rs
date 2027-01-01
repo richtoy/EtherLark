@@ -42,12 +42,14 @@ pub enum Mode {
     /// were modes of their own, and are still in older settings and bookmarks
     #[serde(alias = "Remote", alias = "Sensor", alias = "Home")]
     Ism,
+    /// Zigbee (Philips Hue and others) and Thread at 2.4 GHz (HackRF, 20 MS/s)
+    Zigbee,
     /// Very slow signals: waterfall of down to a few mHz, phase and frequency over time
     Slow,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 18] = [
+    pub const ALL: [Mode; 19] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -65,6 +67,7 @@ impl Mode {
         Mode::Ais,
         Mode::Pager,
         Mode::Ism,
+        Mode::Zigbee,
         Mode::Slow,
     ];
     /// Fits in the 12 to 36 kHz that a web receiver sends.
@@ -98,6 +101,7 @@ impl Mode {
             Mode::Ais => "AIS",
             Mode::Pager => "PAGER",
             Mode::Ism => "ISM",
+            Mode::Zigbee => "ZIGBEE",
             Mode::Slow => "SLOW",
         }
     }
@@ -128,6 +132,7 @@ impl Mode {
             Mode::Ais => "Ships on 162 MHz: position, speed, name, destination (AIS)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
             Mode::Ism => "Remotes, weather and tyre sensors, and smart home: everything at 433 or 868 MHz in one table, with filters",
+            Mode::Zigbee => "Philips Hue and other Zigbee smart homes, and Thread: who talks to whom at 2.4 GHz (HackRF)",
             Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
         }
     }
@@ -140,7 +145,7 @@ impl Mode {
             Mode::Cw => 48_000,
             Mode::Dab => 2_048_000,
             Mode::Lab => 192_000,
-            Mode::Wifi | Mode::Bt | Mode::Catv => 20_000_000,
+            Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Zigbee => 20_000_000,
             Mode::Adsb => 2_400_000,
             Mode::Ais => 1_024_000,
             Mode::Pager => crate::pager::fsk::RATE as u32,
@@ -166,6 +171,7 @@ impl Mode {
             Mode::Ais => (37_500, 37_500),
             Mode::Pager => (7_000, 7_000),
             Mode::Ism => (1_080_000, 1_080_000),
+            Mode::Zigbee => (1_000_000, 1_000_000),
             Mode::Slow => (150, 150),
         }
     }
@@ -186,6 +192,7 @@ impl Mode {
             Mode::Ais => 37_500,
             Mode::Pager => 7_000,
             Mode::Ism => 1_080_000,
+            Mode::Zigbee => 1_000_000,
             Mode::Slow => 150,
         }
     }
@@ -207,6 +214,7 @@ impl Mode {
             Mode::Ais => &[25_000],
             Mode::Pager => &[1_000, 12_500, 25_000],
             Mode::Ism => &[1_000_000],
+            Mode::Zigbee => &[5_000_000],
             Mode::Slow => &[1, 10, 50, 100, 500, 1_000],
         }
     }
@@ -228,6 +236,7 @@ impl Mode {
             Mode::Ais => 25_000,
             Mode::Pager => 12_500,
             Mode::Ism => 1_000_000,
+            Mode::Zigbee => 5_000_000,
             Mode::Slow => 10,
         }
     }
@@ -238,7 +247,7 @@ impl Mode {
         match self {
             Mode::Off | Mode::Sa => (0.0, 0.0),
             Mode::Am | Mode::Nfm | Mode::Wfm | Mode::Dab | Mode::Lab | Mode::Wifi | Mode::Bt | Mode::Catv
-            | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Ism | Mode::Slow => (-w, w),
+            | Mode::Adsb | Mode::Ais | Mode::Pager | Mode::Ism | Mode::Zigbee | Mode::Slow => (-w, w),
             Mode::Lsb => (-w, 0.0),
             Mode::Usb => (0.0, w),
             Mode::Cw => (-w / 2.0, w / 2.0),
@@ -537,6 +546,7 @@ pub struct Settings {
     pub home: HomeConfig,
     /// ISM mode
     pub ism: IsmConfig,
+    pub zigbee: ZigbeeConfig,
     /// SLOW mode
     pub slow: crate::slow::SlowConfig,
     /// The airband window
@@ -703,6 +713,41 @@ impl Default for IsmConfig {
             smart_home: false,
             filter: IsmFilter::default(),
             gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 24 },
+            restore: None,
+        }
+    }
+}
+
+/// Settings for the ZIGBEE mode, with its own gains.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZigbeeConfig {
+    /// 11 to 26, or `zigbee::ALL` for all in turn
+    pub channel: u8,
+    /// how long to stay on four channels when taking all in turn
+    pub dwell_ms: u32,
+    /// show blocks instead of addresses
+    pub cover: bool,
+    /// kinds of packets in the list
+    pub confirmations: bool,
+    pub upkeep: bool,
+    /// names the user gave to devices; they stay in this file. The key is from `zigbee::Seen::keys`.
+    pub names: std::collections::BTreeMap<String, String>,
+    pub gains: Gains,
+    /// the source before entering the mode (rate, frequency, gains), put back on leaving
+    pub restore: Option<(u32, u64, Gains)>,
+}
+
+impl Default for ZigbeeConfig {
+    fn default() -> Self {
+        Self {
+            channel: crate::zigbee::ALL,
+            dwell_ms: 2000,
+            cover: false,
+            confirmations: false,
+            upkeep: true,
+            names: Default::default(),
+            gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: true, lna: 24, vga: 20 },
             restore: None,
         }
     }
@@ -1110,6 +1155,7 @@ impl Default for Settings {
             pager: PagerConfig::default(),
             home: HomeConfig::default(),
             ism: IsmConfig::default(),
+            zigbee: ZigbeeConfig::default(),
             slow: Default::default(),
             airband: Default::default(),
             sa: SaConfig::default(),

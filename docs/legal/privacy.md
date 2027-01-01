@@ -44,7 +44,7 @@ you look at.
   `%APPDATA%\Etherlark`. If you used the app before it was called Etherlark, the old folder
   `%APPDATA%\RFAnalyzer` is still there too.
 - In the same settings, if you enter them: your own position (for the maps of aircraft and ships and
-  the airband list), airband stations you add, and names you give to smart home devices.
+  the airband list), airband stations you add, and names you give to smart home and Zigbee devices.
 - Devices that you hide in the ISM mode: their type, the day, and a short check value that
   thousands of numbers share, but not their number, code or address.
 - When it last heard each airband station, and how strong.

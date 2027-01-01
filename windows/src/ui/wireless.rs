@@ -73,7 +73,7 @@ pub(super) fn shorten(s: &str, max: usize) -> String {
 }
 
 impl RfaApp {
-    fn wireless_warnings(&self, ui: &mut egui::Ui, rate_ok: bool, dropped: u64, load: f32) {
+    pub(super) fn wireless_warnings(&self, ui: &mut egui::Ui, rate_ok: bool, dropped: u64, load: f32) {
         if self.s.source.kind != SourceKind::HackRf && self.s.source.kind != SourceKind::File {
             ui.label(RichText::new("Needs the HackRF: choose it on the Source tab.").color(BAD));
         }

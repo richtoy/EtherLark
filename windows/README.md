@@ -20,6 +20,7 @@ band plans and online station lists are in the Android app only.
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
+| [ZIGBEE](#zigbee-mode-philips-hue-hackrf) | Philips Hue and other Zigbee smart homes, and Thread, at 2.4 GHz: who talks to whom | HackRF |
 | [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, [eye patterns](../docs/advanced.md#eye-patterns) | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -41,7 +42,7 @@ signal. **User guide** in the app's ⚙ menu opens this page.
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, ISM mode, SLOW mode, web receivers, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, ISM mode, ZIGBEE mode, SLOW mode, web receivers, the airband list,
 Freeze, live view and recordings in the Microscope and its modes other than WIFI, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -303,6 +304,7 @@ see the running signal at once (**Live**), in the others press **Freeze** again.
 | CATV | 256 points that carry 8 bits each, the repair, and the packets with the station list |
 | ADS-B, AIS, PAGER | Pulses or tones, bits, checksums, and the message |
 | ISM | Pulses and their lengths, or two tones, then what the remote, sensor or smart home device says |
+| ZIGBEE | The arrow that turns by quarters, the 16 patterns of 32 chips and which one fits, and who talks to whom |
 | SLOW | A line in 300 Hz, its arrow in real time, and what a narrow filter is good for |
 
 **Moving arrows.** The drop-down list below the picture sets how much slower than in reality it
@@ -906,6 +908,60 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 
 </details>
 
+### ZIGBEE mode (Philips Hue, HackRF)
+
+Philips Hue lamps, switches and sensors talk **Zigbee**, a radio of their own at 2.4 GHz, in between the
+Wi-Fi channels. So do IKEA, Osram, Aqara and many others. This mode shows their networks: who talks to whom, when,
+and how strong each device is. **Thread**, which many Matter devices use, sends in the same way and appears too.
+
+It needs the HackRF and an antenna for 2.4 GHz, such as one from a Wi-Fi router.
+
+[![The ZIGBEE mode with a made-up Hue network: channel use, networks, time line, devices and packets](../docs/assets/windows/rfa-zigbee.jpg)](../docs/assets/windows/rfa-zigbee.jpg)
+
+*(The devices in this picture are made up.)*
+
+1. Choose **ZIGBEE** and press **Start**. The receiver hears four of the 16 channels at a time and visits
+   them all in turn.
+2. Switch a lamp. When your network appears, press **Stay here**: then nothing on its channel is missed.
+   Hue uses channel 11, 15, 20 or 25. The Hue app shows and changes it in the settings of the bridge.
+3. Click a device to give it a name and to see only its packets. To find out which one is which, switch off its
+   power, or press its button.
+
+- **Channel use**: blue is Zigbee and Thread, grey is anything that is on the air, mostly Wi-Fi. A channel with little
+  grey is a good one for your lamps.
+- **On the air**: the last 20 seconds, a line per device. Blue is a message, green its confirmation, orange is
+  upkeep: lamps greet their neighbours every 15 seconds or so, and sleeping devices ask whether there is something for them.
+- **Passed on**: lamps pass messages on to others, so that they get further than one radio reaches. The app
+  recognises a message that is passed on, and counts it once.
+- **Repeated** and **Confirmed**: a sender that hears no confirmation sends again. Many repeats point to poor
+  reception or a busy channel. A weak confirmation may also be missed here, by your antenna.
+- **Seems to be**: a guess from how a device behaves. Something that passes messages on has mains power, something
+  that asks for its messages sleeps and has a battery. The app can't tell a lamp from a socket.
+- **Maker**: from the first digits of the long address. Some lamps of other brands use a radio module of, for example,
+  Silicon Labs, and then show that name.
+
+**What it doesn't show.** The contents. Zigbee and Thread encrypt them with a key that only your network knows, so
+the app can't see whether a lamp goes on or off, or its colour. It can't send anything either. Nothing is saved except the names you
+give. **Cover numbers** replaces the addresses for a screenshot. Hue lamps can also be used by Bluetooth without a
+bridge; those are in the BT mode.
+
+<details>
+<summary><b>How the receiver works</b></summary>
+
+Zigbee and Thread share the radio standard IEEE 802.15.4. Every 4 bits are sent as one of 16 patterns of 32
+chips, 2 million chips a second. The sender swings its carrier left and right for the even chips, and up
+and down for the odd ones (O-QPSK with half-sine pulses). Each packet begins with the same pattern eight times.
+The receiver looks for that repetition, measures the frequency error from it, compares each following piece
+with all 16 patterns, and accepts the packet if its 16-bit checksum is right.
+
+In simulation, with senders up to 140 kHz off, it reads 9 of 10 packets whose signal is 3 dB above the noise in the
+channel, and all at 12 dB. Each channel has its own thread, so a computer with four cores or more is best.
+
+The network numbers and short addresses come from the open part of each message. Maker names come from the public
+register of the IEEE.
+
+</details>
+
 ### SLOW mode (very slow signals)
 
 For signals that take a second or minutes for one symbol: time signals, slow Morse (QRSS), WSPR, or your
@@ -978,17 +1034,18 @@ allow only their own web page. The app then says so and doesn't insist. When a c
 tries again three times.
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|ais|pager|ism|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|ais|pager|ism|zigbee|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|ais|pager|home|remote|sensor|ism|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|ais|pager|home|remote|sensor|ism|zigbee|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`; `--web host:port` for slow signals; with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
 texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
-smart home devices are replaced unless you add `--show-addresses`. `--list` prints every packet (ships: as `!AIVDM` sentences, which other ship programs can read), or for
+smart home and Zigbee devices are replaced unless you add `--show-addresses`. `--list` prints every packet (ships: as `!AIVDM` sentences, which other ship programs can read), or for
 sensors every transmission and the signals that no decoder knows. `ism` prints a line per device, or with
 `--list` per message, always without numbers.
+For `zigbee`, `--channel 11` to `26` stays on one channel; without it the receiver visits them all.
 For `slow`, add `--freq`, and `--offset`, `--width`, `--track`, `--time` or `--capture` as on the screen.
 `--eye 4fsk --baud 1.4648 --shape gauss:0.5` adds the figures of an eye pattern (shapes `none`, `gauss:BT`, `rrc:ROLLOFF`,
 `rc:ROLLOFF`; with `--symbols N` and `--no-filter`).

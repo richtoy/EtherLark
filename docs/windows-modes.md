@@ -21,6 +21,7 @@ below, and each section links to the full description on GitHub.
 | [Weather and Tyre Sensors](#weather-and-tyre-sensors) | Weather stations and tyre pressure sensors nearby |
 | [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
 | [Remotes, Sensors and Smart Home Together](#remotes-sensors-and-smart-home-together) | The three above in one table, with filters |
+| [Zigbee and Philips Hue](#zigbee-and-philips-hue) | Smart lamps, switches and sensors at 2.4 GHz |
 | [Slow Signals](#slow-signals) | Signals with symbols of a second to minutes |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
 | [Spectrum Analyser](#spectrum-analyser) | Wide sweeps, markers, limit lines |
@@ -111,6 +112,24 @@ app remembers what is hidden. It only receives.
 [![Channels, time line, device table and packets of smart home devices](assets/windows/rfa-ism-smart-home.jpg)](assets/windows/rfa-ism-smart-home.jpg)
 
 *The devices in these pictures are made up.*
+
+---
+
+## Zigbee and Philips Hue
+
+Shows the smart homes that use Zigbee at 2.4 GHz, such as Philips Hue, and those that use
+Thread: every network, its lamps, switches and sensors, and who talks to whom, when and how
+strong. Press a dimmer and you can see its message arrive, and the lamps pass it on to each
+other.
+
+It also shows how busy each channel is with Wi-Fi, which helps to choose a better channel for
+your lamps. The messages are encrypted: what they say isn't shown, and it only receives.
+
+**Receiver:** HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-mode-philips-hue-hackrf)
+
+[![A made-up Hue network: channel use, time line, devices and packets](assets/windows/rfa-zigbee.jpg)](assets/windows/rfa-zigbee.jpg)
+
+*The devices in this picture are made up.*
 
 ---
 
