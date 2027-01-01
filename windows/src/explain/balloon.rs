@@ -50,6 +50,7 @@ fn stories(center: f64, rate: f64, channels: &[Channel]) -> Vec<Story> {
                     Kind::Dfm if s.report.is_some() => look.dfm(i),
                     Kind::Dfm => None,
                     Kind::Meteomodem => look.meteomodem(s),
+                    Kind::Imet => None,
                 });
             }
         }

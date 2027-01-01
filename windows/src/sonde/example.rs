@@ -1,7 +1,7 @@
 //! Sends made-up weather balloons, for the tests and the Microscope's examples.
 
 use super::ecc::{self, CHECK, N, hamming};
-use super::{Kind, dfm, meteomodem, rs41, saturation};
+use super::{Kind, dfm, imet, meteomodem, rs41, saturation};
 use crate::dsp::C32;
 use chrono::{DateTime, Datelike, NaiveDateTime, Timelike};
 
@@ -266,11 +266,46 @@ pub fn meteomodem_symbols(frame: &[u8]) -> Vec<i8> {
     s
 }
 
+/// What an iMet-4 sends in a second: position, then pressure, temperature and humidity.
+pub fn imet_packets(number: u16, f: &Flight) -> Vec<u8> {
+    let mut gps = vec![1, 2];
+    gps.extend((f.lat as f32).to_le_bytes());
+    gps.extend((f.lon as f32).to_le_bytes());
+    gps.extend(((f.alt + 5_000.0).round() as u16).to_le_bytes());
+    gps.extend([9, f.time.hour() as u8, f.time.minute() as u8, f.time.second() as u8]);
+    let mut air = vec![1, 4];
+    air.extend(number.to_le_bytes());
+    air.extend(&50_025u32.to_le_bytes()[..3]);
+    air.extend(((f.temperature * 100.0) as i16).to_le_bytes());
+    air.extend(((f.humidity * 100.0) as u16).to_le_bytes());
+    air.push(59);
+    // the temperatures inside, of the pressure and of the humidity sensor
+    air.extend([900i16, 850, -1_700].iter().flat_map(|t| t.to_le_bytes()));
+    [gps, air].into_iter().flat_map(|mut p| { let c = imet::crc(&p); p.extend(c.to_be_bytes()); p }).collect()
+}
+
+/// Adds a second of an iMet to `out`: a whistle that jumps between two pitches, on FM. Its bits are short and its waves long,
+/// so the pitch changes in the middle of a wave, without a jump.
+pub fn send_imet(out: &mut [C32], rate: f64, at: f64, bytes: &[u8], freq: f64, amp: f32) {
+    let mut bits = vec![1u8; 40];
+    bits.extend(bytes.iter().flat_map(|b| std::iter::once(0).chain((0..8).map(move |i| b >> i & 1)).chain([1])));
+    // the low whistle goes on until nearly the next second
+    bits.resize(1_150, 1);
+    let (mut phase, mut sound) = (0.0f64, 0.0f64);
+    for (i, x) in out.iter_mut().enumerate().skip((at * rate).ceil() as usize) {
+        let Some(bit) = bits.get(((i as f64 / rate - at) * imet::BAUD) as usize) else { break };
+        sound = (sound + imet::TONES[1 - *bit as usize] / rate).fract();
+        phase = (phase + (freq + 3_000.0 * (sound * std::f64::consts::TAU).sin()) / rate).fract();
+        *x += C32::from_polar(amp, (phase * std::f64::consts::TAU) as f32);
+    }
+}
+
 /// Adds a transmission to `out`. `at`: seconds; `freq`: Hz from the middle of the band.
 pub fn send(out: &mut [C32], rate: f64, at: f64, symbols: &[i8], kind: Kind, freq: f64, amp: f32) {
     let (baud, deviation) = match kind {
         Kind::Rs41 => (rs41::BAUD, 2400.0),
         Kind::Dfm => (dfm::BAUD, 3000.0),
+        Kind::Imet => unreachable!("it sends sounds: send_imet"),
         Kind::Meteomodem => (if symbols.len() > 1500 { 9_615.0 } else { 9_600.0 }, 5700.0),
     };
     // A Gaussian filter rounds the jumps: how much of a symbol is there at each moment from one before it until one after it.

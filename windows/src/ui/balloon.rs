@@ -313,6 +313,9 @@ fn details(ui: &mut egui::Ui, b: &Sonde, s: &SondeStatus, home: Option<(f64, f64
     if let Some(t) = n.time {
         facts.push(("Its clock", format!("{} UTC", t.format("%Y-%m-%d %H:%M:%S"))));
     }
+    if let Some(t) = n.clock.filter(|_| n.time.is_none()) {
+        facts.push(("Its clock", format!("{} UTC (it sends no date)", t.format("%H:%M:%S"))));
+    }
     if let Some(k) = n.satellites {
         facts.push(("GPS satellites", k.to_string()));
     }

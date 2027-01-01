@@ -460,7 +460,7 @@ fn balloon_line(r: &sonde::Report) -> String {
         "{} {:10}  {}  {}  climb {}  wind {} to {}  {}  {}",
         r.model,
         if r.serial.is_empty() { "?" } else { &r.serial },
-        r.time.map_or("-".into(), |t| t.format("%Y-%m-%d %H:%M:%S").to_string()),
+        r.time.map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()).or(r.clock.map(|t| t.format("%H:%M:%S").to_string())).unwrap_or("-".into()),
         r.position.map_or("no position".into(), |p| format!("{:.5} {:.5} {:.0} m", p.0, p.1, p.2)),
         or(r.climb, 1, "m/s"),
         or(r.speed, 1, "m/s"),
