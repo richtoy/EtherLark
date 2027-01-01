@@ -1,6 +1,7 @@
 pub mod adsb;
 pub mod airband;
 pub mod analyzer;
+pub mod balloon;
 pub mod catv;
 pub mod colormap;
 pub mod freq;

@@ -27,9 +27,7 @@ use crate::pager::fsk::{Match, Signal, pattern};
 use bank::{Bank, Piece};
 use chrono::{DateTime, NaiveDateTime, TimeDelta};
 
-/// The band, Hz.
-pub const BAND: (u64, u64) = (400_000_000, 406_100_000);
-/// Parts of the band for a receiver that can't take in all of it. In their middle, where some
+/// Parts of the band (400.0 to 406.1 MHz, Hz) for a receiver that can't take in all of it. In their middle, where some
 /// receivers have a signal of their own, is no balloon: those are at whole multiples of 10 kHz.
 pub const PARTS: [u64; 3] = [401_105_000, 403_105_000, 405_005_000];
 pub const ALL: u64 = 403_005_000;
@@ -233,6 +231,8 @@ pub struct Seen {
     pub fit: Match,
     /// the symbols, 1 and -1 being the two frequencies of the start
     pub soft: Vec<f32>,
+    /// power of the noise that the filter lets through, measured beside the signal
+    pub noise: f32,
     pub report: Option<Report>,
 }
 
@@ -339,7 +339,7 @@ impl Channel {
                     out.push((r, self.offset + fit.offset as f64, 10.0 * (power - 1.0).max(0.01).log10()));
                 }
                 if let Some(t) = &mut self.trace {
-                    t.push(Seen { kind, at: start, times, fit, soft: soft[..used].to_vec(), report });
+                    t.push(Seen { kind, at: start, times, fit, soft: soft[..used].to_vec(), noise, report });
                 }
                 if fit.offset.abs() as f64 > 2.5 * bank.bin() {
                     wrong_by = Some(fit.offset as f64);
@@ -553,7 +553,7 @@ pub struct SondeStatus {
     pub serial: u64,
     /// signal time, for "seen … ago"
     pub now: f64,
-    /// last heard first
+    /// heard now first, then the one lost last
     pub sondes: Vec<Sonde>,
     /// signals that are looked into at the moment and are no balloon so far, Hz
     pub unknown: Vec<f64>,
@@ -685,7 +685,9 @@ impl Receiver {
     pub fn status(&mut self) -> SondeStatus {
         self.serial += 1;
         let mut sondes = self.sondes.clone();
-        sondes.sort_by(|a, b| b.last.total_cmp(&a.last).then(a.key.cmp(&b.key)));
+        // those heard now keep their places, newest balloon first
+        let lost = |s: &Sonde| if self.now - s.last < LOST_S { 0.0 } else { self.now - s.last };
+        sondes.sort_by(|a, b| lost(a).total_cmp(&lost(b)).then(b.key.cmp(&a.key)));
         let half = self.rate as f64 * 11.0 / 24.0;
         SondeStatus {
             serial: self.serial,
@@ -698,29 +700,33 @@ impl Receiver {
 }
 
 /// Everything in a stretch of signal, from its first sample on, for the Microscope: the channels with what they saw.
-pub fn examine(rate: u32, blocks: impl Fn() -> Box<dyn Iterator<Item = Vec<C32>>>) -> (Bank, Vec<Channel>) {
+/// `play` gives the signal to the function that it gets, block by block. It is called twice: first to find out where something is sent.
+pub fn examine(rate: u32, play: impl Fn(&mut dyn FnMut(&[C32]))) -> (Bank, Vec<Channel>) {
     let mut bank = Bank::new(rate as f64);
     let mut places: Vec<f64> = Vec::new();
-    for b in blocks() {
-        bank.push(&b);
+    play(&mut |b| {
+        bank.push(b);
         for f in bank.look().unwrap_or_default() {
             if places.len() < MOST && !places.iter().any(|p| (p - f.offset).abs() < 8_000.0) {
                 places.push(f.offset);
             }
         }
-    }
+    });
     let mut bank = Bank::new(rate as f64);
     let mut channels: Vec<Channel> = places.into_iter().map(|p| Channel { trace: Some(Vec::new()), ..Channel::new(&bank, p, 0.0) }).collect();
     let (mut memory, mut heard) = (Default::default(), Vec::new());
-    // (a frame is read when the longest one would have ended)
-    let silence = std::iter::once(vec![C32::default(); rate as usize]);
-    for b in blocks().chain(silence) {
-        let pieces = bank.push(&b);
-        bank.look();
+    let mut feed = |b: &[C32], end: bool| {
+        let pieces = bank.push(b);
+        if !end {
+            bank.look(); // (measures the noise)
+        }
         for c in &mut channels {
             c.process(&mut bank, &pieces, 0.0, &mut memory, &mut heard);
         }
-    }
+    };
+    play(&mut |b| feed(b, false));
+    // (a frame is read when the longest one would have ended)
+    feed(&vec![C32::default(); rate as usize], true);
     (bank, channels)
 }
 

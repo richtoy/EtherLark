@@ -97,7 +97,7 @@ pub enum Cmd {
     AdsbHome(Option<(f64, f64)>),
     /// SLOW mode settings.
     Slow(crate::slow::SlowConfig),
-    /// ADS-B / PAGER / ISM / SLOW: forget everything received.
+    /// ADS-B / PAGER / ISM / BALLOON / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -189,6 +189,8 @@ pub struct Status {
     pub adsb: Option<crate::adsb::AdsbStatus>,
     /// PAGER mode: the messages
     pub pager: Option<crate::pager::PagerStatus>,
+    /// BALLOON mode
+    pub balloon: Option<crate::sonde::SondeStatus>,
     /// ISM mode: what the three decoders heard
     pub ism: Option<crate::ism::IsmStatus>,
     /// SLOW mode: waterfall, line and phase
@@ -291,6 +293,7 @@ struct Worker {
     adsb_home: Option<(f64, f64)>,
     pager: Option<crate::pager::Receiver>,
     ism: Option<crate::ism::Receiver>,
+    balloon: Option<crate::sonde::Receiver>,
     slow: Option<crate::slow::Receiver>,
     slow_cfg: crate::slow::SlowConfig,
     /// Created lazily in WFM when RDS is on; dropped (= reset) on station change.
@@ -371,6 +374,7 @@ impl Worker {
             adsb_home: None,
             pager: None,
             ism: None,
+            balloon: None,
             slow: None,
             slow_cfg: Default::default(),
             rds: None,
@@ -547,11 +551,13 @@ impl Worker {
                     self.pager = None;
                     self.ism = None;
                     self.slow = None;
+                    self.balloon = None;
                     let mut st = self.status.lock();
                     st.adsb = None;
                     st.pager = None;
                     st.ism = None;
                     st.slow = None;
+                    st.balloon = None;
                     st.rds = None;
                     st.fm = FmStats::default();
                 } else if p.width != self.demod_params.width {
@@ -665,17 +671,22 @@ impl Worker {
                 if let Some(a) = &mut self.adsb {
                     a.set_home(h);
                 }
+                if let Some(b) = &mut self.balloon {
+                    b.set_home(h);
+                }
             }
             Cmd::DecoderReset => {
                 self.adsb = None;
                 self.pager = None;
                 self.ism = None;
                 self.slow = None;
+                self.balloon = None;
                 let mut st = self.status.lock();
                 st.adsb = None;
                 st.pager = None;
                 st.ism = None;
                 st.slow = None;
+                st.balloon = None;
             }
             Cmd::Slow(c) => {
                 if let Some(s) = &mut self.slow {
@@ -941,10 +952,29 @@ impl Worker {
                     }
                 }
             }
+            Mode::Balloon => {
+                // another place in a recording: the balloons would jump
+                if blk.jumped {
+                    self.balloon = None;
+                }
+                let home = self.adsb_home;
+                let rx = self.balloon.get_or_insert_with(|| {
+                    let mut r = crate::sonde::Receiver::new(blk.rate, center);
+                    r.set_home(home);
+                    r
+                });
+                // another part of the band: the balloons stay in the list
+                rx.tune(blk.rate, center);
+                if let Some(s) = rx.process(&blk.samples) {
+                    self.status.lock().balloon = Some(s);
+                    (self.repaint)();
+                }
+            }
             Mode::Slow => {
                 // another place in a recording: the phase doesn't go on
                 if blk.jumped {
                     self.slow = None;
+                    self.balloon = None;
                 }
                 let cfg = &self.slow_cfg;
                 if (cfg.freq as f64 - center).abs() + crate::slow::HALF_BAND < rate / 2.0 {

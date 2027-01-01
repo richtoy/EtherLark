@@ -794,7 +794,7 @@ impl SpectrumView {
                 painter.vline(band.center().x, spec.top()..=spec.bottom(), line);
             }
         }
-        if p.mode != Mode::Off && p.sa.is_none() {
+        if !matches!(p.mode, Mode::Off | Mode::Balloon) && p.sa.is_none() {
             let (lo, hi) = p.mode.passband(p.width);
             let ch = p.channel as f64;
             let xa = x_of(ch + lo);

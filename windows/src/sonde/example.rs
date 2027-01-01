@@ -54,6 +54,9 @@ impl Flight {
     }
 }
 
+/// The resistors' values are corrected by this factor; about what real ones have.
+const CORRECTION: f64 = 1.28;
+
 /// Calibration data that go with [`counts`].
 fn calibration() -> [u8; 51 * 16] {
     let mut c = [0; 51 * 16];
@@ -61,7 +64,7 @@ fn calibration() -> [u8; 51 * 16] {
     put(61, &[750.0, 1100.0, 0.0, 47.0]);
     for (curve, correction) in [(77, 89), (293, 305)] {
         put(curve, &[-243.911, 0.187654, 8.2e-6]);
-        put(correction, &[1.0, 0.0, 0.0]);
+        put(correction, &[CORRECTION as f32, 0.0, 0.0]);
     }
     put(117, &[45.0, 5.0]);
     put(125 + 6 * 4, &[100.0]);
@@ -76,7 +79,7 @@ fn counts(f: &Flight) -> [u32; 9] {
     let of_temperature = |t: f64| {
         let (a, b, c) = (8.2e-6, 0.187654, -243.911 - t);
         let r = (-b + (b * b - 4.0 * a * c).sqrt()) / (2.0 * a);
-        f1 + (r - 750.0) * (f2 - f1) / 350.0
+        f1 + (r / CORRECTION - 750.0) * (f2 - f1) / 350.0
     };
     let sensor = f.temperature + 5.0;
     let wet = f.humidity / 100.0 * saturation(f.temperature) / saturation(sensor);
@@ -227,6 +230,7 @@ pub fn m10_frame(number: u8, f: &Flight) -> Vec<u8> {
     sealed(b)
 }
 
+#[cfg(test)]
 pub fn m20_frame(number: u8, f: &Flight) -> Vec<u8> {
     let mut b = vec![0; 0x44];
     b[..2].copy_from_slice(&[0x45, 0x20]);

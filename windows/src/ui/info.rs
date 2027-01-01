@@ -77,6 +77,7 @@ impl RfaApp {
                     Mode::Adsb => self.adsb_panel(ui),
                     Mode::Pager => self.pager_panel(ui),
                     Mode::Ism => self.ism_panel(ui),
+                    Mode::Balloon => self.balloon_panel(ui),
                     Mode::Slow => self.slow_panel(ui),
                     _ => {}
                 }

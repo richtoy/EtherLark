@@ -152,6 +152,10 @@ pub struct RfaApp {
     pub ism_selected: Option<crate::ism::Id>,
     pub home_selected: Option<crate::home::Device>,
     /// SLOW mode: what the engine worked out, its waterfall as a picture, the true frequency typed
+    /// BALLOON mode, with the balloon picked, and since when this part of the band is listened to
+    pub balloon: Option<crate::sonde::SondeStatus>,
+    pub balloon_selected: Option<u64>,
+    balloon_since: f64,
     pub slow: Option<crate::slow::SlowStatus>,
     pub slow_view: crate::ui::slow::View,
     last_slow: Option<crate::slow::SlowConfig>,
@@ -329,6 +333,9 @@ impl RfaApp {
             ism_search: String::new(),
             ism_selected: None,
             home_selected: None,
+            balloon: None,
+            balloon_selected: None,
+            balloon_since: 0.0,
             slow: None,
             slow_view: Default::default(),
             last_slow: None,
@@ -380,7 +387,7 @@ impl RfaApp {
         app
     }
 
-    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|ism|slow|off] [--freq HZ|97.3M]
+    /// Command line: [IQ file] [--file PATH] [--mode wfm|am|nfm|usb|lsb|cw|dab|adsb|pager|ism|balloon|slow|off] [--freq HZ|97.3M]
     /// [--dab-channel 12C] [--start] [--microscope | --microscope-example NUMBER | --microscope-file PATH]. Opening an IQ file (e.g. by dropping it on the exe) plays it.
     fn apply_args(&mut self) -> bool {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -584,6 +591,7 @@ impl RfaApp {
             Mode::Adsb => crate::adsb::FREQ,
             Mode::Pager => self.s.pager.freq,
             Mode::Ism => self.s.ism.freq,
+            Mode::Balloon => self.s.balloon.freq,
             Mode::Slow => self.s.slow.freq,
             _ => self.s.channel_freq,
         }
@@ -789,6 +797,8 @@ impl RfaApp {
             self.prepare_adsb();
         } else if self.s.mode == Mode::Ism {
             self.prepare_ism();
+        } else if self.s.mode == Mode::Balloon {
+            self.prepare_balloon();
         } else {
             self.ensure_channel_in_band();
         }
@@ -943,6 +953,10 @@ impl RfaApp {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.ism = st.ism.clone(),
         }
+        match (&st.balloon, &self.balloon) {
+            (Some(a), Some(b)) if a.serial == b.serial => {}
+            _ => self.balloon = st.balloon.clone(),
+        }
         match (&st.slow, &self.slow) {
             (Some(a), Some(b)) if a.serial == b.serial => {}
             _ => self.slow = st.slow.clone(),
@@ -1081,6 +1095,13 @@ impl RfaApp {
                 return;
             }
             Mode::Adsb => return, // always the same frequency
+            Mode::Balloon => {
+                // the part of the band with this frequency
+                if let Some(f) = crate::sonde::PARTS.into_iter().min_by_key(|p| p.abs_diff(f)).filter(|_| self.balloon_in_parts()) {
+                    self.set_balloon_part(f);
+                }
+                return;
+            }
             Mode::Ism => {
                 self.set_ism_band(f);
                 return;
@@ -1209,6 +1230,72 @@ impl RfaApp {
         }
     }
 
+    /// A receiver that can't take in the whole balloon band at once.
+    pub fn balloon_in_parts(&self) -> bool {
+        !matches!(self.s.source.kind, SourceKind::File | SourceKind::HackRf)
+    }
+
+    /// The balloon band is 6 MHz wide: the HackRF takes in all of it, an RTL-SDR a third at a time.
+    fn prepare_balloon(&mut self) {
+        let parts = self.balloon_in_parts();
+        let src = &mut self.s.source;
+        let b = &mut self.s.balloon;
+        if src.kind == SourceKind::File {
+            b.freq = src.frequency; // all of the recording is searched
+            return;
+        }
+        if b.restore.is_none() {
+            b.restore = Some((src.sample_rate, src.frequency, crate::settings::Gains::of(src)));
+            b.gains.apply(src);
+        }
+        if !parts {
+            b.freq = crate::sonde::ALL;
+        } else if !crate::sonde::PARTS.contains(&b.freq) {
+            b.freq = crate::sonde::PARTS[0];
+        }
+        src.sample_rate = if parts { crate::sonde::RATE_PART } else { crate::sonde::RATE_ALL };
+        src.frequency = b.freq;
+        self.balloon_since = self.now();
+    }
+
+    fn leave_balloon(&mut self) {
+        let restore = self.s.balloon.restore.take();
+        if restore.is_some() {
+            self.s.balloon.gains = crate::settings::Gains::of(&self.s.source);
+        }
+        self.balloon_selected = None;
+        self.restore_source(restore);
+    }
+
+    /// Stays in one part of the band.
+    pub fn set_balloon_part(&mut self, f: u64) {
+        self.s.balloon.freq = f;
+        self.s.balloon.search = false;
+        self.prepare_balloon();
+    }
+
+    /// Called every UI frame: goes on to the next part of the band when nothing is heard in this one.
+    fn balloon_step(&mut self) {
+        // as long as the slowest balloon needs to be found and read, with some time to settle
+        const DWELL_S: f64 = 7.0;
+        if self.s.mode != Mode::Balloon || !self.s.balloon.search || !self.running || !self.balloon_in_parts() || self.s.balloon.restore.is_none() {
+            return;
+        }
+        if self.now() - self.balloon_since < DWELL_S {
+            return;
+        }
+        self.balloon_since = self.now();
+        let near = self.s.balloon.freq as f64;
+        let heard = |b: &crate::sonde::Sonde| (b.freq - near).abs() < crate::sonde::RATE_PART as f64 / 2.0;
+        if self.balloon.as_ref().is_some_and(|s| s.sondes.iter().any(|b| heard(b) && s.now - b.last < crate::sonde::LOST_S)) {
+            return;
+        }
+        let parts = crate::sonde::PARTS;
+        let i = parts.iter().position(|p| *p == self.s.balloon.freq).map_or(0, |i| (i + 1) % parts.len());
+        self.s.balloon.freq = parts[i];
+        self.prepare_balloon();
+    }
+
     /// Puts back what was set before a mode with its own tuning and gains.
     fn restore_source(&mut self, before: Option<(u32, u64, crate::settings::Gains)>) {
         let src = &mut self.s.source;
@@ -1235,7 +1322,7 @@ impl RfaApp {
 
     pub fn ensure_channel_in_band(&mut self) {
         if self.s.source.kind == SourceKind::File
-            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ism)
+            || matches!(self.s.mode, Mode::Off | Mode::Sa | Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Adsb | Mode::Ism | Mode::Balloon)
         {
             return;
         }
@@ -1310,6 +1397,14 @@ impl RfaApp {
             let bands: Vec<_> = crate::ism::BANDS.into_iter().filter(|b| crate::ism::reaches(self.s.source.kind, b.1)).collect();
             let i = bands.iter().position(|b| b.1 == self.s.ism.freq).unwrap_or(0) as i32;
             self.set_ism_band(bands[(i + n).rem_euclid(bands.len() as i32) as usize].1);
+            return;
+        }
+        if self.s.mode == Mode::Balloon {
+            if self.balloon_in_parts() {
+                let parts = crate::sonde::PARTS;
+                let i = parts.iter().position(|p| *p == self.s.balloon.freq).unwrap_or(0) as i32;
+                self.set_balloon_part(parts[(i + n).rem_euclid(parts.len() as i32) as usize]);
+            }
             return;
         }
         if self.s.mode == Mode::Dab {
@@ -1388,6 +1483,7 @@ impl RfaApp {
         let was_catv = self.s.mode == Mode::Catv;
         let was_adsb = self.s.mode == Mode::Adsb;
         let was_ism = self.s.mode == Mode::Ism;
+        let was_balloon = self.s.mode == Mode::Balloon;
         self.s.mode = m;
         if was_catv {
             self.leave_catv();
@@ -1398,7 +1494,10 @@ impl RfaApp {
         if was_ism {
             self.leave_ism();
         }
-        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ism) {
+        if was_balloon {
+            self.leave_balloon();
+        }
+        if matches!(m, Mode::Catv | Mode::Adsb | Mode::Ism | Mode::Balloon) {
             if was_wireless {
                 if let Some((r, f)) = self.before_wireless.take() {
                     self.s.source.sample_rate = r;
@@ -1415,6 +1514,7 @@ impl RfaApp {
             match m {
                 Mode::Catv => self.prepare_catv(),
                 Mode::Adsb => self.prepare_adsb(),
+                Mode::Balloon => self.prepare_balloon(),
                 _ => self.prepare_ism(),
             }
             self.view.reset_zoom();
@@ -1832,7 +1932,7 @@ impl RfaApp {
             ui.separator();
             // channel frequency
             let freq = self.channel_freq();
-            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb);
+            let editable = !matches!(self.s.mode, Mode::Dab | Mode::Adsb | Mode::Balloon);
             if let Some(nf) = frequency_display(ui, "chan", freq, if compact { 26.0 } else { 32.0 }, editable) {
                 if self.s.mode == Mode::Off {
                     self.s.channel_freq = nf;
@@ -2068,18 +2168,20 @@ impl RfaApp {
             split: self.s.display.split,
             squelch_db: None,
             dab_label,
-            labels: self.airband_labels(),
+            labels: if self.s.mode == Mode::Balloon { self.balloon_labels() } else { self.airband_labels() },
             sa,
         };
         for a in self.view.show(ui, &p) {
             match a {
                 // a click in the spectrum would move the band a little, and empty the table
                 Action::SetChannel(_) if self.s.mode == Mode::Ism => {}
+                // a click on a balloon's name or signal shows that balloon
+                Action::SetChannel(f) if self.s.mode == Mode::Balloon => self.pick_balloon(f),
                 Action::SetChannel(f) => self.set_channel(f),
                 Action::StepChannel(n) => self.step_channel(n),
                 Action::TuneSource(df) => {
                     if self.s.source.kind != SourceKind::File
-                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ism)
+                            && !matches!(self.s.mode, Mode::Dab | Mode::Sa | Mode::Adsb | Mode::Ism | Mode::Balloon)
                     {
                         let nf = (self.s.source.frequency as f64 + df).max(0.0);
                         self.s.source.frequency = nf as u64;
@@ -2211,12 +2313,13 @@ pub fn fmt_hz(f: f64) -> String {
 
 impl eframe::App for RfaApp {
     /// Runs before every `ui`, and instead of it while the window is minimised or covered: eframe
-    /// draws nothing then. The airband watch must go on, so do its share of the work here.
+    /// draws nothing then. The airband watch and the search for balloons must go on, so do their share of the work here.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
-        if self.hidden && (self.airband_watch.is_some() || self.auto_airband) {
+        if self.hidden && (self.airband_watch.is_some() || self.auto_airband || self.s.mode == Mode::Balloon) {
             self.poll_status(ctx);
             self.airband_step();
+            self.balloon_step();
             self.sync_engine(false);
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -2255,6 +2358,7 @@ impl eframe::App for RfaApp {
         }
         self.fm_scan_step();
         self.airband_step();
+        self.balloon_step();
         if self.fm_scan.is_some() || self.auto_fm_scan {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
