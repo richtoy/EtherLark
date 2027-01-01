@@ -53,8 +53,6 @@ fn length(kind: u8, next: u8) -> Option<usize> {
 #[derive(Clone, Debug)]
 pub struct Packet {
     pub bytes: Vec<u8>,
-    /// how many bits had to be turned round
-    pub repaired: u32,
     /// where each bit begins, in samples of the signal
     pub times: Vec<f64>,
     /// every bit, start and stop bits too: 1 and -1 are as strong as in the packet's start
@@ -164,10 +162,10 @@ impl Modem {
             soft(1.005, n * CHARACTER)?;
             let good = [1.0, 0.997, 1.003].into_iter().find_map(|clock| {
                 let soft = soft(clock, n * CHARACTER)?;
-                let (bytes, repaired) = check(&soft, known)?;
+                let (bytes, _) = check(&soft, known)?;
                 let step = signal.rate() / BAUD / STEPS as f64;
                 let times = (0..soft.len()).map(|k| (from + k as f64 * STEPS as f64 * clock) * step).collect();
-                Some(Packet { bytes, repaired, times, soft })
+                Some(Packet { bytes, times, soft })
             });
             match good {
                 Some(p) => {
@@ -187,7 +185,7 @@ fn bytes(soft: &[f32]) -> Vec<u8> {
 }
 
 /// The bytes of a whole packet if the checksum is right, if need be after turning some of the least sure bits round, and how many.
-fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
+pub fn check(soft: &[f32], repair: bool) -> Option<(Vec<u8>, u32)> {
     // what a bit changes in the checksum doesn't depend on the others, so there is no need to work it out again for each try
     let error = |b: &[u8]| crc(&b[..b.len() - 2]) ^ u16::from_be_bytes([b[b.len() - 2], b[b.len() - 1]]);
     let mut b = bytes(soft);
@@ -242,7 +240,8 @@ pub fn read(b: &[u8]) -> Option<Report> {
                 r.position = Some((lat, lon, alt));
             }
             let clock = if k == 2 { 13 } else { 25 };
-            r.clock = NaiveTime::from_hms_opt(b[clock] as u32, b[clock + 1] as u32, b[clock + 2] as u32);
+            // it gives the time of GPS
+            r.clock = NaiveTime::from_hms_opt(b[clock] as u32, b[clock + 1] as u32, b[clock + 2] as u32).map(|t| t - super::LEAP);
             if k == 5 {
                 let [e, n, u] = [13, 17, 21].map(f32_at);
                 if e.hypot(n) < 200.0 && u.abs() < 200.0 {

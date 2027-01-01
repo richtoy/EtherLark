@@ -382,6 +382,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { name: "Weather balloon (Vaisala RS41)", modes: &[Mode::Balloon], make: Some(balloon::rs41_example) },
     Example { name: "Weather balloon (Graw DFM)", modes: &[], make: Some(balloon::dfm_example) },
     Example { name: "Weather balloon (Meteomodem M10)", modes: &[], make: Some(balloon::m10_example) },
+    Example { name: "Weather balloon (InterMet iMet)", modes: &[], make: Some(balloon::imet_example) },
     Example { name: "Cable television (DVB-C)", modes: &[Mode::Catv], make: Some(catv::example) },
     Example { name: "Digital radio (DAB+)", modes: &[Mode::Dab], make: Some(dab::example) },
     Example { name: "Time signal (one bit a second)", modes: &[Mode::Slow], make: Some(slow::example) },

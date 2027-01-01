@@ -1,9 +1,10 @@
-//! Inside the messages of weather balloons: Vaisala RS41, Graw DFM, Meteomodem M10 and M20.
+//! Inside the messages of weather balloons: Vaisala RS41, Graw DFM, Meteomodem M10 and M20, InterMet iMet.
 //!
 //! ```text
 //!  RS41     | start | check bytes | blocks: who, sensors, time, position | 1 a second, 0.5 s long
 //!  DFM      | start | settings | data | data |                            4.5 a second, without a pause
 //!  M10, M20 | start | length, kind, contents, checksum |                  1 a second, 0.1 to 0.2 s long
+//!  iMet     | start, kind, contents, checksum |                          2 a second, 0.15 s long
 //! ```
 //!
 //! What is shown comes from the mode's own decoder, which ran over the frozen signal a second time and kept
@@ -12,7 +13,7 @@
 use super::fsk::Tones;
 use super::*;
 use crate::sonde::example::{self, Flight};
-use crate::sonde::{self, Channel, Kind, Report, Seen, dfm, ecc, meteomodem, rs41};
+use crate::sonde::{self, Channel, Kind, Report, Seen, dfm, ecc, imet, meteomodem, rs41};
 
 /// A channel's samples for one kind of balloon, and what was read from them.
 struct Look<'a> {
@@ -50,7 +51,7 @@ fn stories(center: f64, rate: f64, channels: &[Channel]) -> Vec<Story> {
                     Kind::Dfm if s.report.is_some() => look.dfm(i),
                     Kind::Dfm => None,
                     Kind::Meteomodem => look.meteomodem(s),
-                    Kind::Imet => None,
+                    Kind::Imet => look.imet(s),
                 });
             }
         }
@@ -73,6 +74,8 @@ fn says(r: &Option<Report>) -> String {
     match (r.position, r.climb) {
         (Some(p), Some(c)) => format!("{:.2} km high, {} {:.0} m/s", p.2 / 1000.0, if c < 0.0 { "falls" } else { "climbs" }, c.abs()),
         _ if r.encrypted => "encrypted".into(),
+        (Some(p), None) => format!("{:.2} km high", p.2 / 1000.0),
+        _ if r.measured.temperature.is_some() => format!("{:.1} °C outside", r.measured.temperature.unwrap_or_default()),
         _ => "no position".into(),
     }
 }
@@ -93,6 +96,9 @@ fn place(r: &Report, part: usize, first: Vec<Row>, how: &str, (path, function): 
     if let Some(t) = r.time {
         rows.push(row("", "Time", format!("{} UTC", t.format("%Y-%m-%d %H:%M:%S"))));
     }
+    if let Some(t) = r.clock {
+        rows.push(row("", "Time", format!("{} UTC, without a date", t.format("%H:%M:%S"))));
+    }
     let m = r.measured;
     if let Some(t) = m.temperature {
         rows.push(row("", "Air temperature", format!("{t:.1} °C")));
@@ -106,7 +112,7 @@ fn place(r: &Report, part: usize, first: Vec<Row>, how: &str, (path, function): 
         pictures: vec![picture("", Drawn::Rows(rows))],
         short: format!("{how} There is no instrument for the wind: the balloon drifts with the air, so its own speed is the wind at its height."),
         curious: vec![
-            "The height is measured from the ellipsoid that GPS uses. In the Benelux, sea level is about 45 m above it.".into(),
+            if r.maker == imet::MAKER { "The height is above the sea." } else { "The height is measured from the ellipsoid that GPS uses. In the Benelux, sea level is about 45 m above it." }.into(),
             "A balloon climbs about 5 m/s, and bursts somewhere between 25 and 35 km, where the air is so thin that it has grown to several times its size.".into(),
             source(path, function),
         ],
@@ -433,6 +439,139 @@ impl Look<'_> {
     }
 }
 
+impl Look<'_> {
+    // ------------------------------------------------------------ InterMet
+
+    fn imet(&self, s: &Seen) -> Option<Story> {
+        let n = s.soft.len() / imet::CHARACTER;
+        let p = imet::check(&s.soft, true)?;
+        let (bytes, repaired) = p;
+        let (came, strength) = self.arrives(s);
+        // the sound of the first character
+        let shown = imet::CHARACTER + 4;
+        let len = self.rate / imet::BAUD;
+        let (x, x0) = self.piece(s.times[0], s.times[0] + shown as f64 * len);
+        let f = frequency(x, self.rate as f32, 1);
+        let near = (self.rate / 16_000.0) as usize;
+        let sound: Vec<f32> = (0..f.len())
+            .map(|i| {
+                let part = &f[i.saturating_sub(near)..(i + near + 1).min(f.len())];
+                (part.iter().sum::<f32>() / part.len() as f32 - s.fit.offset) / 1e3
+            })
+            .collect();
+        let ms = |t: f64| ((t - x0) / self.rate * 1e3) as f32;
+        let bit = |k: usize| if s.soft[k] > 0.0 { "1" } else { "0" };
+        let mut graph = Graph::of(sound, (0.0, ms(x0 + x.len() as f64)), "ms", "kHz");
+        for k in 0..shown {
+            graph = graph.mark(ms(s.times[k] + len / 2.0), bit(k));
+        }
+        let characters = (0..n.min(6)).flat_map(|c| {
+            let at = c * imet::CHARACTER;
+            let eight: String = (1..9).map(|i| bit(at + i)).collect();
+            [(bit(at).to_string(), TEXT), (eight, part_color(c % 2)), (bit(at + 9).to_string(), TEXT), (format!("{:02X}", bytes[c]), part_color(c % 2))]
+        });
+        let r = s.report.as_ref();
+        let mut pages = vec![
+            came,
+            Page {
+                title: "A whistle on the radio",
+                part: Some(0),
+                pictures: vec![picture("How far the frequency is from the middle", Drawn::Graph(graph))],
+                short: "This balloon uses ordinary FM, and sends a sound: a whistle that changes between two pitches. The low one, 1200 waves a second, is a 1, \
+                        and the high one, 2200 waves a second, is a 0. On an FM receiver you would hear it chirp."
+                    .into(),
+                curious: vec![
+                    "The first modems, in the 1960s, sent data over telephone lines with these same two whistles. It is known as Bell 202, and amateur radio still uses it for APRS.".into(),
+                    "There are 1200 bits a second. So a 1 is one whole wave, and a 0 is not quite two. The upright lines show the middle of each bit.".into(),
+                    "The app compares how loud each of the two pitches is during a bit.".into(),
+                    "To send a sound in place of the bits themselves is simple, but costs strength: this balloon needs to be stronger than an RS41 to be read.".into(),
+                    source("windows/src/sonde/imet.rs", "Modem::listen"),
+                ],
+            },
+            Page {
+                title: "Ten bits make a character",
+                part: Some(0),
+                pictures: vec![picture("Start, eight bits, stop, and the byte", Drawn::Cells(Cells { cells: characters.collect(), per_row: 4 }))],
+                short: "Before every eight bits comes a 0, and after them a 1. Between messages the whistle stays at 1, so the 0 tells the receiver that a character begins.".into(),
+                curious: vec![
+                    "Serial ports of computers work in the same way. The lowest bit comes first, so the eight bits have to be read from right to left.".into(),
+                    "Every message begins with the character 01, which has meant \"start of heading\" since the days of the telex. The next one tells what kind it is.".into(),
+                    source("windows/src/sonde/imet.rs", "Modem::packet"),
+                ],
+            },
+            Page {
+                title: "Read the message",
+                part: Some(0),
+                pictures: vec![picture("", Drawn::Message(Message { title: format!("All {n} bytes"), fields: imet_fields(&bytes, &s.report), bytes: bytes.clone() }))],
+                short: format!(
+                    "The balloon sends its position in one message and what it measured in another. The last two bytes are a checksum: {}",
+                    match repaired {
+                        0 => "it fits, so every bit is right.".to_string(),
+                        1 => "it didn't fit until the app turned the least sure bit round.".into(),
+                        k => format!("it didn't fit until the app turned {k} of the least sure bits round."),
+                    }
+                ),
+                curious: vec![
+                    "It sends no serial number, no date and no speed. The app works the speed out from how the position changes, and tells two balloons apart by their frequencies.".into(),
+                    "Once a balloon has been heard, the app tries to repair a message that doesn't fit by turning up to three of its seven least sure bits round.".into(),
+                    source("windows/src/sonde/imet.rs", "check"),
+                ],
+            },
+        ];
+        if let Some(r) = r.filter(|r| r.position.is_some()) {
+            pages.extend(place(r, 0, Vec::new(), "The balloon has a GPS receiver, and sends its position once a second.", ("windows/src/sonde/imet.rs", "read")));
+        } else if let Some(r) = r.filter(|r| r.measured.temperature.is_some()) {
+            let m = r.measured;
+            let or = |v: Option<f64>, unit: &str| v.map_or("-".to_string(), |v| format!("{v:.1} {unit}"));
+            pages.push(Page {
+                title: "What it measures",
+                part: Some(0),
+                pictures: vec![picture("", Drawn::Rows(vec![
+                    row("", "Air temperature", or(m.temperature, "°C")),
+                    row("", "Humidity", or(m.humidity, "%")),
+                    row("", "Air pressure", or(m.pressure, "hPa")),
+                    row("", "Battery", or(r.battery, "V")),
+                ]))],
+                short: "This one sends finished values, where others send only the counts of their sensors. It also has a sensor for the pressure of the air.".into(),
+                curious: vec![
+                    "On the ground the pressure is about 1000 hPa. At 5.5 km it is half of that, and where the balloon bursts, about a hundredth.".into(),
+                    source("windows/src/sonde/imet.rs", "read"),
+                ],
+            });
+        }
+        Some(self.story(s, strength, &[("Message", 0, s.soft.len())], pages))
+    }
+}
+
+/// The fields of an iMet's message.
+fn imet_fields(b: &[u8], r: &Option<Report>) -> Vec<Field> {
+    let n = b.len();
+    let r = r.clone().unwrap_or_default();
+    let or = |v: Option<f64>, unit: &str| v.map_or("none".to_string(), |v| format!("{v:.1} {unit}"));
+    let place = |v: fn((f64, f64, f64)) -> f64| r.position.map(v);
+    let clock = r.clock.map_or("none yet".into(), |t| format!("{} UTC", t.format("%H:%M:%S")));
+    let degrees = |v: Option<f64>| v.map_or("none yet".to_string(), |v| format!("{v:.5}°"));
+    let what = match b[1] { 1 | 4 => "weather", 2 | 5 => "position", _ => "another instrument" };
+    let mut known: Vec<(std::ops::Range<usize>, &'static str, String)> = vec![(0..1, "start", "always 01".into()), (1..2, "kind", what.into())];
+    match b[1] {
+        1 | 4 => known.extend([
+            (2..4, "number of the message", r.number.map_or(String::new(), |n| n.to_string())), (4..7, "pressure", or(r.measured.pressure, "hPa")),
+            (7..9, "temperature", or(r.measured.temperature, "°C")), (9..11, "humidity", or(r.measured.humidity, "%")), (11..12, "battery", or(r.battery, "V")),
+        ]),
+        2 | 5 => known.extend([
+            (2..6, "latitude", degrees(place(|p| p.0))), (6..10, "longitude", degrees(place(|p| p.1))), (10..12, "height", or(place(|p| p.2), "m")),
+            (12..13, "GPS satellites", r.satellites.map_or(String::new(), |s| s.to_string())),
+        ]),
+        _ => known.extend([(2..3, "length", format!("{} bytes", b[2])), (3..n - 2, "contents", r.extra.clone().unwrap_or_default())]),
+    }
+    match b[1] {
+        2 => known.push((13..16, "time", clock)),
+        5 => known.extend([(13..25, "speed", or(r.speed, "m/s over ground")), (25..28, "time", clock)]),
+        _ => {}
+    }
+    filled(n, known)
+}
+
 fn field(bytes: std::ops::Range<usize>, name: &'static str, value: impl Into<String>) -> Field {
     Field { bytes, name, value: value.into(), main: false, hidden: false, private: false }
 }
@@ -528,6 +667,11 @@ fn meteomodem_fields(b: &[u8], r: &Option<Report>) -> Vec<Field> {
         0xAF => known.extend([(4..8, "latitude", lat), (8..0x0C, "longitude", lon), (0x0C..0x0F, "height", alt), (0x0F..0x15, "speed", speed), (0x15..0x1B, "time", time)]),
         _ => {}
     }
+    filled(n, known)
+}
+
+/// Fields for `n` bytes, the last two being the checksum: what isn't `known` gets one, too.
+fn filled(n: usize, known: Vec<(std::ops::Range<usize>, &'static str, String)>) -> Vec<Field> {
     let mut all = Vec::new();
     let mut at = 0;
     for (bytes, name, value) in known {
@@ -572,6 +716,12 @@ pub fn m10_example() -> Option<Story> {
     received(0.8, |x, rate| example::send(x, rate, 0.2, &example::meteomodem_symbols(&f), Kind::Meteomodem, 20_000.0, 0.1))
 }
 
+pub fn imet_example() -> Option<Story> {
+    let p = example::imet_packets(2155, &Flight::after(0.0));
+    // only the position
+    received(0.8, |x, rate| example::send_imet(x, rate, 0.1, &p[..18], 20_000.0, 0.1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +732,7 @@ mod tests {
             (rs41_example(), "RS41 T1234567", 7, ["5500 m", "Here 6 of 6 blocks"]),
             (dfm_example(), "DFM", 6, ["latitude, speed", "54.0000"]),
             (m10_example(), "M10 903-2-14153", 5, ["every bit is right", "2027-01-01 12:00:00"]),
+            (imet_example(), "iMet", 5, ["every bit is right", "12:00:00 UTC"]),
         ] {
             let s = s.expect(title);
             s.check();
@@ -592,6 +743,16 @@ mod tests {
                 assert!(all.contains(w), "{w}: {all}");
             }
         }
+    }
+
+    /// An iMet's second message has the weather.
+    #[test]
+    fn imet_weather() {
+        let p = example::imet_packets(2155, &Flight::after(0.0));
+        let s = received(0.9, |x, rate| example::send_imet(x, rate, 0.1, &p, 20_000.0, 0.1)).unwrap();
+        s.check();
+        assert_eq!((s.name.as_str(), s.says.as_str(), s.pages.len()), ("iMet-4", "-18.5 °C outside", 5));
+        assert!(s.texts(false).contains("500.2 hPa"), "{}", s.texts(false));
     }
 
     /// The halves beside the moving arrow are the start that the decoder looks for, also where the signal is upside down.

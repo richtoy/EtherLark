@@ -1000,9 +1000,10 @@ with `--decode balloon`.
 | Vaisala RS41 | Everything, and which other instrument it carries (such as an ozone sensor). Temperature and humidity appear when its calibration data have arrived: it sends them in 51 portions, one a second. The military RS41-SGM encrypts its position and measurements |
 | Graw DFM-06, DFM-09, DFM-17 | Position, height, wind and temperature; no humidity |
 | Meteomodem M10, M20 | Position, height, wind, temperature and humidity |
+| InterMet iMet-1, iMet-4 | Position, height, temperature, humidity and air pressure; the app works out the wind. They send no serial number and no date. The Belgian and Dutch air bases use them |
 
-Other types, such as iMet, LMS6, MRZ or the older RS92, are not read. Heights are above the ellipsoid that GPS uses: in the Benelux
-about 45 m more than above the sea.
+Other types, such as LMS6, MRZ or the older RS92, are not read. Heights are above the ellipsoid that GPS uses: in the Benelux
+about 45 m more than above the sea. Only the iMet gives its height above the sea.
 
 <details>
 <summary><b>How the receiver works, and what was measured</b></summary>
@@ -1021,6 +1022,7 @@ Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal
 | DFM | 16 | 17 | 17 | 17 | 17 | 17 |
 | M10 | 0 | 0 | 0 | 4 | 18 | 20 |
 | M20 | 0 | 0 | 0 | 14 | 19 | 20 |
+| iMet (of 42) | IMETROW |
 
 It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
 same time. The M10 and M20 were only tried with simulated signals so far.

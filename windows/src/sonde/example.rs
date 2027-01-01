@@ -272,7 +272,8 @@ pub fn imet_packets(number: u16, f: &Flight) -> Vec<u8> {
     gps.extend((f.lat as f32).to_le_bytes());
     gps.extend((f.lon as f32).to_le_bytes());
     gps.extend(((f.alt + 5_000.0).round() as u16).to_le_bytes());
-    gps.extend([9, f.time.hour() as u8, f.time.minute() as u8, f.time.second() as u8]);
+    let t = f.time + super::LEAP;
+    gps.extend([9, t.hour() as u8, t.minute() as u8, t.second() as u8]);
     let mut air = vec![1, 4];
     air.extend(number.to_le_bytes());
     air.extend(&50_025u32.to_le_bytes()[..3]);
