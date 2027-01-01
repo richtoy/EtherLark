@@ -19,7 +19,7 @@ mod ofdm;
 mod story;
 
 use crate::app::RfaApp;
-use crate::explain::{self, BRIGHT, Listening, Story, reveal};
+use crate::explain::{self, BRIGHT, Listening, Story, reveal, source_of};
 use crate::freeze::Frozen;
 use crate::packets::{Entry, Recording};
 use crate::settings::{Mode, SourceConfig};
@@ -637,7 +637,10 @@ impl Microscope {
             .id_salt("microscope-curious")
             .show(ui, |ui| {
                 for line in curious {
-                    ui.label(format!("•  {}", reveal(&line, self.hide)));
+                    match source_of(&line) {
+                        Some((path, function)) => source_link(ui, path, function),
+                        None => drop(ui.label(format!("•  {}", reveal(&line, self.hide)))),
+                    }
                 }
             });
     }
@@ -670,6 +673,17 @@ impl Microscope {
         }
         ui.label(RichText::new(format!("step {} of {steps}", self.step + 1)).weak());
     }
+}
+
+/// A line with a link to the file on GitHub, and the function to look for in it.
+fn source_link(ui: &mut egui::Ui, path: &str, function: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label("•  Source code: ");
+        ui.hyperlink_to(path, format!("{}{path}", crate::ui::SOURCE_URL)).on_hover_text("Opens on GitHub, in the browser");
+        ui.label(", function ");
+        ui.label(RichText::new(function).monospace());
+    });
 }
 
 #[cfg(test)]

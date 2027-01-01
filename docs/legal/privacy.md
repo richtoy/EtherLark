@@ -43,14 +43,14 @@ you look at.
 - Settings, bookmarks, the FM and DAB+ stations it found, and log files about scans and errors, in
   `%APPDATA%\Etherlark`. If you used the app before it was called Etherlark, the old folder
   `%APPDATA%\RFAnalyzer` is still there too.
-- In the same settings, if you enter them: your own position (for the aircraft map and the airband
-  list), airband stations you add, and names you give to smart home devices.
+- In the same settings, if you enter them: your own position (for the maps of aircraft and ships and
+  the airband list), airband stations you add, and names you give to smart home devices.
 - Devices that you hide in the ISM mode: their type, the day, and a short check value that
   thousands of numbers share, but not their number, code or address.
 - When it last heard each airband station, and how strong.
 - Recordings, by default in `Etherlark recordings` in your user folder, and files you export.
 
-The aircraft, pager messages, smart home packets, remotes, sensors, and Wi-Fi and Bluetooth devices it receives are
+The aircraft, ships, pager messages, smart home packets, remotes, sensors, and Wi-Fi and Bluetooth devices it receives are
 not saved.
 
 To remove all of it, delete those folders and your exported files.

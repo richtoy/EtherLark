@@ -63,7 +63,8 @@ pub fn story(x: &[C32], start: usize, noise_db: f32, threshold_db: f32, at: f64)
         "Wi-Fi packet",
         whole,
         &Arrival { signal_db: signal, noise_db, threshold_db: Some(threshold_db) },
-    )];
+    )
+    .source("nativewireless/rust/src/wifi.rs", "WifiReceiver::process")];
 
     // ---- the chips
     let n = 12 * 22;
@@ -95,6 +96,7 @@ pub fn story(x: &[C32], start: usize, noise_db: f32, threshold_db: f32, at: f64)
                 .into(),
             format!("The peak stands {:.1} times above the average of all places.", best / mean.max(1e-9)),
             "Adding up the eleven chips gives 10 dB: noise and echoes don't have the pattern, so they add up badly.".into(),
+            source("nativewireless/rust/src/wifi.rs", "acquire"),
         ],
     });
 
@@ -149,6 +151,7 @@ pub fn story(x: &[C32], start: usize, noise_db: f32, threshold_db: f32, at: f64)
             } else {
                 "At 2 Mbit/s the message uses quarter turns too, for 2 bits each time.".to_string()
             },
+            source("nativewireless/rust/src/wifi.rs", "demod_dsss"),
         ],
     });
 
@@ -180,6 +183,7 @@ pub fn story(x: &[C32], start: usize, noise_db: f32, threshold_db: f32, at: f64)
                 "The mark is F3A0 (hexadecimal), sent backwards when the {} preamble is used.",
                 if f.short_preamble { "short, as here," } else { "short" }
             ),
+            source("nativewireless/rust/src/wifi.rs", "demod_dsss"),
         ],
     });
 
@@ -231,6 +235,7 @@ pub fn story(x: &[C32], start: usize, noise_db: f32, threshold_db: f32, at: f64)
             "Even at the lowest speed the preamble and header take 192 µs. That is why the newer kinds of \
              Wi-Fi, whose start takes 20 µs, are so much more efficient with small packets."
                 .into(),
+            source("nativewireless/rust/src/wifi.rs", "after_sfd"),
         ],
     });
     if slow {

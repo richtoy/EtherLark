@@ -146,6 +146,7 @@ fn narrow(all: Vec<f32>, line: f64, long: f64, cfg: &SlowConfig, snr: f32) -> Pa
         curious: vec![
             format!("The line is at {:.2} Hz. It stands {snr:.0} dB above the noise.", cfg.freq as f64 + line),
             format!("In {long:.0} seconds the app can tell apart what is about {:.2} Hz apart. To see ten times finer, it must listen ten times longer. That is why the mode is so slow.", 1.5 / long),
+            source("windows/src/slow.rs", "Receiver::row"),
         ],
     }
 }
@@ -174,6 +175,7 @@ fn turning(arrow: &[C32], line: f64, cfg: &SlowConfig) -> Page {
         curious: vec![
             "If the direction drifts slowly, the clocks of transmitter and receiver differ a little, or the way of the wave has changed.".into(),
             "One degree is a tiny piece of the way: with a wave 4 km long about 11 metres.".into(),
+            source("windows/src/slow.rs", "Receiver::advance_points"),
         ],
     }
 }
@@ -196,6 +198,7 @@ fn seconds(arrow: &[C32], d: &Dips) -> Page {
         curious: vec![
             format!("In this piece were {} seconds, {ones} of them a 1.", d.1.len()),
             "The German time signal DCF77 works like this. It takes 59 bits, so a whole minute, to say the time and date once. The app doesn't read the time from it.".into(),
+            source("windows/src/slow.rs", "Receiver::advance_points"),
         ],
     }
 }
@@ -221,6 +224,7 @@ fn width(z: &[C32], line: f64, cfg: &SlowConfig) -> Page {
         curious: vec![
             format!("That is {:.0} dB less noise. So a transmitter could be that much weaker and still be received.", 10.0 * (wide / thin).log10()),
             "Amateurs send this way around the world with less power than a torch: a few letters take minutes.".into(),
+            source("windows/src/slow/eye.rs", "select"),
         ],
     }
 }

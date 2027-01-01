@@ -25,6 +25,7 @@ from Google Play or F-Droid.
 | [Wi-Fi](docs/wifi.md): networks, devices, busy channels | ✓ | ✓ |
 | [Bluetooth](docs/bluetooth.md), with [Logitech mice and keyboards](docs/bluetooth.md#which-view-do-i-need) | ✓ | ✓ |
 | [Aircraft (ADS-B)](windows/README.md#ads-b-mode-aircraft), [pagers (FLEX, POCSAG)](windows/README.md#pager-mode-flex-and-pocsag) | | ✓ |
+| [Ships (AIS)](windows/README.md#ais-mode-ships) on a map, near the coast or a harbour | | ✓ |
 | [Airband list](windows/README.md#airband-list-air-stations-around-you): air stations around you, marked when heard | | ✓ |
 | [Remote controls at 433 MHz (gates, blinds, sockets)](windows/README.md#remote-controls) | | ✓ |
 | [Weather stations and tyre pressure sensors](windows/README.md#weather-stations-and-tyre-sensors) | | ✓ |
@@ -34,7 +35,7 @@ from Google Play or F-Droid.
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
 | [Microscope](windows/README.md#microscope-inside-a-signal): any signal taken apart, step by step | | ✓ |
 
-FM, DAB+, aircraft, airband, pagers, remote controls, weather and tyre sensors, and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
+FM, DAB+, aircraft, ships, airband, pagers, remote controls, weather and tyre sensors, and smart home radio work with an RTL-SDR. Wi-Fi, Bluetooth and cable TV need a HackRF.
 [Decoders of this fork](docs/decoders.md) lists what each one shows and which receiver it needs.
 
 **New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the

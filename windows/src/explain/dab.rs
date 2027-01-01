@@ -649,6 +649,8 @@ fn frame(x: &[C32], begin: usize, r: &Rhythm) -> Page {
             format!("The signal is {:.0} dB above the silence. For good sound it should be about 10 dB or more.", r.signal_db - r.silence_db),
             "In the silence some transmitters send a very weak pattern that tells which one they are.".into(),
             "The frames come from an exact clock. So the app lays many of them over each other, and finds the gap also in much noise.".into(),
+            source("nativedab/src/main/cpp/dab/src/ofdm/timesyncer.cpp", "timeSyncer::sync"),
+            source("windows/src/explain/dab.rs", "Tuner::rhythm"),
         ],
     }
 }
@@ -682,6 +684,8 @@ fn carriers(t: &Taken, r: &Rhythm, removed: usize) -> Page {
             .into(),
         curious,
     }
+    .source("nativedab/src/main/cpp/dab/src/ofdm/ofdm-decoder.cpp", "ofdmDecoder::processBlock_0")
+    .source("windows/src/explain/dab.rs", "Tuner::carriers")
 }
 
 fn paths(t: &Taken) -> Page {
@@ -718,6 +722,8 @@ fn paths(t: &Taken) -> Page {
             .into(),
         curious,
     }
+    .source("nativedab/src/main/cpp/dab/src/ofdm/phasereference.cpp", "phaseReference::findIndex")
+    .source("windows/src/explain/dab.rs", "Tuner::paths")
 }
 
 fn turns(t: &Taken, order: &[i32]) -> Page {
@@ -741,6 +747,8 @@ fn turns(t: &Taken, order: &[i32]) -> Page {
             "This is called DQPSK. It needs no knowledge of the way that the signal took, so it also works in a moving car.".into(),
             "Points near the middle belong to weak carriers. The app trusts them less.".into(),
             "Neighbouring bits travel on carriers far apart. So a gap in the spectrum doesn't hit neighbours.".into(),
+            source("nativedab/src/main/cpp/dab/src/ofdm/ofdm-decoder.cpp", "ofdmDecoder::decode"),
+            source("windows/src/explain/dab.rs", "turned"),
         ],
     }
 }
@@ -766,6 +774,8 @@ fn repair(c: &Contents, arrived: usize, blocks: usize) -> Page {
             format!("{arrived} of {blocks} blocks in the frozen piece passed their checksum."),
             "The search is called the Viterbi algorithm, after its inventor.".into(),
             "The table of contents is protected better than the stations. So a weak channel may show all names, but play nothing.".into(),
+            source("nativedab/src/main/cpp/dab/src/support/viterbi-spiral/viterbi-spiral.cpp", "viterbiSpiral::deconvolve"),
+            source("windows/src/explain/dab.rs", "unprotect"),
         ],
     }
 }
@@ -811,6 +821,8 @@ fn message(c: &Contents) -> Page {
         curious: vec![
             "Each block of 32 bytes has a checksum. Twelve of them fit into a frame.".into(),
             "There is no room for everything every time. The names take turns, and need about a second for a round.".into(),
+            source("nativedab/src/main/cpp/dab/src/ofdm/fib-decoder.cpp", "fibDecoder::process_FIB"),
+            source("windows/src/explain/dab.rs", "entries"),
         ],
     }
 }
@@ -840,6 +852,7 @@ fn stations(k: &Known) -> Page {
             format!("{used} of the 864 units are in use. A bigger slice means better sound or better protection."),
             "The bits of a slice are also spread over 16 quarter frames, almost half a second. So a short dropout does no harm. That is one reason why DAB is late.".into(),
             "This view ends here: the sound is decoded by the DAB mode itself.".into(),
+            source("nativedab/src/main/cpp/dab/src/backend/msc-handler.cpp", "mscHandler::process_mscBlock"),
         ],
     }
 }
