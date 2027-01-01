@@ -52,6 +52,7 @@ fn info_width(mode: Mode) -> Option<PanelWidth> {
         Mode::Wifi | Mode::Bt => ("info-wireless", 640.0, 420.0),
         Mode::Catv => ("info-catv", 660.0, 460.0),
         Mode::Adsb => ("info-adsb", 700.0, 420.0),
+        Mode::Ais => ("info-ais", 760.0, 420.0),
         Mode::Slow => ("info-slow", 760.0, 420.0),
         Mode::Ism => ("info-ism", 800.0, 420.0),
         Mode::Zigbee => ("info-zigbee", 800.0, 420.0),

@@ -15,7 +15,7 @@ use super::draw::*;
 use super::story::message_picture;
 use crate::dsp::C32;
 use crate::dsp::wifi::{MacInfo, parse_mac, parse_mac_header};
-use crate::explain::{BRIGHT, GOOD, POINT, SECOND, TEXT, mac, power, reveal, rms};
+use crate::explain::{BRIGHT, GOOD, POINT, SECOND, TEXT, mac, power, reveal, rms, source};
 use crate::packets::{Entry, Recording, kind_name};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 use rfa_wireless::example::{beacon_psdu, channel, ofdm_packet};
@@ -55,6 +55,20 @@ pub const STEPS: [(&str, usize); 8] = [
 ];
 
 const HEADER_STEPS: usize = 5;
+
+const OFDM: &str = "nativewireless/rust/src/ofdm.rs";
+const WIFI: &str = "nativewireless/rust/src/wifi.rs";
+/// Where the decoder does each of the [`STEPS`]: file and function.
+const SOURCES: [(&str, &str); STEPS.len()] = [
+    (WIFI, "WifiReceiver::process"),
+    (OFDM, "synchronise"),
+    (OFDM, "synchronise"),
+    (OFDM, "synchronise"),
+    (OFDM, "demod_inner"),
+    (OFDM, "equalised"),
+    (OFDM, "demap"),
+    (WIFI, "parse_mac_header"),
+];
 
 /// One packet with all that the decoder found out about it.
 pub struct Packet {
@@ -142,7 +156,7 @@ pub type Page = (String, Vec<String>);
 impl View {
     /// Draws the pictures of a step and returns its text.
     pub fn page(&mut self, ui: &mut egui::Ui, p: &Packet, step: usize, hide: bool) -> Page {
-        match step {
+        let (short, mut curious) = match step {
             0 => arrival(ui, p),
             1 => wake_up(ui, p),
             2 => exact_start(ui, p),
@@ -151,7 +165,10 @@ impl View {
             5 => self.echoes(ui, p),
             6 => self.bits(ui, p, hide),
             _ => message(ui, p, hide),
-        }
+        };
+        let (path, function) = SOURCES[step];
+        curious.push(source(path, function));
+        (short, curious)
     }
 
     fn symbol_slider(&mut self, ui: &mut egui::Ui, p: &Packet) {
@@ -789,6 +806,13 @@ mod tests {
     use super::*;
     use crate::packets::tests::{traffic, whole_list, write_recording};
     use crate::settings::SourceConfig;
+
+    #[test]
+    fn steps_link_to_their_source() {
+        for ((title, _), (path, function)) in STEPS.iter().zip(SOURCES) {
+            crate::explain::check_sources(&[source(path, function)], title);
+        }
+    }
 
     /// The example is as the texts say: readable, with a few bits to repair.
     #[test]

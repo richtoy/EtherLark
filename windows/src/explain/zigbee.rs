@@ -96,7 +96,8 @@ fn story(f: &Frozen, channel: u8, g: &phy::Frame) -> Option<Story> {
         "packet",
         long,
         &Arrival { signal_db: g.level_db, noise_db, threshold_db: None },
-    )];
+    )
+    .source("windows/src/zigbee/phy.rs", "Ddc::process")];
     pages.extend(arrow(&z, &t, g2.offset));
     pages.extend(patterns(&t));
     pages.push(start(&t, g.bytes.len()));
@@ -157,6 +158,7 @@ fn arrow(z: &[C32], t: &Trace, offset: f32) -> Option<Page> {
             "It is called O-QPSK with half-sine pulses. An arrow of constant length is easy on the battery: the transmitter needs no precise amplifier.".into(),
             "There are two million chips a second.".into(),
             format!("The sender is {:+.1} kHz off. That is already taken out here, or the arrow would drift.", offset / 1e3),
+            source("windows/src/zigbee/phy.rs", "waveform"),
         ],
     })
 }
@@ -186,6 +188,7 @@ fn patterns(t: &Trace) -> Option<Page> {
             format!("The best is {:.0} % alike, the next {:.0} %. Of its 32 chips, {wrong} came in wrong.", like[7] * 100.0, second * 100.0),
             "A letter stands for 4 bits. So eight times as much is sent as needed: 2 million chips for 250,000 bits a second. That is why a lamp is heard through walls, with little power and beside Wi-Fi.".into(),
             "The app compares whole patterns, without first deciding about every chip. That works with signals less than half as strong.".into(),
+            source("windows/src/zigbee/phy.rs", "Demod::receive"),
         ],
     })
 }
@@ -209,6 +212,7 @@ fn start(t: &Trace, len: usize) -> Page {
             format!("The app needed the first {} letters to notice the packet, and read {zeros}.", 8usize.saturating_sub(zeros)),
             "The lower half of every byte comes first. So the mark is the byte A7, and the length can be 127 at most.".into(),
             "To find the wake-up, the app compares the signal with itself 16 µs earlier. Only something that repeats looks alike. Wi-Fi doesn't.".into(),
+            source("windows/src/zigbee/phy.rs", "Demod::process"),
         ],
     }
 }
@@ -282,6 +286,7 @@ fn message(b: &[u8], h: Option<&frame::Parsed>) -> Page {
             "Each network has its own secret key. A new lamp gets it when you add it, and without it nobody can read or send commands.".into(),
             "To \"all\" means all lamps of the network: each decides by itself whether it is in the room that is meant. So switching a room takes one message, however many lamps there are.".into(),
             "Thread, which newer smart homes use with Matter, sends in exactly the same way. Only the inner envelope differs.".into(),
+            source("windows/src/zigbee/frame.rs", "parse"),
         ],
     }
 }

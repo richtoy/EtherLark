@@ -10,6 +10,7 @@
 //! * `dab` – Rust side of the native DAB+ decoder. `fmscan` – FM band scan and presets.
 //! * `catv` – CATV mode: cable sweep, DVB-C/DOCSIS QAM receiver, FEC and TS tables.
 //! * `adsb` – ADS-B mode: aircraft on 1090 MHz. `pager` – PAGER mode: FLEX (P2000) and POCSAG.
+//! * `ais` – AIS mode: ships on 162 MHz.
 //! * `remote` – ISM mode: remote controls around 433 MHz.
 //! * `sensor` – ISM mode: weather stations and tyre pressure sensors.
 //! * `ism` – ISM mode: the decoders of `remote`, `sensor` and `home` together, in one table.
@@ -29,6 +30,7 @@
 
 mod adsb;
 mod airband;
+mod ais;
 mod app;
 mod audio;
 mod bt_survey;

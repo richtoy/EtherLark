@@ -16,6 +16,7 @@ band plans and online station lists are in the Android app only.
 | [BT](#bt-mode-hackrf) | Bluetooth devices and connections, Logitech mice and keyboards | HackRF |
 | [CATV](#catv-mode-hackrf-cable-tv) | Cable TV: channels, signal quality, station lists, radio | HackRF |
 | [ADS-B](#ads-b-mode-aircraft) | Aircraft: position, height, speed and call sign, on a map | RTL-SDR, HackRF, file |
+| [AIS](#ais-mode-ships) | Ships: position, speed, name and destination, on a map | RTL-SDR, HackRF, file |
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
@@ -40,7 +41,7 @@ app, but the values are the same. **User guide** in the app's ⚙ menu opens thi
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: ISM mode, ZIGBEE mode, SLOW mode, web receivers, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, ISM mode, ZIGBEE mode, SLOW mode, web receivers, the airband list,
 Freeze, live view and recordings in the Microscope and its modes other than WIFI, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -277,7 +278,9 @@ made-up contents, read by the app's own decoders.
 1. Open it from the ⚙ menu, and choose an example in the list at the top left.
 2. **Back** and **Next**, or the left and right arrow keys, go through the steps. A click on a part
    of the signal at the top jumps to it.
-3. **For the curious** opens the numbers behind a step.
+3. **For the curious** opens the numbers behind a step. At the end
+   it has a link to the source file on GitHub that does this step in the decoder, and the name of
+   the function to look for.
 
 **What you are receiving.** Press **❄** in the toolbar, or **Freeze** in the window. That opens
 the last moments of the signal (up to 12 seconds, less at a high sample rate) while reception goes on.
@@ -295,7 +298,7 @@ see the running signal at once (**Live**), in the others press **Freeze** again.
 | WIFI | 802.11a/g in eight steps, and old 802.11b. Newer packets (802.11n, ac, ax) stop after their first header |
 | BT | Bluetooth LE and classic packets, from the frequency jumps to the fields of a message |
 | CATV | 256 points that carry 8 bits each, the repair, and the packets with the station list |
-| ADS-B, PAGER | Pulses or tones, bits, checksums, and the message |
+| ADS-B, AIS, PAGER | Pulses or tones, bits, checksums, and the message |
 | ISM | Pulses and their lengths, or two tones, then what the remote, sensor or smart home device says |
 | ZIGBEE | The arrow that turns by quarters, the 16 patterns of 32 chips and which one fits, and who talks to whom |
 | SLOW | A line in 300 Hz, its arrow in real time, and what a narrow filter is good for |
@@ -557,13 +560,67 @@ dump1090-mutability (see the [licences](THIRD-PARTY-LICENSES.txt)); the rest is 
 
 </details>
 
+### AIS mode (ships)
+
+Ships send who they are, where they are and where they are going, so that they don't run into each
+other. Big ships have to, many yachts do. They use two channels, 161.975 and 162.025 MHz, and nothing
+is encrypted. The app receives both at the same time.
+
+1. Choose **AIS**. The app tunes to 162 MHz and sets the sample rate (RTL-SDR 1.024 Msps, HackRF
+   2 Msps) and gains. When you leave the mode, your earlier settings come back.
+2. Ships appear on the map and in the table. A ship under way sends its position every few seconds,
+   one at anchor only every three minutes, and its name and destination every six: give it some time.
+   Click a ship for everything it said.
+3. Optional: enter your own position for the distances. It is the same one as in ADS-B mode, and
+   stays in the settings file on your PC. Change it when you take the receiver somewhere else.
+
+[![AIS mode with made-up ships: the map, one ship's details, and the table](../docs/assets/windows/rfa-ais.jpg)](../docs/assets/windows/rfa-ais.jpg)
+
+*(The ships in this picture are made up.)*
+
+- **Map:** the mouse wheel enlarges it, a double-click shows everything again. The colour tells the kind of
+  ship. Squares are stations on the coast and diamonds are buoys and lights; a ring is a buoy that
+  exists only on the map. **Coast stations and buoys** hides them all.
+- **Red, and on top of the table:** an active emergency beacon, such as from a life raft.
+- **Texts for everybody** are warnings that coast stations send.
+- Ships heard nothing of for 20 minutes disappear. Nothing is saved.
+
+The signal travels about as far as you can see, and a bit beyond: usually 20 to 50 km over water. A view of the
+water matters most, such as from a balcony, then an upright antenna: a wire of 46 cm is right for 162 MHz. If
+ships are missing while the spectrum shows short bursts on both channels, the receiver may be off
+frequency; from three ships on, the app tells you when it is.
+
+<details>
+<summary><b>How the receiver works, and what was measured</b></summary>
+
+A message takes one or more slots of 27 ms. The frequency jumps 2400 Hz to either side, 9600 times a
+second (GMSK). The app looks for the known bits at the start, which also tell the exact time, frequency and
+phase. Then it follows the signal's phase with 16 candidates for the row of bits at a time, and keeps the
+one that fits best (Viterbi). A checksum (CRC-16) and a length that fits the type of message decide
+whether it counts.
+
+Decoded, of 500 simulated messages of one slot, by signal over noise in 9.6 kHz:
+
+| 6 dB | 7 dB | 8 dB | 9 dB | 10 dB | 11 dB |
+|---|---|---|---|---|---|
+| 30 % | 60 % | 83 % | 96 % | 99 % | 100 % |
+
+**Not tested yet on real ships.** So far all signals were computed, because the sea is far away from
+where the app is made. The decoder gnuais 0.3.3 can read the computed signals, and the library pyais
+finds the same contents in the messages.
+
+The country follows from three digits of the ship's number. That list comes from pyais (see the
+[licences](THIRD-PARTY-LICENSES.txt)); the rest is our own code.
+
+</details>
+
 ### Airband list (air stations around you)
 
 Shows which towers, approach units, military bases and area control sectors you may be able to hear
 from where you are, by name, and marks the ones on which there was a signal.
 
 1. Open **⚙ > Airband** and enter your position: the code of an airfield nearby (such as EHAM) or
-   coordinates. It is the same position as in ADS-B mode, and stays on your PC.
+   coordinates. It is the same position as in ADS-B and AIS mode, and stays on your PC.
 2. The table lists the stations within the distance you choose. The ones you can expect to hear
    themselves come first, then those of which you can only hear the aircraft; nearest first in both.
 3. Click **▶** at a station to listen: the app tunes to it in AM. The names also stand in the
@@ -973,15 +1030,15 @@ allow only their own web page. The app then says so and doesn't insist. When a c
 tries again three times.
 
 ### Command line
-`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|pager|ism|zigbee|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
+`etherlark.exe [file] [--file F] [--mode am|nfm|wfm|lsb|usb|cw|dab|lab|wifi|bt|catv|adsb|ais|pager|ism|zigbee|slow] [--freq 97.3M] [--dab-channel 12C] [--start] [--microscope | --microscope-file F]`
 
 Testing helpers: `--fm-scan` (scan the FM band into the presets, log in `%APPDATA%\Etherlark\fm_scan_log.txt`), `--scan N [--scan-lna-step D]` (DAB scans, log in `dab_scan_log.txt`), `--quit-after-scan`, `--airband` (open the airband list), `--airband-watch` (also start watching; add `--start`).
 
-`--decode adsb|pager|home|remote|sensor|ism|zigbee|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
+`--decode adsb|ais|pager|home|remote|sensor|ism|zigbee|slow` decodes without a window and prints what it hears, from a radio (`--rtl` or
 `--hackrf`; `--web host:port` for slow signals; with `--seconds N`, `--gain`, `--amp`, `--lna`, `--vga`) or a recording (`--file F`).
 The exe is a window program, so redirect its output to a file to see it. Pager
 texts and the codes of remotes are only counted, and the numbers of tyre sensors left out, unless you add `--show-text`, and the addresses of
-smart home and Zigbee devices are replaced unless you add `--show-addresses`. `--list` prints every packet, or for
+smart home and Zigbee devices are replaced unless you add `--show-addresses`. `--list` prints every packet (ships: as `!AIVDM` sentences, which other ship programs can read), or for
 sensors every transmission and the signals that no decoder knows. `ism` prints a line per device, or with
 `--list` per message, always without numbers.
 For `zigbee`, `--channel 11` to `26` stays on one channel; without it the receiver visits them all.

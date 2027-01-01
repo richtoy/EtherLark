@@ -153,7 +153,8 @@ fn story(f: &Frozen, rate: f64, h: &Heard, noise_db: f32) -> Story {
     let kind = modes::kind(&h.bytes);
     let who = secret(format!("{:06X}", h.address));
     let pages = vec![
-        arrival(&x, us, "message from an aircraft", long, &Arrival { signal_db: h.c.level_db, noise_db, threshold_db: None }),
+        arrival(&x, us, "message from an aircraft", long, &Arrival { signal_db: h.c.level_db, noise_db, threshold_db: None })
+            .source("windows/src/adsb/demod.rs", "Demod::measure_noise"),
         Page {
             title: "Four pulses say: a message begins",
             part: Some(0),
@@ -170,6 +171,7 @@ fn story(f: &Frozen, rate: f64, h: &Heard, noise_db: f32) -> Story {
                     CHIP * rate
                 ),
                 "All aircraft use the same frequency and nobody arranges turns. Messages often collide, and are simply sent again.".into(),
+                source("windows/src/adsb/demod.rs", "Demod::preamble"),
             ],
         },
         Page {
@@ -184,6 +186,7 @@ fn story(f: &Frozen, rate: f64, h: &Heard, noise_db: f32) -> Story {
                 format!("These bits were {:.0} % clear: 100 % means they fit perfectly.", h.c.clarity * 100.0),
                 "As the pulses fall between the samples, the app compares whole sequences of bits with what was received, and takes the one that fits best (Viterbi).".into(),
                 format!("The first pulse and the first bit are {} half bits apart.", PREAMBLE),
+                source("windows/src/adsb/demod.rs", "Demod::read"),
             ],
         },
         Page {
@@ -201,6 +204,7 @@ fn story(f: &Frozen, rate: f64, h: &Heard, noise_db: f32) -> Story {
             curious: vec![
                 "The checksum is a CRC-24. A wrong message gets through once in 16 million times.".into(),
                 "The app repairs a single wrong bit only for aircraft that it has already heard. Otherwise noise would now and then become an aircraft.".into(),
+                source("windows/src/adsb/modes.rs", "syndrome"),
             ],
         },
         Page {
@@ -212,6 +216,7 @@ fn story(f: &Frozen, rate: f64, h: &Heard, noise_db: f32) -> Story {
                 "Every aircraft has a number of its own, the same all its life. Lists on the internet tell which aircraft it is.".into(),
                 "Nothing is encrypted. That is on purpose: other aircraft should be able to see it.".into(),
                 "A position is sent in two halves, half a second apart. Each is precise but could be in many places on earth; only together they give one place.".into(),
+                source("windows/src/adsb/modes.rs", "decode"),
             ],
         },
     ];
