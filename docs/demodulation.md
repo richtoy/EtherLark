@@ -39,6 +39,8 @@ This fork adds [decoders](./decoders.md) to the list:
 Aircraft, pagers, smart home radio and a few other modes are
 [only on the PC](./windows-modes.md).
 
+[Typical Antennas](./antennas.md) shows which antenna fits which signal.
+
 Each mode is used in different parts of the spectrum, and often the modulation
 type can be guessed by **frequency** (use a **band plan**) or **visual
 signature** in the FFT/waterfall. See section [Choosing the Right Demodulation

@@ -8,7 +8,8 @@ side, which are hard to use on a screen as small as a phone's.
 
 This page shows what each one does. The titles in the table lead to the sections
 below, and each section links to the full description on GitHub.
-[Decoders of This Fork](./decoders.md) has a table of what each app can do.
+[Decoders of This Fork](./decoders.md) has a table of what each app can do, and
+[Typical Antennas](./antennas.md) shows which antenna fits which signal.
 
 | Mode | What it shows |
 |---|---|
@@ -136,7 +137,7 @@ your lamps. The messages are encrypted: what they say isn't shown, and it only r
 
 Shows signals that take a second or minutes for one symbol, such as time signals and
 very slow Morse: a waterfall fine enough to tell hundredths of a hertz apart, and their
-phase, frequency and level over time. It can follow a drifting carrier. An eye pattern
+phase, frequency and level over time. It can follow a drifting carrier. An [eye pattern](./advanced.md#eye-patterns)
 shows how well the symbols of FSK, ASK and PSK signals can be told apart. It doesn't decode them.
 
 **Receiver:** RTL-SDR, HackRF, or a public Web-888 or KiwiSDR receiver on the internet. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals)

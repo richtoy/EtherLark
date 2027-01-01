@@ -3,8 +3,8 @@
 [Manual contents](./index.md)
 
 The **Bluetooth** mode shows Bluetooth devices nearby, and Logitech mice and
-keyboards. It needs a [HackRF](./decoders.md#what-you-need) with a 2.4 GHz
-antenna, and only receives.
+keyboards. It needs a [HackRF](./decoders.md#what-you-need) with a
+[2.4 GHz antenna](./antennas.md#wi-fi-and-bluetooth), and only receives.
 
 How it works, in pictures:
 [Low Energy](./how-demodulators-work.md#bluetooth-low-energy),

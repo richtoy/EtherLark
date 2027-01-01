@@ -32,7 +32,7 @@ from Google Play or F-Droid.
 | [Smart home radio at 868 MHz (Z-Wave, Tado)](windows/README.md#smart-home-radio-at-868-mhz) | | ✓ |
 | [Philips Hue and other Zigbee smart homes, and Thread](windows/README.md#zigbee-mode-philips-hue-hackrf): who talks to whom | | ✓ |
 | [Remotes, sensors and smart home in one table](windows/README.md#ism-mode-remotes-sensors-and-smart-home), with filters | | ✓ |
-| [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, eye patterns | | ✓ |
+| [Very slow signals](windows/README.md#slow-mode-very-slow-signals): fine waterfall, phase and frequency over time, [eye patterns](docs/advanced.md#eye-patterns) | | ✓ |
 | [Cable TV](windows/README.md#catv-mode-hackrf-cable-tv), [spectrum analyser](windows/README.md#sa-mode-spectrum-analyser), [test signals](windows/README.md#lab-mode-test-signals) | | ✓ |
 | [Microscope](windows/README.md#microscope-inside-a-signal): any signal taken apart, step by step | | ✓ |
 
@@ -41,7 +41,7 @@ FM, DAB+, aircraft, ships, airband, pagers, remote controls, weather and tyre se
 
 **New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the
 screen in pictures, and [how the demodulators work](docs/how-demodulators-work.md) shows each mode
-step by step.
+step by step. [Typical antennas](docs/antennas.md) shows what to connect for each kind of signal.
 
 **Start here:** [Decoders of this fork](docs/decoders.md) for the phone, or the
 [Windows guide](windows/README.md) for the PC. The guide is also in the Windows app's ⚙ menu, and the

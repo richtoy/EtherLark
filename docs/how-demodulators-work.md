@@ -530,6 +530,7 @@ one line.
   ASK and Morse the strength in dB.
 - An average over half a symbol lowers the noise. The clock follows the moments
   at which the signal changes.
+- How to read the eye in the picture: [Eye Patterns](./advanced.md#eye-patterns).
 - With four levels, a symbol holds two bits, in Gray order: 00, 01, 11, 10.
   Neighbours differ in one bit only, so a small error costs one bit, not two.
 - Frame: `AA AA AA AA`, sync word `2D D4`, length, message, CRC-16.

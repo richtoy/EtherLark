@@ -21,7 +21,7 @@ band plans and online station lists are in the Android app only.
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
 | [ZIGBEE](#zigbee-mode-philips-hue-hackrf) | Philips Hue and other Zigbee smart homes, and Thread, at 2.4 GHz: who talks to whom | HackRF |
-| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, eye patterns | any |
+| [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, [eye patterns](../docs/advanced.md#eye-patterns) | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
 | [Microscope](#microscope-inside-a-signal) | Any signal taken apart, step by step, from a built-in example or what you are receiving | none needed |
@@ -34,7 +34,8 @@ be tuned. A public [web receiver](#web-receivers-web-888-and-kiwisdr) works for 
 **Start** (F5) and choose a mode on the **Demodulation** tab. The manual pages for
 [FM](../docs/fm-stations.md), [DAB+](../docs/dab.md), [Wi-Fi](../docs/wifi.md) and
 [Bluetooth and Logitech](../docs/bluetooth.md) explain what the values mean. They describe the phone
-app, but the values are the same. **User guide** in the app's ⚙ menu opens this page.
+app, but the values are the same. [Typical antennas](../docs/antennas.md) shows what fits each kind of
+signal. **User guide** in the app's ⚙ menu opens this page.
 
 ## Running
 
@@ -115,8 +116,11 @@ Steady carriers inside the block and signals beside it are filtered out before d
 ### LAB mode (test signals)
 [![LAB mode decoding 4-FSK from ADF Lab](../docs/assets/windows/rfa-lab-4fsk.jpg)](../docs/assets/windows/rfa-lab-4fsk.jpg)
 
+Reads test signals, for example from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab), a small transmitter
+you can build yourself.
+
 192 kS/s channel, 1–90 kHz wide. Decodes 2-FSK, 4-FSK, OOK, 4-ASK and Morse:
-- frequency-vs-time and amplitude-vs-time traces (optionally frozen at each burst), eye diagram
+- frequency-vs-time and amplitude-vs-time traces (optionally frozen at each burst), [eye diagram](../docs/advanced.md#eye-patterns)
   and symbol-level histogram;
 - carrier offset, tone spacing, measured symbol rate, SNR;
 - frames `AA AA AA AA | 2D D4 | len | payload | CRC-16/CCITT-FALSE` (MSB first; 4-level schemes
@@ -532,7 +536,7 @@ unencrypted, so that air traffic control and other aircraft can see them.
 
 *(The aircraft in this picture are made up.)*
 
-Reception is by line of sight, so an antenna for 1090 MHz near a window or outside helps most. In one
+Reception is by line of sight, so an [antenna for 1090 MHz](../docs/antennas.md#aircraft-positions) near a window or outside helps most. In one
 on-air test with a HackRF, amp on, LNA 40 and VGA 40 (the starting values) were best: 14 aircraft in a
 minute, against 4 with the amp off and VGA 30.
 
@@ -586,7 +590,7 @@ is encrypted. The app receives both at the same time.
 - Ships heard nothing of for 20 minutes disappear. Nothing is saved.
 
 The signal travels about as far as you can see, and a bit beyond: usually 20 to 50 km over water. A view of the
-water matters most, such as from a balcony, then an upright antenna: a wire of 46 cm is right for 162 MHz. If
+water matters most, such as from a balcony, then an [upright antenna](../docs/antennas.md#ships): a wire of 46 cm is right for 162 MHz. If
 ships are missing while the spectrum shows short bursts on both channels, the receiver may be off
 frequency; from three ships on, the app tells you when it is.
 
@@ -983,7 +987,7 @@ The app keeps the last two hours of these 300 Hz. A change of width, resolution 
 to what was received before, so there is no need to wait for the signal to come again.
 
 **Eye pattern.** Tick **Eye pattern** to lay the newest symbols over one another. An open middle means that
-they can be told apart.
+they can be told apart: [how to read an eye pattern](../docs/advanced.md#eye-patterns).
 
 [![Eye patterns of a QPSK and a 4-FSK signal](../docs/assets/windows/rfa-slow-eye.jpg)](../docs/assets/windows/rfa-slow-eye.jpg)
 
