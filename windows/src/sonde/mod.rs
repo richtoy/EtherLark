@@ -36,10 +36,12 @@ pub const RATE_ALL: u32 = 8_000_000;
 /// The lowest rate for which the parts above leave no gaps.
 pub const RATE_PART: u32 = 2_400_000;
 
-/// A channel where no frame came goes this long after it was last seen in the spectrum, and a place where it was in vain isn't
-/// tried again for a while.
+/// A channel where no frame came goes this long after it was last seen in the spectrum (or opened, if others are waiting for
+/// it), and a place where it was in vain isn't tried again for a while.
 const TRY_S: f64 = 4.0;
 const VAIN_S: f64 = 20.0;
+/// So long it is remembered that a place was tried: others go first.
+const TRIED_S: f64 = 300.0;
 /// A balloon's channel stays open so long after its last frame.
 const KEEP_S: f64 = 40.0;
 /// No more channels than this at the same time.
@@ -567,8 +569,8 @@ pub struct Receiver {
     rate: u32,
     center: f64,
     channels: Vec<Channel>,
-    /// places that were tried in vain: offset and until when to leave them alone
-    vain: Vec<(f64, f64)>,
+    /// places that were tried in vain: frequency, until when to leave them alone, and when that was
+    tried: Vec<(f64, f64, f64)>,
     memory: rs41::Memory,
     sondes: Vec<Sonde>,
     home: Option<(f64, f64)>,
@@ -587,7 +589,7 @@ impl Receiver {
             rate,
             center,
             channels: Vec::new(),
-            vain: Vec::new(),
+            tried: Vec::new(),
             memory: Default::default(),
             sondes: Vec::new(),
             home: None,
@@ -608,9 +610,12 @@ impl Receiver {
     pub fn tune(&mut self, rate: u32, center: f64) {
         if rate != self.rate || center != self.center {
             self.bank = Bank::new(rate as f64);
+            // back here, everything may be tried again, but first what had no turn yet
+            for c in self.channels.drain(..).filter(|c| c.last_frame.is_none()) {
+                self.tried.push((self.center + c.offset, self.now, self.now));
+            }
+            self.tried.iter_mut().for_each(|t| t.1 = self.now);
             (self.rate, self.center) = (rate, center);
-            self.channels.clear();
-            self.vain.clear();
         }
     }
 
@@ -643,28 +648,40 @@ impl Receiver {
 
     /// Opens channels where something is sent, and closes those that are no longer of use.
     fn open(&mut self, found: &[bank::Found]) {
-        let now = self.now;
-        let mut closed = Vec::new();
+        let (now, center) = (self.now, self.center);
+        let mut new = Vec::new();
+        for f in found {
+            // the width of the widest signal
+            match self.channels.iter_mut().find(|c| (c.offset - f.offset).abs() < 8_000.0) {
+                Some(c) => c.in_spectrum = now,
+                None => new.push(f.offset),
+            }
+        }
+        self.tried.retain(|t| now - t.2 < TRIED_S);
+        // Interference can have more lines than there are channels. So that it can't keep a balloon out, a place
+        // that was never tried goes first, then the one that was tried longest ago.
+        let last = |offset: f64| self.tried.iter().filter(|t| (t.0 - center - offset).abs() < 4_000.0).fold((0.0, 0.0), |a: (f64, f64), t| (a.0.max(t.1), a.1.max(t.2)));
+        let mut new: Vec<_> = new.into_iter().map(|o| (o, last(o))).filter(|n| n.1.0 <= now).collect();
+        new.sort_by(|a, b| a.1.1.total_cmp(&b.1.1));
+        let mut waiting = (self.channels.len() + new.len()).saturating_sub(MOST);
+        let tried = &mut self.tried;
         self.channels.retain(|c| {
             let keep = match c.last_frame {
                 Some(t) => now - t < KEEP_S,
+                None if waiting > 0 && now - c.since >= TRY_S => {
+                    waiting -= 1;
+                    false
+                }
                 // a signal that is always there can't block a place for ever
                 None => now - c.in_spectrum < TRY_S && now - c.since < 3.0 * TRY_S,
             };
-            if !keep {
-                closed.push((c.offset, now + VAIN_S));
+            if !keep && c.last_frame.is_none() {
+                tried.push((center + c.offset, now + VAIN_S, now));
             }
             keep
         });
-        self.vain.retain(|v| now < v.1);
-        self.vain.extend(closed);
-        for f in found {
-            // the width of the widest signal
-            if let Some(c) = self.channels.iter_mut().find(|c| (c.offset - f.offset).abs() < 8_000.0) {
-                c.in_spectrum = now;
-            } else if self.channels.len() < MOST && !self.vain.iter().any(|v| (v.0 - f.offset).abs() < 4_000.0) {
-                self.channels.push(Channel::new(&self.bank, f.offset, now));
-            }
+        for (offset, _) in new.into_iter().take(MOST.saturating_sub(self.channels.len())) {
+            self.channels.push(Channel::new(&self.bank, offset, now));
         }
     }
 
@@ -885,6 +902,34 @@ pub mod tests {
         }
         assert!(r.list.unwrap().is_empty());
         assert!(r.channels.iter().all(|c| c.offset == r.channels[0].offset));
+    }
+
+    /// Interference on many more places than there are channels, all stronger than the balloon, and a receiver that
+    /// stays only a few seconds on each part of the band.
+    #[test]
+    fn interference_keeps_no_balloon_out() {
+        let rate = 1.024e6;
+        let mut x = sky(rate, 7.0, &[("RS41", 103_000.0, 15.0)], 5);
+        let mut rng = Rng(9);
+        for k in (0..26).filter(|k| *k != 16) {
+            // (a line that noise makes 3 kHz wide)
+            let (freq, mut a) = (-430e3 + 33e3 * k as f64, C32::default());
+            let wide = noise(x.len() / 300 + 1, 1.0, &mut rng);
+            for (i, v) in x.iter_mut().enumerate() {
+                a += (wide[i / 300] - a) * 0.02;
+                *v += a * 12.0 * C32::from_polar(1.0, ((i as f64 * freq / rate).fract() * std::f64::consts::TAU) as f32);
+            }
+        }
+        let mut r = Receiver::new(rate as u32, 403e6);
+        for _ in 0..3 {
+            for b in x.chunks(50_000) {
+                r.process(b);
+            }
+            assert!(r.channels.len() <= MOST);
+            r.tune(rate as u32, 405e6);
+            r.tune(rate as u32, 403e6);
+        }
+        assert_eq!(r.status().sondes.len(), 1);
     }
 
     /// The flight: highest point, burst, and a position that can't be right.
