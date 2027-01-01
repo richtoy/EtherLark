@@ -303,7 +303,8 @@ impl RfaApp {
             width: self.s.width(mode),
             lab: self.last_lab.clone(),
             slow: self.s.slow.clone(),
-            ..Listening::new(mode, self.s.channel_freq as f64)
+            // (not `s.channel_freq`: DAB+, PAGER and others keep their own)
+            ..Listening::new(mode, self.channel_freq() as f64)
         }
     }
 
