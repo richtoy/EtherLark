@@ -585,7 +585,7 @@ is encrypted. The app receives both at the same time.
 - Ships heard nothing of for 20 minutes disappear. Nothing is saved.
 
 The signal travels about as far as you can see, and a bit beyond: usually 20 to 50 km over water. A view of the
-water matters most, such as from a balcony, then an upright antenna: a wire of 46 cm is right for 162 MHz. If
+water matters most, such as from a balcony, then an [upright antenna](../docs/antennas.md#ships): a wire of 46 cm is right for 162 MHz. If
 ships are missing while the spectrum shows short bursts on both channels, the receiver may be off
 frequency; from three ships on, the app tells you when it is.
 

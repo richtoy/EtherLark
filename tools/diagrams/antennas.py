@@ -141,15 +141,26 @@ def air():
              (cone, "Discone", ["Covers a wide range, such as", "100-1000 MHz. The usual choice", "for scanners: one for all."])])
 
 
+def tube(length):
+    """A collinear antenna: several short ones in one tube."""
+    x = 120
+    return [rect(x - 11, 20, 22, 190, METAL, 9), rect(x - 15, 204, 30, 24, DARK, 3, EDGE, 2), curve(f"M{x} 228V254"),
+           rod(x + 1, 30, x + 1, 200, 2, ORANGE), *[rect(x - 4, y, 10, 14, ORANGE, 2) for y in (50, 88, 126, 164)],
+           *size(x + 36, 20, 210, length)]
+
+
 def adsb():
     a = cm(quarter(1090))
-    x = 120
-    col = [rect(x - 11, 20, 22, 190, METAL, 9), rect(x - 15, 204, 30, 24, DARK, 3, EDGE, 2), curve(f"M{x} 228V254"),
-           rod(x + 1, 30, x + 1, 200, 2, ORANGE), *[rect(x - 4, y, 10, 14, ORANGE, 2) for y in (50, 88, 126, 164)],
-           *size(x + 36, 20, 210, "30-100 cm")]
     picture("ant-adsb", "Aircraft positions (ADS-B)", "1090 MHz. It must see the sky",
             [(ground_plane(a, a), "Small ground plane", ["Five short pieces of wire on a", "socket. Cut them to within a few", "millimetres."]),
-             (col, "Collinear", ["Several antennas on top of each", "other in one tube. Hears further", "near the horizon. For a mast."])])
+             (tube("30-100 cm"), "Collinear", ["Several antennas on top of each", "other in one tube. Hears further", "near the horizon. For a mast."])])
+
+
+def ships():
+    a = cm(quarter(162))
+    picture("ant-ais", "Ships (AIS and marine radio)", "156-162 MHz. Upright, with a view of the water",
+            [(ground_plane(a, a), "Ground plane", ["Good at home near the coast", "or a river, as high as possible."]),
+             (tube("1-2.5 m"), "Marine antenna", ["A white rod as on boats.", "Made for 156-162 MHz and for", "the weather."])])
 
 
 def vhf():
@@ -230,7 +241,7 @@ def cable():
 
 
 def main():
-    for f in (fm, dab, air, adsb, vhf, ism, wireless, shortwave, cable):
+    for f in (fm, dab, air, adsb, ships, vhf, ism, wireless, shortwave, cable):
         f()
 
 
