@@ -106,4 +106,4 @@ messages work.
 | Sound but no name | The signal is too weak for RDS, or the station has none. Try a better antenna. |
 | Hiss in stereo | Switch **Stereo** off. |
 | The same station in several places | Lower the gain. |
-| Few stations in the scan | Raise the gain a little, switch on **Show weak stations**, or use a longer antenna (75 cm is a good length). |
+| Few stations in the scan | Raise the gain a little, switch on **Show weak stations**, or use a longer antenna (75 cm is a good length, see [typical antennas](./antennas.md#fm-radio)). |

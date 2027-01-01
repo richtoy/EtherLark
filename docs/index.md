@@ -19,6 +19,7 @@
 - [SDR Source](./sdr-source.md)
 - [FFT & Waterfall Display](./fft.md)
 - [Signal Demodulation](./demodulation.md)
+- [Typical Antennas](./antennas.md)
 - How It Works
     - [From the Air to the Screen](./how-it-works.md)
     - [How the Demodulators Work](./how-demodulators-work.md)

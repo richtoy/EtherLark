@@ -40,7 +40,7 @@ FM, DAB+, aircraft, ships, airband, pagers, remote controls, weather and tyre se
 
 **New to radio?** [How it works](docs/how-it-works.md) explains everything from the antenna to the
 screen in pictures, and [how the demodulators work](docs/how-demodulators-work.md) shows each mode
-step by step.
+step by step. [Typical antennas](docs/antennas.md) shows what to connect for each kind of signal.
 
 **Start here:** [Decoders of this fork](docs/decoders.md) for the phone, or the
 [Windows guide](windows/README.md) for the PC. The guide is also in the Windows app's ⚙ menu, and the

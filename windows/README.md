@@ -33,7 +33,8 @@ be tuned. A public [web receiver](#web-receivers-web-888-and-kiwisdr) works for 
 **Start** (F5) and choose a mode on the **Demodulation** tab. The manual pages for
 [FM](../docs/fm-stations.md), [DAB+](../docs/dab.md), [Wi-Fi](../docs/wifi.md) and
 [Bluetooth and Logitech](../docs/bluetooth.md) explain what the values mean. They describe the phone
-app, but the values are the same. **User guide** in the app's ⚙ menu opens this page.
+app, but the values are the same. [Typical antennas](../docs/antennas.md) shows what fits each kind of
+signal. **User guide** in the app's ⚙ menu opens this page.
 
 ## Running
 
@@ -530,7 +531,7 @@ unencrypted, so that air traffic control and other aircraft can see them.
 
 *(The aircraft in this picture are made up.)*
 
-Reception is by line of sight, so an antenna for 1090 MHz near a window or outside helps most. In one
+Reception is by line of sight, so an [antenna for 1090 MHz](../docs/antennas.md#aircraft-positions) near a window or outside helps most. In one
 on-air test with a HackRF, amp on, LNA 40 and VGA 40 (the starting values) were best: 14 aircraft in a
 minute, against 4 with the amp off and VGA 30.
 
@@ -584,7 +585,7 @@ is encrypted. The app receives both at the same time.
 - Ships heard nothing of for 20 minutes disappear. Nothing is saved.
 
 The signal travels about as far as you can see, and a bit beyond: usually 20 to 50 km over water. A view of the
-water matters most, such as from a balcony, then an upright antenna: a wire of 46 cm is right for 162 MHz. If
+water matters most, such as from a balcony, then an [upright antenna](../docs/antennas.md#ships): a wire of 46 cm is right for 162 MHz. If
 ships are missing while the spectrum shows short bursts on both channels, the receiver may be off
 frequency; from three ships on, the app tells you when it is.
 
