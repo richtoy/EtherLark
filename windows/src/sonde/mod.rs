@@ -2,8 +2,8 @@
 //!
 //! ```text
 //! engine thread: IQ ─▶ bank ─┬▶ where is something sent? ─▶ a Channel for each place
-//!                            └▶ Channel: three filters ─▶ FM demodulator ─▶ search for the start of a frame
-//!                                                                      │ rs41, dfm, meteomodem
+//!                            └▶ Channel: a filter for each kind ─▶ FM demodulator ─▶ search for the start of a frame
+//!                                                                      │ rs41, dfm, meteomodem, imet
 //!            UI ◀── SondeStatus twice a second ◀── Tracker (one entry per balloon) ◀── Report
 //! ```
 //!
@@ -18,14 +18,16 @@ pub mod bank;
 pub mod dfm;
 pub mod ecc;
 pub mod example;
+pub mod imet;
 pub mod meteomodem;
+mod notch;
 pub mod rs41;
 
 use crate::adsb::cpr::distance_bearing;
 use crate::dsp::C32;
 use crate::pager::fsk::{Match, Signal, pattern};
 use bank::{Bank, Piece};
-use chrono::{DateTime, NaiveDateTime, TimeDelta};
+use chrono::{DateTime, NaiveDateTime, NaiveTime, TimeDelta};
 
 /// Parts of the band (400.0 to 406.1 MHz, Hz) for a receiver that can't take in all of it. In their middle, where some
 /// receivers have a signal of their own, is no balloon: those are at whole multiples of 10 kHz.
@@ -76,6 +78,8 @@ pub struct Report {
     pub number: Option<u32>,
     /// UTC
     pub time: Option<NaiveDateTime>,
+    /// UTC, from those that send no date
+    pub clock: Option<NaiveTime>,
     /// degrees, and metres above the ellipsoid (in the Benelux about 45 m more than above the sea)
     pub position: Option<(f64, f64, f64)>,
     /// over ground, m/s, and where to, degrees
@@ -132,11 +136,14 @@ fn geographic(p: [f64; 3]) -> Option<(f64, f64, f64)> {
     (-1_000.0..80_000.0).contains(&alt).then(|| (lat.to_degrees(), p[1].atan2(p[0]).to_degrees(), alt))
 }
 
-/// Time in UTC from the week and milliseconds of GPS, which doesn't know leap seconds: 18 up to now.
+/// GPS doesn't know leap seconds: so much UTC is behind it up to now.
+const LEAP: TimeDelta = TimeDelta::seconds(18);
+
+/// Time in UTC from the week and milliseconds of GPS.
 fn gps_time(week: i64, ms: i64) -> Option<NaiveDateTime> {
     let start = DateTime::from_timestamp(315_964_800, 0)?.naive_utc();
     ((1300..5000).contains(&week) && (0..604_800_000).contains(&ms))
-        .then(|| start + TimeDelta::weeks(week) + TimeDelta::milliseconds(ms - 18_000))
+        .then(|| start + TimeDelta::weeks(week) + TimeDelta::milliseconds(ms) - LEAP)
 }
 
 /// Temperature (°C) of a resistor that changes with it. `c`: coefficients of Steinhart and Hart's formula.
@@ -183,9 +190,11 @@ pub enum Kind {
     Rs41,
     Dfm,
     Meteomodem,
+    Imet,
 }
 
-pub const KINDS: [Kind; 3] = [Kind::Rs41, Kind::Dfm, Kind::Meteomodem];
+/// Those whose symbols are two frequencies. (The iMet's are sounds, see [`Channel::imet`].)
+const KINDS: [Kind; 3] = [Kind::Rs41, Kind::Dfm, Kind::Meteomodem];
 
 impl Kind {
     /// Symbols a second.
@@ -194,6 +203,7 @@ impl Kind {
             Kind::Rs41 => rs41::BAUD,
             Kind::Dfm => dfm::BAUD,
             Kind::Meteomodem => meteomodem::BAUD,
+            Kind::Imet => imet::BAUD,
         }
     }
     /// What the filter lets through to either side, Hz, and the width of its edge.
@@ -202,6 +212,7 @@ impl Kind {
             Kind::Rs41 => (4_000.0, 2_500.0),
             Kind::Dfm => (5_000.0, 2_500.0),
             Kind::Meteomodem => (9_000.0, 3_000.0),
+            Kind::Imet => (4_000.0, 2_000.0),
         }
     }
     pub fn start(self) -> Vec<i8> {
@@ -209,6 +220,7 @@ impl Kind {
             Kind::Rs41 => pattern(rs41::START.iter().fold(0, |v, b| v << 8 | b.reverse_bits() as u64), 64),
             Kind::Dfm => pattern(dfm::START as u64, 32),
             Kind::Meteomodem => pattern(meteomodem::START as u64, 32),
+            Kind::Imet => Vec::new(),
         }
     }
     /// How well the start must fit. Noise does it a few times a second, and then the frame makes no sense.
@@ -221,6 +233,7 @@ impl Kind {
             Kind::Rs41 => rs41::LONG * 8,
             Kind::Dfm => dfm::BITS * 2,
             Kind::Meteomodem => 32 + meteomodem::LONGEST * 16,
+            Kind::Imet => 0,
         }
     }
 }
@@ -243,12 +256,21 @@ pub struct Seen {
 struct Search {
     kind: Kind,
     pattern: Vec<i8>,
+    grid: Grid,
     filter: Vec<f32>,
     signal: Signal,
     samples: Vec<C32>,
     /// where to look next
     at: f64,
     found: Option<(f64, Match)>,
+}
+
+/// Listens for an iMet.
+struct Ear {
+    signal: Signal,
+    modem: imet::Modem,
+    /// where its signal begins, in samples of the channel
+    from: f64,
 }
 
 /// One place in the band, listened to for every kind of balloon.
@@ -258,6 +280,13 @@ pub struct Channel {
     /// Hz from the middle of the band
     pub offset: f64,
     searches: Vec<Search>,
+    imet: [Option<Ear>; 2],
+    imet_filter: Vec<f32>,
+    /// where the messages of the last second were
+    imet_last: Vec<f64>,
+    /// what came in the last seconds, believed or not, with the time and whether it had no error
+    imet_heard: Vec<(f64, bool, Report)>,
+    notch: notch::Notch,
     dfm: dfm::Collector,
     /// seconds
     pub since: f64,
@@ -282,6 +311,7 @@ impl Channel {
             Search {
                 kind,
                 pattern: kind.start(),
+                grid: Grid::new(&kind.start()),
                 filter: bank.filter(pass, edge),
                 signal: Signal::filtered_before(rate),
                 samples: Vec::new(),
@@ -294,6 +324,11 @@ impl Channel {
             middle,
             offset: middle as f64 * bank.bin(),
             searches: KINDS.into_iter().map(search).collect(),
+            imet: [Some(Ear { signal: Signal::filtered_before(rate), modem: Default::default(), from: 0.0 }), None],
+            imet_filter: bank.filter(Kind::Imet.filter().0, Kind::Imet.filter().1),
+            imet_last: Vec::new(),
+            imet_heard: Vec::new(),
+            notch: notch::Notch::new(rate, Kind::Imet.filter().0 + 1_000.0),
             dfm: Default::default(),
             since: now,
             in_spectrum: now,
@@ -350,11 +385,150 @@ impl Channel {
                 }
             }
         }
+        wrong_by = self.imet(bank, pieces, now, out).or(wrong_by);
         // Move the channel to the middle of the signal. The Microscope has its samples from a channel that stays.
         if let Some(d) = wrong_by.filter(|_| self.trace.is_none()) {
             self.middle += bank.nearest(d);
             self.offset = self.middle as f64 * bank.bin();
+            self.notch = notch::Notch::new(bank.channel_rate(), self.notch.reach);
+            self.imet[1] = None;
         }
+    }
+
+    /// The same for the iMet, whose bits are sounds. Gives how far it is beside the middle, if that is too far.
+    fn imet(&mut self, bank: &mut Bank, pieces: &[Piece], now: f64, out: &mut Vec<Heard>) -> Option<f64> {
+        let (kind, rate) = (Kind::Imet, bank.channel_rate());
+        let mut x = Vec::new();
+        pieces.iter().for_each(|p| bank.channel(p, self.middle, &self.imet_filter, &mut x));
+        if self.trace.is_some() {
+            match self.kept.iter_mut().find(|k| k.0 == kind) {
+                Some(k) => k.1.extend_from_slice(&x),
+                None => self.kept.push((kind, x.clone())),
+            }
+        }
+        self.notch.listen(&x);
+        let from = self.imet[0].as_ref().map_or(0.0, |e| e.signal.end());
+        // As it came, and where there is a steady line beside it, once more without that. Both, because the whistle between
+        // the messages makes steady lines, too.
+        match (self.notch.line, &self.imet[1]) {
+            (None, _) => self.imet[1] = None,
+            (Some(_), None) => self.imet[1] = Some(Ear { signal: Signal::filtered_before(rate), modem: Default::default(), from }),
+            _ => {}
+        }
+        let mut wrong_by = None;
+        for ear in self.imet.iter_mut().flatten() {
+            ear.signal.push(&x, (HISTORY_S * rate) as usize);
+            ear.modem.listen(&ear.signal);
+            while let Some(mut p) = ear.modem.packet(&ear.signal) {
+                let (start, len) = (p.times[0], p.times.len() as f64 * rate / imet::BAUD);
+                let bits = rate / imet::BAUD * 3.0;
+                if self.imet_last.iter().any(|l| (l - start - ear.from).abs() < bits) {
+                    continue; // the other one had it
+                }
+                let report = imet::read(&p.bytes);
+                if let Some(r) = &report {
+                    if !imet::likely(r, None) {
+                        continue;
+                    }
+                    self.imet_heard.retain(|h| now - h.0 < KEEP_S);
+                    // A single message can be chance, above all after a repair. Two that fit together can't. (In the Microscope there
+                    // may be only one.)
+                    let fits = r.extra.is_none() && self.imet_heard.iter().any(|h| imet::alike(&h.2, r) && imet::likely(r, Some(&h.2)));
+                    let clean = p.repaired == 0;
+                    let another = self.imet_heard.iter().any(|h| imet::alike(&h.2, r));
+                    let believed = fits || clean && !another && (self.last_frame.is_some() || self.trace.is_some() || self.imet_heard.iter().any(|h| h.1 && now - h.0 < 10.0));
+                    if r.extra.is_none() {
+                        self.imet_heard.push((now, clean, r.clone()));
+                    }
+                    if !(believed || clean && r.extra.is_some() && self.last_frame.is_some()) {
+                        continue;
+                    }
+                }
+                self.imet_last.retain(|l| start + ear.from - l < 2.0 * rate);
+                self.imet_last.push(start + ear.from);
+                self.last_frame = Some(now);
+                let (pass, edge) = kind.filter();
+                let noise = bank.noise(self.offset, 2.0 * pass + edge).max(1e-20);
+                let power = ear.signal.power(start, len) as f32 / noise;
+                let offset = ear.signal.symbol(start, len);
+                if let Some(r) = report.clone() {
+                    out.push((r, self.offset + offset as f64, 10.0 * (power - 1.0).max(0.01).log10()));
+                }
+                if let Some(t) = &mut self.trace {
+                    p.times.iter_mut().for_each(|t| *t += ear.from);
+                    let fit = Match { offset, deviation: 0.0, quality: 1.0 };
+                    t.push(Seen { kind, at: p.times[0], times: p.times, fit, soft: p.soft, noise, report });
+                }
+                if offset.abs() as f64 > 2.5 * bank.bin() {
+                    wrong_by = Some(offset as f64);
+                }
+            }
+            // (for the second one)
+            self.notch.remove(&mut x);
+        }
+        wrong_by
+    }
+}
+
+/// So many places in a symbol are tried for a start.
+const PLACES: usize = 4;
+
+/// The symbols that begin at every quarter of a symbol, worked out once, and how well a pattern fits there. The search needs
+/// most of the decoder's time, and this way it is several times faster than with [`Signal::compare`].
+struct Grid {
+    /// for each of the quarters one symbol after another, so that those of a pattern are side by side
+    symbols: [Vec<f32>; PLACES],
+    /// number of the first ones, in symbols since the start
+    first: usize,
+    pattern: Vec<f32>,
+    /// mean of the pattern
+    lean: f32,
+}
+
+impl Grid {
+    fn new(pattern: &[i8]) -> Self {
+        let pattern: Vec<f32> = pattern.iter().map(|p| *p as f32).collect();
+        // (the sum below goes by eights)
+        assert!(pattern.len() % 8 == 0);
+        Self { symbols: Default::default(), first: 0, lean: pattern.iter().sum::<f32>() / pattern.len() as f32, pattern }
+    }
+
+    /// Takes in what is new. `len`: samples in a symbol.
+    fn update(&mut self, signal: &Signal, len: f64) {
+        let first = (signal.start() / len).ceil() as usize;
+        if first > self.first {
+            let old = first - self.first;
+            self.symbols.iter_mut().for_each(|s| drop(s.drain(..old.min(s.len()))));
+            self.first = first;
+        }
+        for (place, s) in self.symbols.iter_mut().enumerate() {
+            let at = |k: usize| (k as f64 + place as f64 / PLACES as f64) * len;
+            let mut k = self.first + s.len();
+            while at(k) + len <= signal.end() {
+                s.push(signal.symbol(at(k), len));
+                k += 1;
+            }
+        }
+    }
+
+    /// Quality and deviation at a quarter's number, as [`Signal::compare`] gives them. None: not all of it is there.
+    fn compare(&self, quarter: usize) -> Option<(f32, f32)> {
+        let from = (quarter / PLACES).checked_sub(self.first)?;
+        let y = self.symbols[quarter % PLACES].get(from..from + self.pattern.len())?;
+        let (mut s, mut sp, mut ss) = ([0f32; 8], [0f32; 8], [0f32; 8]);
+        for (y, p) in y.chunks_exact(8).zip(self.pattern.chunks_exact(8)) {
+            for i in 0..8 {
+                s[i] += y[i];
+                sp[i] += y[i] * p[i];
+                ss[i] += y[i] * y[i];
+            }
+        }
+        let n = self.pattern.len() as f32;
+        let mean = |v: [f32; 8]| v.iter().sum::<f32>() / n;
+        let (s, sp, ss) = (mean(s), mean(sp), mean(ss));
+        let room = (1.0 - self.lean * self.lean).max(1e-6);
+        let deviation = (sp - s * self.lean) / room;
+        Some((deviation.abs() * room.sqrt() / (ss - s * s).max(1e-9).sqrt(), deviation))
     }
 }
 
@@ -365,12 +539,15 @@ impl Search {
             return Some(f);
         }
         let len = self.signal.rate() / self.kind.baud();
-        let step = len / 4.0;
+        let step = len / PLACES as f64;
         self.at = self.at.max(self.signal.start() + len);
         let last = self.signal.end() - (self.pattern.len() + 2) as f64 * len;
-        while self.at < last {
-            let m = self.signal.compare(self.at, len, &self.pattern);
-            if m.quality > self.kind.quality() && (800.0..12_000.0).contains(&m.deviation.abs()) {
+        self.grid.update(&self.signal, len);
+        let mut quarter = (self.at / step).ceil() as usize;
+        while (quarter as f64) * step < last {
+            let (quality, deviation) = self.grid.compare(quarter)?;
+            if quality > self.kind.quality() && (800.0..12_000.0).contains(&deviation.abs()) {
+                self.at = quarter as f64 * step;
                 // the best place within the next symbol
                 let (t, _) = (0..5)
                     .map(|k| self.at + k as f64 * step)
@@ -378,7 +555,8 @@ impl Search {
                     .max_by(|a, b| a.1.total_cmp(&b.1))?;
                 return Some(self.signal.align(t, len, &self.pattern));
             }
-            self.at += step;
+            quarter += 1;
+            self.at = quarter as f64 * step;
         }
         None
     }
@@ -435,6 +613,7 @@ fn understand(kind: Kind, soft: &[f32], fit: Match, dfm: &mut dfm::Collector, me
             Some(f) => (32 + 16 * f.bytes.len(), meteomodem::read(&f.bytes)),
             None => (0, None),
         },
+        Kind::Imet => (0, None),
     }
 }
 
@@ -503,12 +682,17 @@ impl Sonde {
                 *old = new;
             }
         }
-        (n.maker, n.model, n.encrypted) = (r.maker, r.model, r.encrypted);
+        // (an iMet's position alone doesn't tell which one it is)
+        if !n.model.starts_with(&r.model) {
+            n.model = r.model;
+        }
+        (n.maker, n.encrypted) = (r.maker, r.encrypted);
         if !r.serial.is_empty() {
             n.serial = r.serial;
         }
         take(&mut n.number, r.number);
         take(&mut n.time, r.time);
+        take(&mut n.clock, r.clock);
         take(&mut n.satellites, r.satellites);
         take(&mut n.battery, r.battery);
         take(&mut n.calibration, r.calibration);
@@ -538,6 +722,13 @@ impl Sonde {
         self.misfits = 0;
         n.position = r.position;
         (n.speed, n.heading, n.climb) = (r.speed, r.heading, r.climb);
+        if r.speed.is_none() {
+            // it doesn't say: from where it was some seconds ago
+            if let Some(p) = self.track.iter().rev().find(|p| t - p.at >= 9.0).filter(|p| t - p.at < 60.0) {
+                let (way, heading) = distance_bearing((p.lat, p.lon), (lat, lon));
+                (n.speed, n.heading, n.climb) = (Some(way * 1000.0 / (t - p.at)), Some(heading), Some((alt - p.alt) / (t - p.at)));
+            }
+        }
         self.position_at = t;
         let fresh = |v: Option<f64>| v.filter(|_| t - self.measured_at < 5.0).map(|v| v as f32);
         let p = Point { at: t, lat, lon, alt, temperature: fresh(self.now.measured.temperature), humidity: fresh(self.now.measured.humidity) };
@@ -690,8 +881,10 @@ impl Receiver {
     fn update(&mut self, r: Report, freq: f64, snr: f32) {
         // one without a serial number (yet) is known by its frequency
         let same = |s: &Sonde| s.now.maker == r.maker && s.now.serial == r.serial && !r.serial.is_empty();
+        // (the iMet never sends one; only one at a time is likely to be heard on a frequency)
+        let gone = if r.maker == imet::MAKER { 3600.0 } else { 120.0 };
         let near = |s: &Sonde| {
-            s.now.maker == r.maker && (s.now.serial.is_empty() || r.serial.is_empty()) && (s.freq - freq).abs() < 4_000.0 && self.now - s.last < 120.0
+            s.now.maker == r.maker && (s.now.serial.is_empty() || r.serial.is_empty()) && (s.freq - freq).abs() < 4_000.0 && self.now - s.last < gone
         };
         let i = self.sondes.iter().position(same).or_else(|| self.sondes.iter().position(near)).unwrap_or_else(|| {
             self.keys += 1;
@@ -772,6 +965,10 @@ pub mod tests {
                 let (symbols, kind) = match what {
                     "RS41" => (rs41_symbols(&rs41_frame("T1234567", 200 + s as u16, &f, false)), Kind::Rs41),
                     "RS41+" => (rs41_symbols(&rs41_frame("T7654321", 200 + s as u16, &f, true)), Kind::Rs41),
+                    "iMet" => {
+                        send_imet(&mut x, rate, at, &imet_packets(200 + s as u16, &f), freq, amp);
+                        continue;
+                    }
                     "M10" => (meteomodem_symbols(&m10_frame(s as u8, &f)), Kind::Meteomodem),
                     _ => (meteomodem_symbols(&m20_frame(s as u8, &f)), Kind::Meteomodem),
                 };
@@ -830,6 +1027,53 @@ pub mod tests {
         assert!(by("M10").measured.temperature.is_some() && by("M20").measured.temperature.is_some());
     }
 
+    /// The iMet sends neither serial number nor speed.
+    #[test]
+    fn imet() {
+        let rate = 1.024e6;
+        let (st, list) = receive(&sky(rate, 24.0, &[("iMet", 100_700.0, 18.0)], 4), rate as u32);
+        assert_eq!(st.sondes.len(), 1, "{:?}", st.sondes);
+        let (s, n) = (&st.sondes[0], &st.sondes[0].now);
+        assert!(list.len() > 40, "{}", list.len());
+        assert_eq!((n.model.as_str(), n.satellites, n.battery), ("iMet-4", Some(9), Some(5.9)));
+        assert!((s.freq - 403_100_700.0).abs() < 150.0 && (s.snr_db - 18.0).abs() < 4.0, "{} {}", s.freq, s.snr_db);
+        let f = Flight::after(23.0);
+        let (lat, lon, alt) = n.position.unwrap();
+        assert!((lat - f.lat).abs() < 1e-5 && (lon - f.lon).abs() < 1e-5 && (alt - f.alt).abs() < 1.0, "{n:?}");
+        assert_eq!(n.clock, Some(f.time.time()));
+        assert!((n.speed.unwrap() - 21.5).abs() < 1.5 && (n.heading.unwrap() - 68.2).abs() < 3.0 && (n.climb.unwrap() - 5.0).abs() < 0.5, "{n:?}");
+        assert_eq!(n.measured, Measured { temperature: Some(-18.5), humidity: Some(40.0), pressure: Some(500.25) });
+    }
+
+    /// A packet that noise made, or that was repaired wrongly, is no balloon.
+    #[test]
+    fn imet_says_likely_things() {
+        let p = imet_packets(7, &Flight::after(0.0));
+        let (place, air) = (imet::read(&p[..18]).unwrap(), imet::read(&p[18..]).unwrap());
+        let later = imet_packets(37, &Flight::after(30.0));
+        assert!(imet::likely(&place, None) && imet::likely(&air, None) && imet::likely(&imet::read(&later[..18]).unwrap(), Some(&place)));
+        let wrong = Report { position: Some((54.0, 0.0, 6_808.0)), ..place.clone() };
+        assert!(!imet::likely(&wrong, Some(&place)));
+        // one alone isn't believed
+        let rate = 512e3;
+        let mut x = sky(rate, 4.0, &[], 3);
+        send_imet(&mut x, rate, 1.0, &p[..18], 90_000.0, 8.0);
+        assert!(receive(&x, rate as u32).0.sondes.is_empty());
+    }
+
+    /// A steady carrier beside an iMet, stronger than it.
+    #[test]
+    fn imet_beside_a_carrier() {
+        let rate = 1.024e6;
+        let mut x = sky(rate, 16.0, &[("iMet", 100_000.0, 12.0)], 6);
+        for (i, v) in x.iter_mut().enumerate() {
+            *v += C32::from_polar(6.0, ((i as f64 * 100_435.0 / rate).fract() * std::f64::consts::TAU) as f32);
+        }
+        let (st, list) = receive(&x, rate as u32);
+        assert!(list.len() >= 22, "{}", list.len());
+        assert_eq!(st.sondes.len(), 1);
+    }
+
     /// When all of the calibration data are there, an RS41 gives temperature and humidity.
     #[test]
     fn rs41_sensors() {
@@ -851,7 +1095,7 @@ pub mod tests {
     #[test]
     fn weak_signals() {
         let rate = 1.024e6;
-        for (what, snr, least) in [("RS41", 7.0, 8), ("DFM", 9.0, 5), ("M20", 13.0, 7)] {
+        for (what, snr, least) in [("RS41", 7.0, 8), ("DFM", 9.0, 5), ("M20", 13.0, 7), ("iMet", 7.0, 15)] {
             let n = receive(&sky(rate, 11.0, &[(what, 150_000.0, snr)], 7), rate as u32).1.len();
             assert!(n >= least, "{what} at {snr} dB: {n}");
         }
@@ -862,7 +1106,9 @@ pub mod tests {
     #[ignore]
     fn sensitivity() {
         let rate = 512e3;
-        for what in ["RS41", "DFM", "M10", "M20"] {
+        // `SONDE_KIND`: only one of them
+        let only = std::env::var("SONDE_KIND").unwrap_or_default();
+        for what in ["RS41", "DFM", "M10", "M20", "iMet"].into_iter().filter(|k| only.is_empty() || *k == only) {
             let n = |snr: i32| receive(&sky(rate, 21.0, &[(what, 90_000.0, snr as f64)], 11), rate as u32).1.len();
             println!("{what:5} {}", (3..=15).map(|s| format!("{s} dB: {}", n(s))).collect::<Vec<_>>().join("  "));
         }
@@ -904,6 +1150,27 @@ pub mod tests {
         }
         assert!(r.list.unwrap().is_empty());
         assert!(r.channels.iter().all(|c| c.offset == r.channels[0].offset));
+    }
+
+    /// Prints how much of the time the decoder needs with all channels in use.
+    #[test]
+    #[ignore]
+    fn load() {
+        for rate in [2.4e6, 8e6] {
+            let mut x = sky(rate, 4.0, &[("iMet", 100_000.0, 15.0)], 5);
+            for k in (0..14).filter(|k| *k != 7) {
+                let freq = (k as f64 - 6.7) * 120_000.0;
+                for (i, v) in x.iter_mut().enumerate() {
+                    *v += C32::from_polar((rate / 1e6) as f32, ((i as f64 * freq / rate).fract() * std::f64::consts::TAU + (i as f64 / rate * 9e3).sin() * 1.5) as f32);
+                }
+            }
+            let mut r = Receiver::new(rate as u32, 403e6);
+            let t = std::time::Instant::now();
+            x.chunks(rate as usize / 20).for_each(|b| {
+                r.process(b);
+            });
+            println!("{rate}: {} channels, {:.0} % of the time", r.channels.len(), t.elapsed().as_secs_f64() / 4.0 * 100.0);
+        }
     }
 
     /// Interference on many more places than there are channels, all stronger than the balloon, and a receiver that

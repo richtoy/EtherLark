@@ -1000,9 +1000,10 @@ with `--decode balloon`.
 | Vaisala RS41 | Everything, and which other instrument it carries (such as an ozone sensor). Temperature and humidity appear when its calibration data have arrived: it sends them in 51 portions, one a second. The military RS41-SGM encrypts its position and measurements |
 | Graw DFM-06, DFM-09, DFM-17 | Position, height, wind and temperature; no humidity |
 | Meteomodem M10, M20 | Position, height, wind, temperature and humidity |
+| InterMet iMet-1, iMet-4 | Position, height, temperature, humidity and air pressure; the app works out the wind. They send no serial number and no date. The Belgian and Dutch air bases use them |
 
-Other types, such as iMet, LMS6, MRZ or the older RS92, are not read. Heights are above the ellipsoid that GPS uses: in the Benelux
-about 45 m more than above the sea.
+Other types, such as LMS6, MRZ or the older RS92, are not read. Heights are above the ellipsoid that GPS uses: in the Benelux
+about 45 m more than above the sea. Only the iMet gives its height above the sea.
 
 <details>
 <summary><b>How the receiver works, and what was measured</b></summary>
@@ -1010,8 +1011,10 @@ about 45 m more than above the sea.
 A filter bank cuts the band into channels. Several times a second the app looks where something between 2 and 20 kHz wide is sent, and
 opens a channel there. In it, three receivers look for the start pattern of each maker, at any moment and up to some kHz beside the
 frequency. Errors are repaired as far as each type allows: Reed-Solomon in the RS41, where the bytes that
-were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem types, which have only a checksum, by
-trying the least sure bits. Positions that don't fit the one before are left out.
+were hardest to read are marked as doubtful; Hamming codes in the DFM; and for the Meteomodem and InterMet types, which have only a checksum, by
+trying the least sure bits. The iMet sends a whistle on ordinary FM, like the first telephone modems (Bell 202). For it the app also takes a
+steady line of interference out of the channel, which would otherwise cover the balloon. Positions that don't fit the one before are left out,
+and an iMet appears only after a second message that agrees with the first, since its short checksum can be right by chance.
 
 Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal-to-noise ratio in 10 kHz:
 
@@ -1021,9 +1024,11 @@ Received, of 20 simulated messages (for the DFM: of 17 positions) at each signal
 | DFM | 16 | 17 | 17 | 17 | 17 | 17 |
 | M10 | 0 | 0 | 0 | 4 | 18 | 20 |
 | M20 | 0 | 0 | 0 | 14 | 19 | 20 |
+| iMet (of 42, its position and weather are separate messages) | 0 | 34 | 41 | 41 | 41 | 41 |
 
 It was also tried on recordings of real balloons: two RS41 (177 messages in 179 seconds, each with a correct checksum) and two DFM-06 that send at the
-same time. The M10 and M20 were only tried with simulated signals so far.
+same time. On 2 January 2027 the app received its first balloons live: an iMet-4 from Beauvechain and an RS41 from Essen, with an RTL-SDR and a 14 cm antenna indoors,
+up to 108 messages a minute. The M10 and M20 were only tried with simulated signals so far.
 
 The formats were worked out by radio amateurs. They were learnt from [rs1729's RS](https://github.com/rs1729/RS) (GPL-3.0), whose formulas for the
 sensors are partly by DF9DQ and stsst, and from [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx) (GPL-3.0). The code here is our own.
