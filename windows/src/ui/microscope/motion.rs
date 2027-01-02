@@ -23,24 +23,45 @@ pub struct View {
     pub live: bool,
 }
 
-const SLOWER: [f32; 11] = [1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1_000.0, 3_000.0, 10_000.0, 30_000.0, 100_000.0];
+/// What can be chosen. Cable television needs the last ones: 7 million points a second.
+const SLOWER: [f32; 15] = [
+    1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1_000.0, 3_000.0, 10_000.0, 30_000.0, 100_000.0, 300_000.0, 1_000_000.0, 3_000_000.0, 10_000_000.0,
+];
 /// How long a moment takes from one end of the curves to the other, seconds.
 const CROSSING: f64 = 7.0;
+/// A round through the whole piece takes at least this long, seconds. Faster, one only sees flicker.
+const ROUND: f64 = 1.0;
 
 impl View {
     /// Starts anew when another page is shown.
     fn follow(&mut self, page: &'static str, m: &Motion) {
         if self.page != page {
             let near = |s: &f32| (s.ln() - m.slow.max(1.0).ln()).abs();
-            let slow = SLOWER.into_iter().min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(1000.0);
+            let slow = self.choices(m).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(1000.0);
             // (nobody has to look for the button first)
             *self = View { page, at: 0.0, playing: true, slow, live: self.live };
         }
     }
 
+    /// What can be chosen for this piece. (Live it doesn't run, so that there everything is possible.)
+    fn choices(&self, m: &Motion) -> impl Iterator<Item = f32> + use<> {
+        // (half of the piece is on the curves at the start already, see `window`)
+        let (live, seconds) = (self.live, m.seconds() / 2.0);
+        SLOWER.into_iter().filter(move |&s| live || seconds * s as f64 >= ROUND)
+    }
+
     /// The seconds that the curves show.
     fn window(&self, m: &Motion) -> f64 {
-        (CROSSING / self.slow as f64).min(m.seconds())
+        // If they showed the whole piece there would be nothing left to run through: it would stand still.
+        (CROSSING / self.slow as f64).min(if self.live { m.seconds() } else { m.seconds() / 2.0 })
+    }
+
+    /// Lets `dt` seconds pass, between the first and the last place for the middle of the curves.
+    fn run(&mut self, dt: f64, half: f64, end: f64) {
+        self.at += dt / self.slow as f64;
+        if self.at > end {
+            self.at = half;
+        }
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, page: &'static str, title: &str, m: &Motion) {
@@ -53,10 +74,7 @@ impl View {
             self.at = steady(m, end.min(m.seconds() * 0.7)).clamp(half, end);
         } else if self.playing {
             // (a slow computer must not jump)
-            self.at += ui.input(|i| i.stable_dt.min(0.1)) as f64 / self.slow as f64;
-            if self.at > end {
-                self.at = half;
-            }
+            self.run(ui.input(|i| i.stable_dt.min(0.1)) as f64, half, end);
             ui.ctx().request_repaint();
         }
         self.at = self.at.clamp(half, end);
@@ -85,17 +103,19 @@ impl View {
                 }
             }
             ui.label("Slowed down");
-            egui::ComboBox::from_id_salt("microscope-slower").width(90.0).selected_text(times(self.slow)).show_ui(ui, |ui| {
-                for s in SLOWER {
+            egui::ComboBox::from_id_salt("microscope-slower").width(120.0).selected_text(times(self.slow)).show_ui(ui, |ui| {
+                for s in self.choices(m) {
                     ui.selectable_value(&mut self.slow, s, times(s));
                 }
             });
             if !self.live {
-                let mut at = self.at;
+                let (per_second, unit) = unit_of(m.seconds());
+                let mut at = self.at * per_second;
                 ui.spacing_mut().slider_width = (ui.available_size_before_wrap().x - 100.0).max(80.0);
-                let slider = egui::Slider::new(&mut at, half..=end.max(half + 1e-9)).custom_formatter(|v, _| format!("{v:.5} s"));
+                // (not `fixed_decimals`: it rounds the value itself, which then counts as a change and pauses)
+                let slider = egui::Slider::new(&mut at, half * per_second..=end * per_second).custom_formatter(|v, _| format!("{v:.2} {unit}"));
                 if ui.add(slider).changed() {
-                    (self.at, self.playing) = (at, false);
+                    (self.at, self.playing) = (at / per_second, false);
                 }
             }
         });
@@ -108,7 +128,20 @@ fn times(s: f32) -> String {
     }
     // 10 000 with a gap, as elsewhere in the texts
     let n = s as u32;
-    if n >= 10_000 { format!("{} {:03} times", n / 1000, n % 1000) } else { format!("{n} times") }
+    match n {
+        0..10_000 => format!("{n} times"),
+        10_000..1_000_000 => format!("{} {:03} times", n / 1000, n % 1000),
+        _ => format!("{} {:03} {:03} times", n / 1_000_000, n / 1000 % 1000, n % 1000),
+    }
+}
+
+/// How many of a handy unit are in a second, for something that lasts this many seconds.
+fn unit_of(seconds: f64) -> (f64, &'static str) {
+    match seconds {
+        s if s < 1e-4 => (1e6, "µs"),
+        s if s < 0.1 => (1e3, "ms"),
+        _ => (1.0, "s"),
+    }
 }
 
 /// The last moment before `end` where the first curve rises through its middle.
@@ -195,7 +228,8 @@ fn curves(pt: &egui::Painter, r: Rect, m: &Motion, at: f64, window: f64) {
         }
     }
     pt.vline(x_of(at), r.top()..=r.bottom() - 14.0, Stroke::new(1.0, TEXT.gamma_multiply(0.6)));
-    let shown = if window < 0.1 { format!("{} ms", number(window as f32 * 1e3)) } else { format!("{} s", number(window as f32)) };
+    let (per_second, unit) = unit_of(window);
+    let shown = format!("{} {unit}", number((window * per_second) as f32));
     pt.text(r.center_bottom() + vec2(0.0, 4.0), Align2::CENTER_BOTTOM, format!("these curves show {shown}"), FontId::proportional(11.0), TEXT);
 }
 
@@ -249,6 +283,41 @@ mod tests {
         // no further than the end
         assert!((arrow_at(&m, 9.0) - m.arrow[999]).norm() < 1e-5);
         assert!((value_at(&m.curves[0], 1.0, 0.101) - (5.05f32).sin()).abs() < 0.01);
+    }
+
+    /// Every example with an arrow moves from the start, and with every speed that can be chosen.
+    #[test]
+    fn every_example_moves() {
+        let mut seen = 0;
+        for e in crate::explain::EXAMPLES {
+            let Some(story) = e.make.and_then(|make| make()) else { continue };
+            for p in &story.pages {
+                let [crate::explain::Picture { what: crate::explain::Drawn::Motion(m), .. }] = &p.pictures[..] else { continue };
+                let mut v = View::default();
+                v.follow(p.title, m);
+                assert!(v.playing);
+                let asked = m.slow / v.slow;
+                assert!((0.5..2.0).contains(&asked), "{}: {} times instead of {}", e.name, v.slow, m.slow);
+                for slow in v.choices(m).collect::<Vec<_>>() {
+                    v.slow = slow;
+                    let half = v.window(m) / 2.0;
+                    let end = m.seconds() - half;
+                    v.at = half;
+                    // half a second
+                    (0..30).for_each(|_| v.run(1.0 / 60.0, half, end));
+                    let share = (v.at - half) / v.window(m);
+                    assert!(share > 0.05, "{}, {}: moves {share} at {slow}", e.name, p.title);
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 10, "{seen}");
+    }
+
+    #[test]
+    fn units() {
+        assert_eq!([1.0, 300.0, 10_000.0, 3_000_000.0].map(times), ["not at all", "300 times", "10 000 times", "3 000 000 times"]);
+        assert_eq!([1.7e-5, 0.01, 2.0].map(|s| unit_of(s).1), ["µs", "ms", "s"]);
     }
 
     /// Live pictures stand still: they start where the sound rises through zero.
