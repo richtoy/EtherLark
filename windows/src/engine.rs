@@ -763,7 +763,12 @@ impl Worker {
             }
             let mut st = self.status.lock();
             st.recording = None;
-            st.recording_finished = Some(r.info.clone());
+            if r.info.bytes == 0 {
+                // the mode takes no part in recording just now, or the squelch never opened
+                st.recording_error = Some(format!("Nothing was recorded. The file is empty: {}", r.info.path));
+            } else {
+                st.recording_finished = Some(r.info);
+            }
         }
     }
 
@@ -828,6 +833,8 @@ impl Worker {
 
         // ---- SA mode: the analyser makes its own spectra and drives the tuning
         if self.demod_params.mode == Mode::Sa {
+            // it hops all over the span: no use in a recording, so one that runs ends here
+            self.finish_recording();
             if let Some(sp) = self.sa_params.clone() {
                 self.process_sa(&blk, center, rate, sp);
             }
@@ -1706,6 +1713,14 @@ mod failure_tests {
         let whole = |s: &mut Status| s.frames.drain(..).any(|f| f.complete && f.rate > 700e6);
         wait("sweep", 60, &whole);
         wait("sweep", 60, &whole);
+        e.send(Cmd::Demod(DemodParams {
+            mode: Mode::Off,
+            width: 10_000,
+            channel_freq: 0,
+            stereo: false,
+            deemphasis_us: 50.0,
+            rds: false,
+        }));
         e.send(record(out.to_string_lossy().into_owned()));
         std::thread::sleep(Duration::from_secs(2));
         let t0 = Instant::now();
@@ -1730,6 +1745,34 @@ mod failure_tests {
     #[ignore]
     fn radio_rtlsdr() {
         radio(SourceKind::RtlSdr, 2_400_000, None);
+    }
+
+    /// The analyzer doesn't record: a running recording ends when it takes over, and is told of. One
+    /// that got nothing isn't called saved.
+    #[test]
+    fn the_analyzer_ends_a_recording() {
+        let (mut w, status) = worker();
+        let out = std::env::temp_dir().join(format!("etherlark-{}-analyzer.cu8", std::process::id()));
+        let path = out.to_string_lossy().into_owned();
+        let blk = || IqBlock {
+            samples: vec![C32::new(0.0, 0.0); 5_000],
+            raw: vec![127; 10_000],
+            frequency: 0,
+            rate: 2_000_000,
+            jumped: false,
+            lost: false,
+        };
+        w.handle(record(path.clone()));
+        w.process(blk());
+        w.demod_params.mode = Mode::Sa;
+        w.process(blk());
+        assert_eq!(status.lock().recording_finished.take().expect("finished").bytes, 10_000);
+        assert!(status.lock().recording_error.is_none());
+        w.handle(record(path));
+        w.process(blk());
+        assert!(status.lock().recording_error.take().is_some_and(|e| e.starts_with("Nothing was recorded")));
+        assert!(status.lock().recording_finished.is_none());
+        let _ = std::fs::remove_file(out);
     }
 
     /// A radio that refuses everything above 2 GHz.

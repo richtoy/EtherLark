@@ -1942,6 +1942,10 @@ impl RfaApp {
             self.toast("Start the source first.");
             return;
         }
+        if self.s.mode == Mode::Sa {
+            self.toast("The spectrum analyzer can't record. Choose another mode first.");
+            return;
+        }
         let dir = if self.s.record_dir.is_empty() {
             crate::folders::default_recordings_dir()
         } else {
