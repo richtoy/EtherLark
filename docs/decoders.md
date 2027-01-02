@@ -23,7 +23,7 @@ extension, no account and no internet connection, and they only receive.
 | [Remote controls](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#remote-controls) | Type, button and code of remotes for gates, blinds, sockets and more, mostly at 433 MHz | RTL-SDR, HackRF | | yes |
 | [Weather stations and tyre sensors](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#weather-stations-and-tyre-sensors) | Temperature, humidity, wind, rain and more from weather sensors, and the pressure of tyres, at 433, 868 and 315 MHz | RTL-SDR, HackRF | | yes |
 | [Smart home radio (Z-Wave, Tado)](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#smart-home-radio-at-868-mhz) | Which devices talk at 868 MHz, when and to whom; not what they say | RTL-SDR, HackRF | | yes |
-| [Zigbee (Philips Hue) and Thread](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-mode-philips-hue-hackrf) | Networks, lamps, switches and sensors at 2.4 GHz: which talk, when and to whom; not what they say | HackRF | | yes |
+| [Zigbee (Philips Hue) and Thread](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-and-philips-hue-hackrf) | Networks, lamps, switches and sensors at 2.4 GHz: which talk, when and to whom; not what they say | HackRF | | yes |
 | [Remotes, sensors and smart home together](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#ism-mode-remotes-sensors-and-smart-home) | Everything at 433 or 868 MHz in one table; hide what you don't want to see | RTL-SDR, HackRF | | yes |
 | [Slow signals](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#slow-mode-very-slow-signals) | Fine waterfall, phase, frequency and [eye patterns](./advanced.md#eye-patterns) of signals with symbols of a second to minutes; no decoding | RTL-SDR, HackRF, web receiver | | yes |
 | [Spectrum analyser](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#sa-mode-spectrum-analyser) | Wide sweeps, markers, traces, limit lines | RTL-SDR, HackRF | | yes |
@@ -49,7 +49,7 @@ the phone, build Etherlark: see
 [Building from Source](https://github.com/richtoy/Etherlark#building-from-source).
 Other digital modes on the phone (RTTY, FT8, ADS-B, POCSAG, LoRa and so on)
 belong to the author's own Digital Extension on Google Play, which does not work
-with this fork. The aircraft, ship, weather balloon, pager, and ISM (remotes, sensors, smart home) modes of the Windows app are separate
+with this fork. The aircraft, ship, weather balloon, pager, and ISM (remotes, sensors, smart home, Zigbee) modes of the Windows app are separate
 work and contain nothing from that extension.
 
 ---

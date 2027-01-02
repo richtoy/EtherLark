@@ -12,13 +12,21 @@ use crate::app::RfaApp;
 use crate::engine::Cmd;
 use crate::home::{Class, Device, Packet};
 use crate::ism::{BANDS, Group, Id, IsmStatus, Item, Row, devices, has_smart_home, messages, reaches, switches};
-use crate::settings::{HiddenDevice, IsmFilter, SourceKind};
+use crate::settings::{HiddenDevice, IsmFilter, Mode, SourceKind};
 use eframe::egui::{self, Color32, RichText};
 
 const GOOD: Color32 = Color32::from_rgb(46, 157, 87);
 const WARN: Color32 = Color32::from_rgb(208, 138, 0);
 /// Rows laid out at most; the rest is found with the search box and the filters.
 const SHOWN: usize = 150;
+
+/// What the user can choose in the row of bands.
+#[derive(Clone, Copy)]
+pub(super) enum Band {
+    /// middle, Hz
+    Mhz(u64),
+    Zigbee,
+}
 
 fn color(g: Group) -> Color32 {
     match g {
@@ -153,16 +161,9 @@ impl RfaApp {
             ui.label(RichText::new("Everything in one band").size(18.0).strong());
             ui.label(RichText::new(format!("{:.3} MHz ± 1 MHz", freq as f64 / 1e6)).weak());
         });
-        let mut tune = None;
+        let mut go = None;
         ui.horizontal_wrapped(|ui| {
-            for (name, f, about) in BANDS {
-                let button = egui::Button::selectable(f == freq, name);
-                let there = reaches(self.s.source.kind, f);
-                if ui.add_enabled(there, button).on_hover_text(format!("{:.2} MHz: {about}. The list starts again.", f as f64 / 1e6)).on_disabled_hover_text(format!("{about}: needs a HackRF")).clicked() {
-                    tune = Some(f);
-                }
-            }
-            ui.label(RichText::new("MHz").weak().small());
+            go = self.ism_bands(ui);
             if self.s.source.kind == SourceKind::HackRf {
                 ui.separator();
                 let src = &mut self.s.source;
@@ -232,8 +233,34 @@ impl RfaApp {
             self.ism_table(ui, s, by_device);
         }
         self.ism = taken;
-        if let Some(f) = tune {
-            self.set_ism_band(f);
+        self.go_to_ism(go);
+    }
+
+    /// The buttons of the bands, the same above the table and above the Zigbee panel. Some: the one that was clicked.
+    /// The caller passes it to `go_to_ism` once it is done with drawing.
+    pub(super) fn ism_bands(&self, ui: &mut egui::Ui) -> Option<Band> {
+        let (kind, zigbee) = (self.s.source.kind, self.s.mode == Mode::Zigbee);
+        let mut go = None;
+        for (name, f, about) in BANDS {
+            let button = egui::Button::selectable(!zigbee && f == self.s.ism.freq, name);
+            if ui.add_enabled(reaches(kind, f), button).on_hover_text(format!("{:.2} MHz: {about}. The list starts again.", f as f64 / 1e6)).on_disabled_hover_text(format!("{about}: needs a HackRF")).clicked() {
+                go = Some(Band::Mhz(f));
+            }
+        }
+        ui.label(RichText::new("MHz").weak().small());
+        let about = "Philips Hue and other Zigbee smart homes, and Thread, at 2.4 GHz: who talks to whom";
+        let button = egui::Button::selectable(zigbee, "Zigbee");
+        if ui.add_enabled(crate::zigbee::reaches(kind) || zigbee, button).on_hover_text(format!("{about}. The lists start again.")).on_disabled_hover_text(format!("{about}. Needs a HackRF.")).clicked() {
+            go = Some(Band::Zigbee);
+        }
+        go
+    }
+
+    pub(super) fn go_to_ism(&mut self, band: Option<Band>) {
+        match band {
+            Some(Band::Mhz(f)) => self.open_ism_band(f),
+            Some(Band::Zigbee) => self.set_mode(Mode::Zigbee),
+            None => {}
         }
     }
 

@@ -97,9 +97,9 @@ pub enum Cmd {
     AdsbHome(Option<(f64, f64)>),
     /// SLOW mode settings.
     Slow(crate::slow::SlowConfig),
-    /// ZIGBEE mode: channel, and how long to stay when taking all in turn.
+    /// Zigbee band of ISM: channel, and how long to stay when taking all in turn.
     Zigbee(u8, Duration),
-    /// ADS-B / AIS / PAGER / ISM / ZIGBEE / BALLOON / SLOW: forget everything received.
+    /// ADS-B / AIS / PAGER / ISM (with Zigbee) / BALLOON / SLOW: forget everything received.
     DecoderReset,
 }
 
@@ -197,7 +197,7 @@ pub struct Status {
     pub balloon: Option<crate::sonde::SondeStatus>,
     /// ISM mode: what the three decoders heard
     pub ism: Option<crate::ism::IsmStatus>,
-    /// ZIGBEE mode: networks, devices and packets
+    /// Zigbee band of ISM: networks, devices and packets
     pub zigbee: Option<crate::zigbee::ZigbeeStatus>,
     /// SLOW mode: waterfall, line and phase
     pub slow: Option<crate::slow::SlowStatus>,
@@ -300,7 +300,7 @@ struct Worker {
     ais: Option<crate::ais::Receiver>,
     pager: Option<crate::pager::Receiver>,
     ism: Option<crate::ism::Receiver>,
-    /// ZIGBEE decoder; its channel and the time for each step; steps done, and when the present one began
+    /// Zigbee decoder; its channel and the time for each step; steps done, and when the present one began
     zigbee: Option<crate::zigbee::Receiver>,
     zb_channel: (u8, Duration),
     zb_step: usize,

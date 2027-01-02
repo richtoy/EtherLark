@@ -42,7 +42,8 @@ pub enum Mode {
     /// were modes of their own, and are still in older settings and bookmarks
     #[serde(alias = "Remote", alias = "Sensor", alias = "Home")]
     Ism,
-    /// Zigbee (Philips Hue and others) and Thread at 2.4 GHz (HackRF, 20 MS/s)
+    /// The Zigbee band of the ISM tab: Zigbee (Philips Hue and others) and Thread at 2.4 GHz. To the user it is part
+    /// of ISM; here it is a mode of its own, as it needs another rate (HackRF, 20 MS/s), decoder and gains
     Zigbee,
     /// Weather balloons (radiosondes), 400 to 406 MHz
     Balloon,
@@ -51,7 +52,8 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 20] = [
+    /// Those with a button. `Zigbee` has none: it is chosen among the bands of ISM.
+    pub const ALL: [Mode; 19] = [
         Mode::Off,
         Mode::Am,
         Mode::Nfm,
@@ -69,10 +71,13 @@ impl Mode {
         Mode::Ais,
         Mode::Pager,
         Mode::Ism,
-        Mode::Zigbee,
         Mode::Balloon,
         Mode::Slow,
     ];
+    /// The mode whose button is lit.
+    pub fn button(self) -> Mode {
+        if self == Mode::Zigbee { Mode::Ism } else { self }
+    }
     /// Fits in the 12 to 36 kHz that a web receiver sends.
     pub fn narrow(self) -> bool {
         matches!(self, Mode::Off | Mode::Am | Mode::Nfm | Mode::Lsb | Mode::Usb | Mode::Cw | Mode::Slow)
@@ -104,7 +109,7 @@ impl Mode {
             Mode::Ais => "AIS",
             Mode::Pager => "PAGER",
             Mode::Ism => "ISM",
-            Mode::Zigbee => "ZIGBEE",
+            Mode::Zigbee => "ISM Zigbee",
             Mode::Balloon => "BALLOON",
             Mode::Slow => "SLOW",
         }
@@ -135,7 +140,7 @@ impl Mode {
             Mode::Adsb => "Aircraft on 1090 MHz: position, altitude, speed, callsign (ADS-B and Mode S)",
             Mode::Ais => "Ships on 162 MHz: position, speed, name, destination (AIS)",
             Mode::Pager => "Pager messages: FLEX (Dutch P2000) and POCSAG",
-            Mode::Ism => "Remotes, weather and tyre sensors, and smart home: everything at 433 or 868 MHz in one table, with filters",
+            Mode::Ism => "Remotes, weather and tyre sensors, and smart home: everything at 433 or 868 MHz in one table, with filters. Also Zigbee, such as Philips Hue, at 2.4 GHz (HackRF)",
             Mode::Zigbee => "Philips Hue and other Zigbee smart homes, and Thread: who talks to whom at 2.4 GHz (HackRF)",
             Mode::Balloon => "Weather balloons at 400 to 406 MHz: position, height, temperature, humidity and wind, with a map",
             Mode::Slow => "Very slow signals, 1 baud and less: fine waterfall, phase and frequency over time, drift tracking",
@@ -708,6 +713,8 @@ pub struct IsmConfig {
     pub per_device: bool,
     /// the smart home devices with their time line and counters, instead of the table
     pub smart_home: bool,
+    /// the Zigbee band was the last one used: the ISM button goes back to it
+    pub zigbee: bool,
     pub filter: IsmFilter,
     pub gains: Gains,
     /// the source before entering the mode (rate, frequency, gains), put back on leaving
@@ -721,6 +728,7 @@ impl Default for IsmConfig {
             cover: false,
             per_device: true,
             smart_home: false,
+            zigbee: false,
             filter: IsmFilter::default(),
             gains: Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 297, amp: false, lna: 24, vga: 24 },
             restore: None,
@@ -728,7 +736,7 @@ impl Default for IsmConfig {
     }
 }
 
-/// Settings for the ZIGBEE mode, with its own gains.
+/// Settings for the Zigbee band of ISM, with its own gains. Whether numbers are covered is in `IsmConfig`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ZigbeeConfig {
@@ -736,8 +744,6 @@ pub struct ZigbeeConfig {
     pub channel: u8,
     /// how long to stay on four channels when taking all in turn
     pub dwell_ms: u32,
-    /// show blocks instead of addresses
-    pub cover: bool,
     /// kinds of packets in the list
     pub confirmations: bool,
     pub upkeep: bool,
@@ -753,7 +759,6 @@ impl Default for ZigbeeConfig {
         Self {
             channel: crate::zigbee::ALL,
             dwell_ms: 2000,
-            cover: false,
             confirmations: false,
             upkeep: true,
             names: Default::default(),
@@ -1220,11 +1225,11 @@ impl Settings {
         Some((s, false))
     }
 
-    /// Takes over what matters from a file with the REMOTE, SENSOR and HOME modes, which are now one: ISM. Their
-    /// sections are gone after the next save.
+    /// Takes over what matters from a file with the REMOTE, SENSOR, HOME and ZIGBEE modes, which are now one: ISM.
+    /// What only they had is gone after the next save.
     fn from_old_modes(&mut self, file: &Value) {
         // who covered numbers in one of them doesn't want to see them here
-        self.ism.cover |= ["remote", "sensor", "home"].iter().any(|k| file[*k]["cover"] == true);
+        self.ism.cover |= ["remote", "sensor", "home", "zigbee"].iter().any(|k| file[*k]["cover"] == true);
         // closed in one of them: go on in the same band
         self.ism.freq = match file["mode"].as_str() {
             Some("Remote") => file["remote"]["freq"].as_u64(),
@@ -1317,6 +1322,16 @@ mod tests {
             let again = Settings::read(&serde_json::to_string(&s).unwrap());
             assert_eq!(again, Some((s, true)));
         }
+
+        // ZIGBEE is now a band of ISM, and "Cover numbers" is the same for all bands
+        let mut z = serde_json::to_value(Settings::default()).unwrap();
+        z["mode"] = "Zigbee".into();
+        z["zigbee"]["cover"] = true.into();
+        z["zigbee"]["channel"] = 15.into();
+        let (s, complete) = Settings::read(&z.to_string()).unwrap();
+        assert!(complete && s.ism.cover);
+        assert_eq!((s.mode, s.mode.button(), s.zigbee.channel), (Mode::Zigbee, Mode::Ism, 15));
+        assert_eq!(Settings::read(&serde_json::to_string(&s).unwrap()), Some((s, true)));
 
         // closed in HOME, with its gains: back to those from before
         let old = Gains { rtl_agc: false, rtl_manual: true, rtl_gain: 77, amp: true, lna: 8, vga: 10 };

@@ -329,12 +329,12 @@ impl RfaApp {
     fn demod_tab(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Mode").strong());
         for m in Mode::ALL {
-            let sel = self.s.mode == m;
+            let sel = self.s.mode.button() == m;
             if ui
                 .selectable_label(sel, format!("{}  ·  {}", m.name(), m.description()))
                 .clicked()
             {
-                self.set_mode(m);
+                self.press_mode(m);
             }
         }
         ui.separator();
