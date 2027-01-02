@@ -46,7 +46,7 @@ that appear in several places.
 found to check it for stereo and RDS. This takes a few minutes, and the screen
 stays on meanwhile. It needs a live SDR, not a recording.
 
-[![FM stations in the Windows app after a scan: 33 stations, 16 with RDS](assets/rfa-fm-stations.jpg)](assets/rfa-fm-stations.jpg)
+[![FM stations in the Windows app after a scan: 20 stations, 9 with RDS](assets/rfa-fm-stations.jpg)](assets/rfa-fm-stations.jpg)
 
 *The list after a scan, here in the Windows app.*
 

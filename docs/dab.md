@@ -69,9 +69,9 @@ poor reception.
 transmitters send the same ensemble on the same frequency. This needs a good
 signal and takes a while.
 
-[![DAB+ details, Signal page: four short arcs in the constellation and one transmitter](assets/rfa-dab-signal.jpg)](assets/rfa-dab-signal.jpg)
+[![DAB+ details, Signal page: four separate arcs in the constellation and two transmitters](assets/rfa-dab-signal.jpg)](assets/rfa-dab-signal.jpg)
 
-*Good reception, in the Windows app: four short, separate arcs, and every value at 100 %.*
+*Good reception, in the Windows app: four separate arcs, and every value at 100 %.*
 
 ---
 
