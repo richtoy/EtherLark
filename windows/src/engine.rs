@@ -1628,6 +1628,109 @@ mod failure_tests {
         let _ = std::fs::remove_file(out);
     }
 
+    /// Runs `f` and fails when it takes longer than `limit`, instead of waiting with it for ever.
+    fn within<T: Send + 'static>(what: &str, limit: u64, f: impl FnOnce() -> T + Send + 'static) -> T {
+        let (tx, rx) = bounded(1);
+        let t0 = Instant::now();
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+        });
+        let r = rx.recv_timeout(Duration::from_secs(limit)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        println!("{what}: {:.2} s", t0.elapsed().as_secs_f64());
+        r
+    }
+
+    /// Needs the radio: retunes and stops while nobody takes the blocks, which froze versions up to
+    /// 1.0.1, then a refused frequency, a sweep, and a recording that the closing app must keep. It
+    /// only receives, and the antenna doesn't matter.
+    fn radio(kind: SourceKind, rate: u32, refused: Option<u64>) {
+        let cfg = SourceConfig { kind, sample_rate: rate, frequency: 100_000_000, ..Default::default() };
+        let c = cfg.clone();
+        within("retune and stop with a full channel", 20, move || {
+            let mut s = source::open(&c).expect("a radio that no other program uses");
+            println!("{}, warning: {:?}", s.description(), s.warning());
+            let (tx, rx) = bounded(4);
+            s.start(tx).unwrap();
+            std::thread::sleep(Duration::from_secs(1));
+            assert!(rx.is_full(), "no samples");
+            for k in 1..=10 {
+                s.apply(&SourceConfig { frequency: 100_000_000 + k * 10_000_000, ..c.clone() }).unwrap();
+            }
+            while rx.try_recv().is_ok() {}
+            let b = rx.recv_timeout(Duration::from_secs(2)).expect("samples after the retunes");
+            assert!(b.lost || rx.recv_timeout(Duration::from_secs(2)).unwrap().lost, "the gap is not marked");
+            std::thread::sleep(Duration::from_secs(1));
+            s.stop();
+        });
+
+        let e = Engine::spawn(AudioShared::new(), || {});
+        let wait = |what: &str, secs: u64, ok: &dyn Fn(&mut Status) -> bool| {
+            let t0 = Instant::now();
+            while !ok(&mut e.status.lock()) {
+                assert!(t0.elapsed() < Duration::from_secs(secs), "{what}: {:?}", e.status.lock().error);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            println!("{what}: {:.2} s", t0.elapsed().as_secs_f64());
+        };
+        e.send(Cmd::Start(cfg.clone()));
+        wait("frames", 8, &|s| !s.frames.is_empty());
+        if let Some(frequency) = refused {
+            e.send(Cmd::Source(SourceConfig { frequency, ..cfg.clone() }));
+            wait("refusal", 5, &|s| s.error.take().inspect(|e| println!("{e}")).is_some_and(|e| e.contains("frequency")));
+            e.send(Cmd::Source(cfg.clone()));
+            e.status.lock().frames.clear();
+            wait("frames again", 5, &|s| !s.frames.is_empty() && s.error.is_none());
+        }
+        let out = std::env::temp_dir().join(format!("etherlark-{}-radio.iq", std::process::id()));
+        e.send(record(out.to_string_lossy().into_owned()));
+        std::thread::sleep(Duration::from_secs(2));
+        e.send(Cmd::StopRecording);
+        wait("recording saved", 5, &|s| s.recording_finished.take().is_some_and(|r| r.seconds > 1.0));
+        e.send(Cmd::Demod(DemodParams {
+            mode: Mode::Sa,
+            width: 10_000,
+            channel_freq: 0,
+            stereo: false,
+            deemphasis_us: 50.0,
+            rds: false,
+        }));
+        e.send(Cmd::Analyzer(crate::sa::SaParams {
+            center: 500e6,
+            span: 800e6,
+            rbw: 100e3,
+            avg: 1,
+            dc_notch: true,
+            zs_time: 0.01,
+            zs_trigger: None,
+        }));
+        let whole = |s: &mut Status| s.frames.drain(..).any(|f| f.complete && f.rate > 700e6);
+        wait("sweep", 60, &whole);
+        wait("sweep", 60, &whole);
+        e.send(record(out.to_string_lossy().into_owned()));
+        std::thread::sleep(Duration::from_secs(2));
+        let t0 = Instant::now();
+        assert!(e.close(Duration::from_secs(5)), "closing took too long");
+        println!("closed: {:.2} s, {} overflows", t0.elapsed().as_secs_f64(), e.status.lock().overflow_blocks);
+        let told = e.status.lock().recording_finished.take().expect("finished").bytes;
+        assert!(told > 0 && std::fs::metadata(&out).unwrap().len() == told);
+        let _ = std::fs::remove_file(out);
+        // and everything is free again
+        within("open again", 10, move || source::open(&cfg).map(|_| ()).unwrap());
+    }
+
+    ///     cargo test --release radio_ -- --ignored --nocapture --test-threads 1
+    #[test]
+    #[ignore]
+    fn radio_hackrf() {
+        radio(SourceKind::HackRf, 20_000_000, Some(8_000_000_000));
+    }
+
+    #[test]
+    #[ignore]
+    fn radio_rtlsdr() {
+        radio(SourceKind::RtlSdr, 2_400_000, None);
+    }
+
     /// A radio that refuses everything above 2 GHz.
     struct Picky(Arc<Mutex<u64>>);
     impl Source for Picky {
