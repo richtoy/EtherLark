@@ -242,7 +242,7 @@ CPU core.
 
 </details>
 
-[![WIFI mode on 5 GHz channel 100](docs/rfa-wifi-5ghz.jpg)](docs/rfa-wifi-5ghz.jpg)
+[![WIFI mode on 5 GHz channel 36](docs/rfa-wifi-5ghz.jpg)](docs/rfa-wifi-5ghz.jpg)
 
 Tested live (network names and addresses covered above):
 - 2.4 GHz, original antenna, LNA 16 dB, VGA 30 dB: the home router's 802.11b beacons with WPA2 and a
@@ -373,7 +373,7 @@ some device is trying to reach the one with this address. Question marks in an a
 bytes that are not known: names and the rest of the address are never
 sent in the clear.
 
-[![Classic view: music from a phone to headphones, and an idle connection](docs/rfa-bt-classic.jpg)](docs/rfa-bt-classic.jpg)
+[![Classic view: music from a phone to headphones, and two idle connections](docs/rfa-bt-classic.jpg)](docs/rfa-bt-classic.jpg)
 
 **Logitech.** Unifying devices are not Bluetooth: they use one of 24 channels between 2405 and
 2474 MHz. The table shows the address, whether it is a mouse or a keyboard, the channel in MHz,
