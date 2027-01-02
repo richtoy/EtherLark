@@ -204,7 +204,8 @@ fn best_moment(x: &[C32], rate: f64, rep: &catv::ChannelReport, from: f64) -> f6
 }
 
 fn rhythm(x: &[C32], rate: f64, rep: &catv::ChannelReport) -> Page {
-    let (symbols, per) = (24, 40.0);
+    // (at three symbols a second it takes 40 seconds to run through)
+    let (symbols, per) = (120, 40.0);
     let from = x.len() as f64 / 2.0;
     let from = from + best_moment(x, rate, rep, from) - 0.5 * rate / rep.symbol_rate;
     let z = shaped(x, rate, rep, from, symbols, per);

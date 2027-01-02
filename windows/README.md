@@ -308,7 +308,8 @@ see the running signal at once (**Live**), in the others press **Freeze** again.
 | SLOW | A line in 300 Hz, its arrow in real time, and what a narrow filter is good for |
 
 **Moving arrows.** The drop-down list below the picture sets how much slower than in reality it
-moves. Pause it, step through it, or drag the slider to a moment.
+moves. Pause it, step through it, or drag the slider to a moment. Speeds at which one
+would only see flicker are left out of the list.
 
 **Wi-Fi recordings.** **Open a Wi-Fi recording…** lists every packet of a recording, made in the
 WIFI mode with one channel chosen (HackRF, 20 million samples a second).
