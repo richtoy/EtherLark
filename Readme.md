@@ -5,7 +5,46 @@ an RTL-SDR or HackRF: FM, digital radio, Wi-Fi, Bluetooth and more. It runs on
 **Windows** and **Android**, and shows the live spectrum and waterfall, plays
 and records signals, and decodes them.
 
+**No radio yet?** You can still look inside the signals. The
+[Microscope](windows/README.md#microscope-inside-a-signal) in the Windows app has built-in examples,
+from FM and DAB+ to Wi-Fi, aircraft and weather balloons, and takes each one apart step by step.
+Version 1.0.1 has only the Wi-Fi example. For the others, [build the app](windows/README.md#building)
+or wait for the next version.
+
 <p align="center"><a href="docs/assets/logo.png"><img src="docs/assets/logo.png" width="160" alt="The Etherlark icon: a lark climbing over a rising spectrum"></a></p>
+
+## How It Started
+
+I retired four years ago, and wanted to see how far AI had come since then. So in November 2026 I
+forked [RF Analyzer](https://github.com/demantz/RFAnalyzer), an Android app by Dennis Mantz, and asked
+an AI assistant, [Claude](https://claude.com/claude-code), to add two things I missed: RDS and DAB+
+digital radio. Both were working on my phone within a day.
+
+Then I asked for a Windows app that did the same, and the rest came afterwards. I choose what to
+build, connect the radios and antennas, and test on the air. Claude writes the code. It has been quite
+an eye opener.
+
+I also asked other AI assistants to review the work. Mistral's Vibe suggested a list of corrections.
+Claude tested each one: some led to small improvements, and others turned out to be mistaken. ChatGPT
+read the documentation and the Wi-Fi and Bluetooth decoders. It found them well structured and well
+documented, and advised more tests with recorded signals. Microsoft Copilot stopped partway, but left
+41 findings. Claude checked them against the code: 23 were right, and 11 of those called for a change.
+
+| When | What happened |
+|---|---|
+| 25-26 November 2026 | The fork is made. FM stereo, RDS and DAB+ work on the phone, and the Windows app is started. |
+| 27-28 November | The Windows app receives the same stations. Both apps can scan for FM stations. |
+| 1-5 December | Windows gets test signals, a spectrum analyser, and the first Wi-Fi and Bluetooth decoding. |
+| 11-23 December | Cable TV, and better DAB+ reception. |
+| 24-26 December | Wi-Fi and Bluetooth improve and come to Android, with Logitech mice and keyboards. |
+| 27-28 December | The fork becomes Etherlark, with a guide in pictures. Aircraft, pagers and the Microscope are added, and version 1.0 for Windows is released. |
+| 30-31 December | Airband, remote controls, weather and tyre sensors, smart home radio and very slow signals. |
+| 1-2 January 2027 | The Microscope opens every mode. Ships, Zigbee and weather balloons are added, and the first live balloons are received. |
+
+*Richard*
+
+[How this fork was made](docs/how-it-was-made.md) estimates the time it took, and the work it would
+have been without AI.
 
 ## This Fork
 
@@ -53,9 +92,6 @@ encrypted packets.
 
 **The name** comes from "the ether", an old word for the airwaves, and from *The Lark Ascending* by
 Ralph Vaughan Williams.
-
-**Made with AI:** [how this fork was made](docs/how-it-was-made.md), with an estimate of the time it
-took and of the work it would have been without AI.
 
 <p align="center">
   <a href="docs/assets/how/overview.png"><img src="docs/assets/how/overview.png" width="560" alt="From the antenna through the SDR and its I/Q data to the spectrum, sound, text and lists on the screen"></a>
