@@ -1641,9 +1641,9 @@ mod failure_tests {
     }
 
     /// Needs the radio: retunes and stops while nobody takes the blocks, which froze versions up to
-    /// 1.0.1, then a refused frequency, a sweep, and a recording that the closing app must keep. It
+    /// 1.0.1, then a refused setting, a sweep, and a recording that the closing app must keep. It
     /// only receives, and the antenna doesn't matter.
-    fn radio(kind: SourceKind, rate: u32, refused: Option<u64>) {
+    fn radio(kind: SourceKind, rate: u32, refused: Option<SourceConfig>) {
         let cfg = SourceConfig { kind, sample_rate: rate, frequency: 100_000_000, ..Default::default() };
         let c = cfg.clone();
         within("retune and stop with a full channel", 20, move || {
@@ -1674,9 +1674,9 @@ mod failure_tests {
         };
         e.send(Cmd::Start(cfg.clone()));
         wait("frames", 8, &|s| !s.frames.is_empty());
-        if let Some(frequency) = refused {
-            e.send(Cmd::Source(SourceConfig { frequency, ..cfg.clone() }));
-            wait("refusal", 5, &|s| s.error.take().inspect(|e| println!("{e}")).is_some_and(|e| e.contains("frequency")));
+        if let Some(r) = refused {
+            e.send(Cmd::Source(SourceConfig { kind, sample_rate: rate, frequency: cfg.frequency, ..r }));
+            wait("refusal", 5, &|s| s.error.take().inspect(|e| println!("{e}")).is_some_and(|e| e.contains("did not accept")));
             e.send(Cmd::Source(cfg.clone()));
             e.status.lock().frames.clear();
             wait("frames again", 5, &|s| !s.frames.is_empty() && s.error.is_none());
@@ -1722,7 +1722,8 @@ mod failure_tests {
     #[test]
     #[ignore]
     fn radio_hackrf() {
-        radio(SourceKind::HackRf, 20_000_000, Some(8_000_000_000));
+        // 48 dB is more than libhackrf takes. The frequency is no test: some firmware accepts any.
+        radio(SourceKind::HackRf, 20_000_000, Some(SourceConfig { hackrf_lna: 48, ..Default::default() }));
     }
 
     #[test]
