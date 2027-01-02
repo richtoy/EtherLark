@@ -981,9 +981,9 @@ the balloon bursts, and the box falls down on a small parachute while it goes on
 4. Optional: tick **Antenna position** for the distance, and the direction and angle to look for it. It is
    the same position as in ADS-B mode, and stays on your PC.
 
-[![BALLOON mode with made-up balloons: the map, the table, and what one of them measured](../docs/assets/windows/rfa-balloon.jpg)](../docs/assets/windows/rfa-balloon.jpg)
+[![BALLOON mode with a real balloon: the map, the table, and what it measured](../docs/assets/windows/rfa-balloon.jpg)](../docs/assets/windows/rfa-balloon.jpg)
 
-*(The balloons in this picture are made up.)*
+*(An iMet-4 from Beauvechain in Belgium, received in the night of 2 January 2027 and played from the recordings.)*
 
 **When?** Most go up 45 to 75 minutes before 0 and 12 UTC and are in the air for two to three hours. Some stations do so
 only once a day, or a few times a week. A balloon sends with 0.1 W or less, but nothing stands in the way once it is high: at 10 km it can be heard over

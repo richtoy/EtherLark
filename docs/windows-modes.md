@@ -72,9 +72,9 @@ a map, with the height, temperature, humidity and wind.
 
 **Receiver:** RTL-SDR or HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#balloon-mode-weather-balloons)
 
-[![The map with made-up balloons, the table, and what one of them measured](assets/windows/rfa-balloon.jpg)](assets/windows/rfa-balloon.jpg)
+[![The map with a real balloon, the table, and what it measured](assets/windows/rfa-balloon.jpg)](assets/windows/rfa-balloon.jpg)
 
-*The balloons in this picture are made up.*
+*A balloon from Beauvechain in Belgium, received in the night of 2 January 2027.*
 
 ---
 
