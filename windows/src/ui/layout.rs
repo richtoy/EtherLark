@@ -97,6 +97,19 @@ fn height_factor(panel: f32) -> f32 {
 const ENLARGE: &str = "🗖";
 const BACK: &str = "🗗";
 
+/// Adds the symbols that Windows has only in Segoe UI Symbol, a font that egui never asks: 🗖 🗗 ⏴ ⏵.
+/// Without this they show as an empty box. The font holds these four and nothing else, so that all
+/// other symbols keep the look of the system. (From emoji-icon-font, MIT, (c) 2014 John Slegers:
+/// `pyftsubset emoji-icon-font.ttf --unicodes=1F5D6,1F5D7,23F4,23F5`)
+pub fn add_symbols(ctx: &egui::Context) {
+    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+    let font = egui::FontData::from_static(include_bytes!("../../assets/window-icons.ttf"));
+    let font = font.tweak(egui::FontTweak { scale: 0.9, ..Default::default() });
+    let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace];
+    let families = families.map(|family| InsertFontFamily { family, priority: FontPriority::Lowest }).into();
+    ctx.add_font(FontInsert { name: "window-icons".into(), data: font, families });
+}
+
 /// The button that enlarges something, or puts it back.
 fn enlarge_button(big: bool) -> egui::Button<'static> {
     egui::Button::new(RichText::new(if big { BACK } else { ENLARGE }).size(13.0)).small()
@@ -273,6 +286,25 @@ mod tests {
     /// laptop, and the smallest window on a large monitor.
     const WINDOWS: [[f32; 2]; 6] =
         [[2560.0, 1440.0], [1920.0, 1080.0], [1536.0, 864.0], [1280.0, 720.0], [1366.0, 768.0], [900.0, 600.0]];
+
+    /// A bare context has no system fonts, as Windows has none with these symbols.
+    #[test]
+    fn window_and_play_symbols_are_in_the_apps_own_font() {
+        let ctx = egui::Context::default();
+        let has = |ctx: &egui::Context, c| {
+            let mut found = false;
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                found = ui.fonts_mut(|f| f.has_glyph(&egui::FontId::proportional(13.0), c));
+            });
+            out.textures_delta.clear(); // (nothing is drawn here)
+            found
+        };
+        assert!(!has(&ctx, '🗖'));
+        add_symbols(&ctx);
+        for c in ENLARGE.chars().chain(BACK.chars()).chain(['⏴', '⏵']) {
+            assert!(has(&ctx, c), "{c}");
+        }
+    }
 
     #[test]
     fn scale_is_the_chosen_one_when_there_is_room() {

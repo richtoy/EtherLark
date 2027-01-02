@@ -237,6 +237,7 @@ pub fn icon() -> egui::IconData {
 
 impl RfaApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        crate::ui::layout::add_symbols(&cc.egui_ctx);
         // settings.json (written on every change) wins over eframe's store
         // Option chain: each step yields None on failure (no dir, no file, not JSON at all),
         // falling through to eframe's stored copy and finally to the defaults.
