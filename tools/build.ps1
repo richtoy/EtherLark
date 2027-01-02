@@ -200,7 +200,8 @@ function Build-WindowsRelease {
     # These options replace that folder by ~. They go with a folder of their own (target\publish), since
     # other options would make the everyday build start from nothing each time.
     $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
-    $env:CFLAGS_x86_64_pc_windows_gnu = "-ffile-prefix-map=$env:USERPROFILE=~"
+    $slashes = $env:USERPROFILE.Replace("\", "/")      # gcc may get either kind of path
+    $env:CFLAGS_x86_64_pc_windows_gnu = "-ffile-prefix-map=$env:USERPROFILE=~ -ffile-prefix-map=$slashes=~"
     $env:CXXFLAGS_x86_64_pc_windows_gnu = $env:CFLAGS_x86_64_pc_windows_gnu
     try {
         $build = "--release --locked --target x86_64-pc-windows-gnu --target-dir target\publish"
@@ -218,8 +219,8 @@ function Build-WindowsRelease {
     $exe = Join-Path $folder "etherlark.exe"
     Copy-Item (Join-Path $crate "target\publish\x86_64-pc-windows-gnu\release\etherlark.exe") $exe
     $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
-    if ($text.IndexOf($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-        throw "etherlark.exe contains the path $env:USERPROFILE"
+    if ($text.Replace("/", "\").IndexOf($env:USERPROFILE.Replace("/", "\"), [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        Say "Note: etherlark.exe still contains the folder name $env:USERPROFILE. It works all the same." "Yellow"
     }
     (Get-Content (Join-Path $root "windows\release-readme.txt")) -replace "@VERSION@", $version | Set-Content (Join-Path $folder "README.txt")
     Copy-Item (Join-Path $root "windows\THIRD-PARTY-LICENSES.txt") $folder

@@ -31,9 +31,7 @@ below, and each section links to the full description on GitHub.
 | [Microscope](#microscope) | Any signal, step by step |
 
 The Windows app can be
-[downloaded](https://github.com/richtoy/Etherlark/releases/latest). The newest modes
-may not be in the download yet: the
-[Windows guide](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#running) lists which.
+[downloaded](https://github.com/richtoy/Etherlark/releases/latest).
 
 ---
 
