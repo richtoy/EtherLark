@@ -32,8 +32,8 @@ android {
         targetSdk = 37
         // Etherlark counts its own versions. Android only installs an update whose versionCode is not
         // lower, so it goes up by one with each release (it started above RF Analyzer 2.3.2's 20304).
-        versionCode = 20305
-        versionName = "1.0"
+        versionCode = 20306
+        versionName = "1.1"
         // The RF Analyzer release that was last merged; adjust it with each merge from upstream.
         buildConfigField("String", "UPSTREAM_VERSION", "\"2.3.2\"")
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")

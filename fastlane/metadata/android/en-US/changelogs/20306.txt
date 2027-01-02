@@ -1,0 +1,6 @@
+Etherlark 1.1
+- DAB+: a scan keeps the ensembles that it misses this time
+- Wi-Fi: reads more weak packets; the tables start afresh when you change the band
+- AM: steadier volume
+- Manual: antennas for each kind of signal, how it all works in pictures, and the modes of the Windows app
+- Wi-Fi and Bluetooth: devices leave the lists after an hour of silence

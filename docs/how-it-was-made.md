@@ -10,10 +10,10 @@ in. Claude wrote the code and the documentation, and the
 draw its diagrams. The work started on 25 November
 2026, from Dennis Mantz's finished open source app.
 
-| Up to 1 January 2027 | Estimate | Likely range |
+| Up to 2 January 2027 | Estimate | Likely range |
 |---|---|---|
-| Richard's own time | **about 8 man-days** | 5 to 11 |
-| The same work by one experienced engineer without AI | **about 560 man-days** | 450 to 680 |
+| Richard's own time | **about 9 man-days** | 6 to 12 |
+| The same work by one experienced engineer without AI | **about 650 man-days** | 510 to 780 |
 
 A man-day is 8 hours. Both figures are estimates, not records, and the rest of
 this page shows where they come from.
@@ -30,18 +30,18 @@ the figure up to the afternoon of 31 December, about 7½ man-days, sounds right.
 |---|---|---|
 | 25 to 29 November and 11 to 27 December, 15:00 | Times of about 300 messages | about 33 |
 | 1 to 5 December | Times of code changes only, because no messages were available | about 13 |
-| 27 December, 15:00, to the night of 1 January | Mostly times of code changes, and of the first message about each new subject | about 18 |
-| **Together** | | **about 64** |
+| 27 December, 15:00, to 2 January | Mostly times of code changes, and of the first message about each new subject | about 26 |
+| **Together** | | **about 72** |
 
 - **Counting messages:** messages up to 30 minutes apart count as one stretch of
   work, and each stretch gets 10 minutes extra for reading and trying things.
 - **Counting code changes:** the changes of 1 to 5 December span about 16
   hours. Four fifths of that is counted, roughly what the other days showed.
   The days from 27 December were counted the same way: changes up to an hour
-  apart count as one stretch, and together the stretches span about 22 hours.
-- **The range:** a 15 minute limit and half of the spans give about 41 hours. A
-  60 minute limit and the whole spans with some preparation give about 88.
-- **Spread:** work happened on 19 days within a period of 38 days. Some
+  apart count as one stretch, and together the stretches span about 32 hours.
+- **The range:** a 15 minute limit and half of the spans give about 46 hours. A
+  60 minute limit and the whole spans with some preparation give about 98.
+- **Spread:** work happened on 20 days within a period of 39 days. Some
   were a few minutes long, others filled most of a day.
 
 **Not counted:** hunting for radio interference, work on other lab instruments,
@@ -105,12 +105,24 @@ faults. Someone who had to learn those subjects first would need longer.
 | One set of build scripts for both apps | 1-2 |
 | **Subtotal** | **47-72** |
 
-**Together: 450 to 685 man-days**, about two and a half years of work for one
-person.
+**1 and 2 January**
 
-**A cross-check:** the fork has about 82,000 lines of new code, with comments and
+| Part | Man-days |
+|---|---|
+| Weather balloons: five kinds of radiosonde, map, sounding, tests on live balloons | 20-30 |
+| Zigbee: Philips Hue, other networks and Thread | 15-23 |
+| Ships (AIS) on a map, so far tried with computed signals only | 12-18 |
+| Corrections after the reviews by other AI assistants, and a test with real receivers | 6-10 |
+| Documentation: antenna guide with drawings, new screenshots, the introduction | 6-9 |
+| Microscope: built-in examples of the new modes, and links to the source code | 2-3 |
+| Version 1.1 for Windows and Android, and the script that makes its files | 2-3 |
+| **Subtotal** | **63-96** |
+
+**Together: 513 to 781 man-days**, about three years of work for one person.
+
+**A cross-check:** the fork has about 94,000 lines of new code, with comments and
 tests. At 90 to 130 finished lines a day, a common rule of thumb for work of
-this kind, that gives 630 to 910 days. It is higher than the tables, partly
+this kind, that gives 720 to 1,040 days. It is higher than the tables, partly
 because this code has unusually many comments, and because the newer decoders
 could build on the earlier ones.
 
