@@ -20,6 +20,10 @@ How it works, in pictures: [DAB+](./how-demodulators-work.md#dab).
 4. Tap **Scan** to search all channels, or pick one in the channel menu.
 5. Tap a station to hear it.
 
+<p align="center"><a href="./assets/phone-dab.png"><img src="./assets/phone-dab.png" alt="DAB+ on a phone: channel 12C with NPO Klassiek playing, its picture and text, and the nine stations of the ensemble" width="380px"></a></p>
+
+*DAB+ on a phone: the station playing at the top, all stations of the ensemble below it.*
+
 [![DAB+ in the Windows app: channel 12C, with a station playing and its picture](assets/rfa-dab.jpg)](assets/rfa-dab.jpg)
 
 *DAB+ in the Windows app. The wide block in the spectrum is one ensemble, with nine stations in it.*
@@ -68,6 +72,10 @@ poor reception.
 **Transmitters (TII)** lists the transmitters you hear by number. In DAB many
 transmitters send the same ensemble on the same frequency. This needs a good
 signal and takes a while.
+
+<p align="center"><a href="./assets/phone-dab-details.png"><img src="./assets/phone-dab-details.png" alt="DAB+ details on a phone, Signal page: SNR 17 dB, every quality value at 100 %, four arcs in the constellation and the list of transmitters" width="380px"></a></p>
+
+*The Signal page on a phone, with good reception (three transmitter numbers covered).*
 
 [![DAB+ details, Signal page: four separate arcs in the constellation and two transmitters](assets/rfa-dab-signal.jpg)](assets/rfa-dab-signal.jpg)
 

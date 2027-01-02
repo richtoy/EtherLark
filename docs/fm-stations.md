@@ -46,9 +46,13 @@ that appear in several places.
 found to check it for stereo and RDS. This takes a few minutes, and the screen
 stays on meanwhile. It needs a live SDR, not a recording.
 
+<p align="center"><a href="./assets/phone-fm-stations.png"><img src="./assets/phone-fm-stations.png" alt="FM stations on a phone: 11 stations, all in stereo and with RDS, with 98.7 MHz playing" width="380px"></a></p>
+
+*The station list on a phone.*
+
 [![FM stations in the Windows app after a scan: 20 stations, 9 with RDS](assets/rfa-fm-stations.jpg)](assets/rfa-fm-stations.jpg)
 
-*The list after a scan, here in the Windows app.*
+*The list after a scan in the Windows app.*
 
 After the scan:
 
