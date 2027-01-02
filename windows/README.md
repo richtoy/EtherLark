@@ -155,7 +155,7 @@ analyser picks how to measure it.
 |---|---|
 | ≤ 75 % of the sample rate | One tuning. Narrow spans are shifted to 0 Hz and decimated first (**zoom FFT**), so the resolution follows the span: a 10 kHz span gets about 6 Hz RBW instead of 500 Hz. When there is room, the radio is tuned beside the span so the DC spike is outside it (LO offset). |
 | wider | **Swept**: the span is cut into segments; for each one the radio retunes, discards the first two blocks (PLL settling), averages and copies its bins into the sweep. With *Hide the DC spike* on (the default) each segment is tuned so the DC spike falls just beside it (segments of about 36 % of the sample rate); off, segments are 75 % wide with DC in the middle. The trace updates as the sweep goes; the waterfall gets one row per sweep. In SA mode the RTL-SDR uses short USB transfers (~8 ms) so each retune shows up quickly. |
-| 0 (zero span) | Power against time at the centre frequency through an RBW-wide filter: trace time 0.1 ms – 10 s, optional video trigger (rising through a level). |
+| 0 (zero span) | Power against time at the centre frequency through an RBW-wide filter: trace time 0.1 ms – 10 s, optional video trigger (rising through a level). The trace shows the highest power of each moment; **mean** is the mean power of everything received. |
 
 Controls (right panel):
 - **Frequency**: centre, span, start, stop (type `433.92M`, `100k`, `2.4G` or plain MHz and press

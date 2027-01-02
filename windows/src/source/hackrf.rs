@@ -6,7 +6,7 @@
 //! pointer to a heap-allocated [`RxCtx`] that this struct keeps alive until `stop`.
 
 #[allow(unused_imports)]
-use super::{IqBlock, SendPtr, Source, convert_i8, hw_freq, load_library};
+use super::{IqBlock, SendPtr, Source, convert_i8, hw_freq, load_library, offer, refused};
 use crate::settings::{FileFormat, SourceConfig};
 use crossbeam_channel::Sender;
 use std::ffi::{CStr, c_char, c_double, c_int, c_void};
@@ -164,9 +164,12 @@ struct RxCtx {
     /// Cleared on stop or when the engine has gone; the callback then returns -1, which tells
     /// libhackrf to stop streaming.
     ok: AtomicBool,
+    /// see [`offer`]
+    gap: AtomicBool,
 }
 
-/// Called on libhackrf's USB thread for every received buffer.
+/// Called on libhackrf's USB thread for every received buffer. libhackrf holds its transfer lock
+/// meanwhile, and `hackrf_stop_rx` needs that lock.
 unsafe extern "C" fn rx_callback(t: *mut HackrfTransfer) -> c_int {
     unsafe {
         let t = &*t;
@@ -185,8 +188,9 @@ unsafe extern "C" fn rx_callback(t: *mut HackrfTransfer) -> c_int {
             frequency: ctx.freq.load(Ordering::Relaxed),
             rate: ctx.rate.load(Ordering::Relaxed),
             jumped: false,
+            lost: false,
         };
-        if ctx.tx.send(blk).is_err() {
+        if !offer(&ctx.tx, blk, &ctx.gap) {
             ctx.ok.store(false, Ordering::Relaxed);
             return -1;
         }
@@ -203,6 +207,7 @@ pub struct HackRfSource {
     /// Owns the callback context while streaming; dropped only after hackrf_stop_rx.
     ctx: Option<Box<RxCtx>>,
     desc: String,
+    warning: Option<String>,
 }
 
 impl HackRfSource {
@@ -236,24 +241,77 @@ impl HackRfSource {
                 rate: Arc::new(AtomicU32::new(cfg.sample_rate)),
                 ctx: None,
                 desc: format!("{board_name}, firmware {ver}"),
+                warning: None,
             };
-            s.set_rate(cfg.sample_rate);
-            (a.set_freq)(dev, hw_freq(cfg));
-            let rc = (a.set_amp_enable)(dev, cfg.hackrf_amp as u8);
-            if rc != 0 {
-                eprintln!("hackrf_set_amp_enable({}) failed: {rc}", cfg.hackrf_amp);
-            }
-            (a.set_lna_gain)(dev, cfg.hackrf_lna);
-            (a.set_vga_gain)(dev, cfg.hackrf_vga);
-            (a.set_antenna_enable)(dev, cfg.hackrf_bias_tee as u8);
+            let mut no = Vec::new();
+            s.set_rate(cfg.sample_rate, &mut no);
+            s.set_freq(cfg, &mut no);
+            s.set_amp(cfg, &mut no);
+            s.set_lna(cfg, &mut no);
+            s.set_vga(cfg, &mut no);
+            s.set_bias_tee(cfg, &mut no);
+            s.warning = refused("HackRF", &no).err();
             Ok(s)
         }
     }
 
-    fn set_rate(&mut self, rate: u32) {
+    // Each of these sets one thing, keeps in `self.cfg` what was asked, and adds what the radio
+    // refused to `no`. Only a refused frequency is not kept, so that the next change sends it again.
+
+    fn set_freq(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let f = hw_freq(cfg);
+        let r = unsafe { (api().unwrap().set_freq)(self.dev.0, f) };
+        if r == 0 {
+            (self.cfg.frequency, self.cfg.freq_offset) = (cfg.frequency, cfg.freq_offset);
+            self.freq.store(f, Ordering::Relaxed);
+        } else {
+            no.push(format!("frequency {:.3} MHz (error {r})", f as f64 / 1e6));
+            // what it has now isn't certain: no setting equals this, so the next change sends it again
+            self.cfg.frequency = 1 << 62;
+        }
+    }
+
+    fn set_amp(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let r = unsafe { (api().unwrap().set_amp_enable)(self.dev.0, cfg.hackrf_amp as u8) };
+        self.cfg.hackrf_amp = cfg.hackrf_amp;
+        if r != 0 {
+            no.push(format!("RF amplifier {} (error {r})", if cfg.hackrf_amp { "on" } else { "off" }));
+        }
+    }
+
+    fn set_lna(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let r = unsafe { (api().unwrap().set_lna_gain)(self.dev.0, cfg.hackrf_lna) };
+        self.cfg.hackrf_lna = cfg.hackrf_lna;
+        if r != 0 {
+            no.push(format!("LNA gain {} dB (error {r})", cfg.hackrf_lna));
+        }
+    }
+
+    fn set_vga(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let r = unsafe { (api().unwrap().set_vga_gain)(self.dev.0, cfg.hackrf_vga) };
+        self.cfg.hackrf_vga = cfg.hackrf_vga;
+        if r != 0 {
+            no.push(format!("VGA gain {} dB (error {r})", cfg.hackrf_vga));
+        }
+    }
+
+    fn set_bias_tee(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let r = unsafe { (api().unwrap().set_antenna_enable)(self.dev.0, cfg.hackrf_bias_tee as u8) };
+        self.cfg.hackrf_bias_tee = cfg.hackrf_bias_tee;
+        if r != 0 {
+            no.push(format!("bias tee {} (error {r})", if cfg.hackrf_bias_tee { "on" } else { "off" }));
+        }
+    }
+
+    fn set_rate(&mut self, rate: u32, no: &mut Vec<String>) {
         let a = api().unwrap();
+        self.cfg.sample_rate = rate;
         unsafe {
-            (a.set_sample_rate)(self.dev.0, rate as f64);
+            let r = (a.set_sample_rate)(self.dev.0, rate as f64);
+            if r != 0 {
+                no.push(format!("sample rate {rate} (error {r})"));
+                return;
+            }
             // analog anti-alias filter at ~75 % of the rate (libhackrf rounds to a supported value)
             let bw = (a.compute_baseband_filter_bw)((rate as f64 * 0.75) as u32);
             (a.set_baseband_filter_bandwidth)(self.dev.0, bw);
@@ -270,6 +328,7 @@ impl Source for HackRfSource {
             freq: self.freq.clone(),
             rate: self.rate.clone(),
             ok: AtomicBool::new(true),
+            gap: AtomicBool::new(false),
         });
         // pointer to the boxed value (not the Box); moving the Box into self.ctx below
         // doesn't move the heap allocation, so the pointer stays valid
@@ -296,35 +355,31 @@ impl Source for HackRfSource {
     }
 
     fn apply(&mut self, cfg: &SourceConfig) -> Result<(), String> {
-        let a = api()?;
         let old = self.cfg.clone();
-        let d = self.dev.0;
+        let mut no = Vec::new();
         if cfg.sample_rate != old.sample_rate {
-            self.set_rate(cfg.sample_rate);
+            self.set_rate(cfg.sample_rate, &mut no);
         }
-        unsafe {
-            if hw_freq(cfg) != hw_freq(&old) {
-                (a.set_freq)(d, hw_freq(cfg));
-                self.freq.store(hw_freq(cfg), Ordering::Relaxed);
-            }
-            if cfg.hackrf_amp != old.hackrf_amp {
-                let rc = (a.set_amp_enable)(d, cfg.hackrf_amp as u8);
-                if rc != 0 {
-                    eprintln!("hackrf_set_amp_enable({}) failed: {rc}", cfg.hackrf_amp);
-                }
-            }
-            if cfg.hackrf_lna != old.hackrf_lna {
-                (a.set_lna_gain)(d, cfg.hackrf_lna);
-            }
-            if cfg.hackrf_vga != old.hackrf_vga {
-                (a.set_vga_gain)(d, cfg.hackrf_vga);
-            }
-            if cfg.hackrf_bias_tee != old.hackrf_bias_tee {
-                (a.set_antenna_enable)(d, cfg.hackrf_bias_tee as u8);
-            }
+        if hw_freq(cfg) != hw_freq(&old) {
+            self.set_freq(cfg, &mut no);
         }
-        self.cfg = cfg.clone();
-        Ok(())
+        if cfg.hackrf_amp != old.hackrf_amp {
+            self.set_amp(cfg, &mut no);
+        }
+        if cfg.hackrf_lna != old.hackrf_lna {
+            self.set_lna(cfg, &mut no);
+        }
+        if cfg.hackrf_vga != old.hackrf_vga {
+            self.set_vga(cfg, &mut no);
+        }
+        if cfg.hackrf_bias_tee != old.hackrf_bias_tee {
+            self.set_bias_tee(cfg, &mut no);
+        }
+        refused("HackRF", &no)
+    }
+
+    fn warning(&mut self) -> Option<String> {
+        self.warning.take()
     }
 
     fn raw_format(&self) -> FileFormat {
@@ -344,5 +399,42 @@ impl Drop for HackRfSource {
                 (a.close)(self.dev.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A full channel must not hold the callback: the engine would wait for it for ever in
+    /// hackrf_stop_rx (and in any retune), because libhackrf calls it with its lock held.
+    #[test]
+    fn a_full_channel_never_holds_the_usb_thread() {
+        let (tx, rx) = crossbeam_channel::bounded(2);
+        let ctx = RxCtx {
+            tx,
+            freq: Arc::new(AtomicU64::new(100_000_000)),
+            rate: Arc::new(AtomicU32::new(20_000_000)),
+            ok: AtomicBool::new(true),
+            gap: AtomicBool::new(false),
+        };
+        let mut raw = [1u8, 2, 3, 4];
+        let mut t = HackrfTransfer {
+            device: std::ptr::null_mut(),
+            buffer: raw.as_mut_ptr(),
+            buffer_length: 4,
+            valid_length: 4,
+            rx_ctx: &ctx as *const RxCtx as *mut c_void,
+            tx_ctx: std::ptr::null_mut(),
+        };
+        // four into a channel for two: with a waiting send the third would hang this test
+        for _ in 0..4 {
+            assert_eq!(unsafe { rx_callback(&mut t) }, 0);
+        }
+        assert!(!rx.recv().unwrap().lost && !rx.recv().unwrap().lost);
+        assert_eq!(unsafe { rx_callback(&mut t) }, 0);
+        assert!(rx.recv().unwrap().lost, "the block after the gap tells of it");
+        drop(rx);
+        assert_eq!(unsafe { rx_callback(&mut t) }, -1, "no engine: stop streaming");
     }
 }

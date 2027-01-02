@@ -14,7 +14,9 @@ pub mod rtltcp;
 
 use crate::dsp::C32;
 use crate::settings::{FileFormat, SourceConfig, SourceKind};
-use crossbeam_channel::Sender;
+use crossbeam_channel::{SendTimeoutError, Sender, TrySendError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// A block of samples as delivered by a source.
 pub struct IqBlock {
@@ -26,6 +28,42 @@ pub struct IqBlock {
     pub rate: u32,
     /// The samples don't follow on from the block before: somebody jumped in a recording.
     pub jumped: bool,
+    /// Blocks before this one were thrown away, because the engine was too far behind.
+    pub lost: bool,
+}
+
+/// Hands a block over from a USB driver's callback, which must never wait: the engine may be
+/// waiting for that same driver thread, to stop the radio or to have a new frequency confirmed, and
+/// then neither would ever go on. So without room in the channel the block is thrown away; `gap`
+/// remembers it for the next one. False when the engine has gone.
+fn offer(tx: &Sender<IqBlock>, mut blk: IqBlock, gap: &AtomicBool) -> bool {
+    blk.lost = gap.swap(false, Ordering::Relaxed);
+    match tx.try_send(blk) {
+        Ok(()) => true,
+        Err(TrySendError::Full(_)) => {
+            gap.store(true, Ordering::Relaxed);
+            true
+        }
+        Err(TrySendError::Disconnected(_)) => false,
+    }
+}
+
+/// Hands a block over from a thread of our own (network, file), which waits for room: nothing is
+/// lost there. It stops waiting when `running` is cleared, because whoever does that then waits for
+/// this thread to end. False when the thread has to end.
+fn deliver(tx: &Sender<IqBlock>, mut blk: IqBlock, running: &AtomicBool) -> bool {
+    loop {
+        match tx.send_timeout(blk, Duration::from_millis(50)) {
+            Ok(()) => return true,
+            Err(SendTimeoutError::Timeout(b)) if running.load(Ordering::Relaxed) => blk = b,
+            Err(_) => return false,
+        }
+    }
+}
+
+/// The settings that a radio did not take, as an error for the user.
+fn refused(radio: &str, what: &[String]) -> Result<(), String> {
+    if what.is_empty() { Ok(()) } else { Err(format!("The {radio} did not accept: {}", what.join(", "))) }
 }
 
 /// Common interface of all IQ sources. `Send` because the engine thread owns the boxed source.
@@ -33,7 +71,9 @@ pub trait Source: Send {
     /// Starts streaming into `tx`.
     fn start(&mut self, tx: Sender<IqBlock>) -> Result<(), String>;
     fn stop(&mut self);
-    /// Applies changed settings (frequency, sample rate, gains...).
+    /// Applies changed settings (frequency, sample rate, gains...). An error names those that the
+    /// radio refused; the others do count. A refused frequency is tried again with the next change,
+    /// whatever that is. The rest is not, or a sweep would hear about a gain with each retune.
     fn apply(&mut self, cfg: &SourceConfig) -> Result<(), String>;
     fn raw_format(&self) -> FileFormat;
     fn description(&self) -> String;
@@ -51,6 +91,10 @@ pub trait Source: Send {
     }
     /// For web receivers: why the other end didn't want to go on, if it said so.
     fn refused(&self) -> Option<String> {
+        None
+    }
+    /// The first settings that the radio refused, if any. It runs all the same.
+    fn warning(&mut self) -> Option<String> {
         None
     }
     /// For files: pause, jump and loop.

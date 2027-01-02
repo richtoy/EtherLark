@@ -937,6 +937,9 @@ impl RfaApp {
         self.sample_rate = st.sample_rate;
         self.input_db = st.input_level_db;
         self.recording = st.recording.clone();
+        if let Some(e) = st.recording_error.take() {
+            self.error = Some(e);
+        }
         if let Some(fin) = st.recording_finished.take() {
             self.last_recording = Some(fin.clone());
             self.toast = Some((
@@ -1016,6 +1019,7 @@ impl RfaApp {
             (Some(n), _) => {
                 let mut t = n.clone();
                 t.db.iter_mut().for_each(|v| *v += cal);
+                t.mean_db += cal;
                 self.sa_time = Some(t);
             }
             (None, _) => self.sa_time = None,
@@ -2553,8 +2557,10 @@ impl eframe::App for RfaApp {
             self.autosave_settings();
         }
         self.airband.save(f64::INFINITY);
-        self.engine.send(Cmd::Stop);
-        std::thread::sleep(std::time::Duration::from_millis(150));
+        // the end of a recording has to reach the disk, and the radio has to be closed
+        if !self.engine.close(std::time::Duration::from_secs(5)) {
+            crate::log_line("the engine didn't stop in time at exit");
+        }
     }
 }
 

@@ -4,7 +4,7 @@
 //! big-endian), then an endless stream of unsigned 8-bit IQ. Control goes the other way as
 //! 5-byte commands: 1 byte command id + a big-endian u32 parameter (see `cmd` calls).
 
-use super::{IqBlock, Source, convert_u8, hw_freq};
+use super::{IqBlock, Source, convert_u8, deliver, hw_freq};
 use crate::settings::{FileFormat, SourceConfig};
 use crossbeam_channel::Sender;
 use std::io::{Read, Write};
@@ -107,16 +107,9 @@ impl Source for RtlTcpSource {
                         }
                         let mut samples = Vec::new();
                         convert_u8(&raw, &mut samples);
-                        if tx
-                            .send(IqBlock {
-                                samples,
-                                raw,
-                                frequency: freq.load(Ordering::Relaxed),
-                                rate: r,
-                                jumped: false,
-                            })
-                            .is_err()
-                        {
+                        let frequency = freq.load(Ordering::Relaxed);
+                        let blk = IqBlock { samples, raw, frequency, rate: r, jumped: false, lost: false };
+                        if !deliver(&tx, blk, &running) {
                             break;
                         }
                     }

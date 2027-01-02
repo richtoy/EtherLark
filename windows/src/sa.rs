@@ -85,6 +85,9 @@ pub struct TimeTrace {
     pub db: Vec<f32>,
     pub dt: f64,
     pub serial: u64,
+    /// mean power of all samples, dB. `db` holds the highest of each point, so that no short pulse
+    /// is missed, and the mean of those would read noise several dB too high.
+    pub mean_db: f32,
 }
 
 /// FFT size (power of two) for a resolution bandwidth at `rate`: the 3 dB width of the
@@ -207,6 +210,8 @@ enum State {
         spp: usize,
         cur: (f32, usize),
         pts: Vec<f32>,
+        /// sum of the samples' power: of the current point, and of the points in `pts`
+        sums: (f64, f64),
         armed: bool,
         prev: f32,
         t_start: Instant,
@@ -245,6 +250,7 @@ impl Analyzer {
                 spp: 1,
                 cur: (0.0, 0),
                 pts: Vec::new(),
+                sums: (0.0, 0.0),
                 armed: false,
                 prev: 0.0,
                 t_start: Instant::now(),
@@ -324,6 +330,7 @@ impl Analyzer {
                 spp,
                 cur: (0.0, 0),
                 pts: Vec::with_capacity(ZS_POINTS),
+                sums: (0.0, 0.0),
                 armed: p.zs_trigger.is_none(),
                 prev: -200.0,
                 t_start: Instant::now(),
@@ -503,8 +510,6 @@ impl Analyzer {
             }
             State::Sweep {
                 fft,
-                nseg,
-                seg_w,
                 shift,
                 bins_per_seg,
                 seg,
@@ -512,8 +517,7 @@ impl Analyzer {
                 acc_n,
                 carry,
                 buf,
-                t_start,
-                last_partial,
+                ..
             } => {
                 let n = fft.n;
                 carry.extend_from_slice(samples);
@@ -537,37 +541,7 @@ impl Analyzer {
                     .map(|i| to_db(acc[i as usize] * scale))
                     .collect();
                 buf[*seg * k..(*seg + 1) * k].copy_from_slice(&seg_db);
-                acc.iter_mut().for_each(|a| *a = 0.0);
-                *acc_n = 0;
-                carry.clear();
-                *seg += 1;
-                let rate_total = (k * *nseg) as f64 * self.rate / n as f64;
-                self.info.progress = *seg as f32 / *nseg as f32;
-                if *seg >= *nseg {
-                    *seg = 0;
-                    self.info.sweep_s = t_start.elapsed().as_secs_f64();
-                    *t_start = Instant::now();
-                    self.frames.push(SaFrame {
-                        db: buf.clone(),
-                        center: p.center,
-                        rate: rate_total,
-                        complete: true,
-                    });
-                } else if last_partial.elapsed().as_secs_f64()
-                    > 1.0 / self.frame_rate.clamp(1, 30) as f64
-                {
-                    *last_partial = Instant::now();
-                    self.frames.push(SaFrame {
-                        db: buf.clone(),
-                        center: p.center,
-                        rate: rate_total,
-                        complete: false,
-                    });
-                }
-                self.tune = (p.center - *seg_w * *nseg as f64 / 2.0 + *seg_w * (*seg as f64 + 0.5)
-                    - *shift)
-                    .round();
-                self.settle = SETTLE_BLOCKS;
+                self.next_segment();
             }
             State::Zero {
                 chan,
@@ -577,6 +551,7 @@ impl Analyzer {
                 spp,
                 cur,
                 pts,
+                sums,
                 armed,
                 prev,
                 t_start,
@@ -601,11 +576,13 @@ impl Analyzer {
                         cur.0 = pw;
                     }
                     cur.1 += 1;
+                    sums.0 += pw as f64;
                     if cur.1 < *spp {
                         continue;
                     }
                     let v = to_db(cur.0);
                     *cur = (0.0, 0);
+                    let sum = std::mem::take(&mut sums.0);
                     if !*armed {
                         // video trigger: the trace starts where the level rises through it
                         let lvl = p.zs_trigger.unwrap_or(-200.0);
@@ -618,6 +595,7 @@ impl Analyzer {
                         }
                     }
                     pts.push(v);
+                    sums.1 += sum;
                     if pts.len() >= ZS_POINTS {
                         self.serial += 1;
                         self.info.sweep_s = t_start.elapsed().as_secs_f64();
@@ -626,6 +604,7 @@ impl Analyzer {
                             db: std::mem::take(pts),
                             dt: *spp as f64 / *out_rate,
                             serial: self.serial,
+                            mean_db: to_db((std::mem::take(&mut sums.1) / (ZS_POINTS * *spp) as f64) as f32),
                         });
                         *armed = p.zs_trigger.is_none();
                         *prev = 200.0; // a new rising edge is needed
@@ -635,6 +614,45 @@ impl Analyzer {
                 self.info.progress = pts.len() as f32 / ZS_POINTS as f32;
             }
         }
+    }
+
+    /// The radio refused the frequency in `tune`. A sweep leaves that segment empty and goes on with
+    /// the next one; the other ways have only one tuning.
+    pub fn refused(&mut self) {
+        if let State::Sweep { bins_per_seg, seg, buf, .. } = &mut self.state {
+            buf[*seg * *bins_per_seg..(*seg + 1) * *bins_per_seg].fill(-150.0);
+            self.next_segment();
+        }
+    }
+
+    /// A segment of the sweep is in the buffer: show it, and tune to the next one.
+    fn next_segment(&mut self) {
+        let State::Sweep { fft, nseg, seg_w, shift, bins_per_seg, seg, acc, acc_n, carry, buf, t_start, last_partial } =
+            &mut self.state
+        else {
+            return;
+        };
+        let p = &self.p;
+        acc.iter_mut().for_each(|a| *a = 0.0);
+        *acc_n = 0;
+        carry.clear();
+        *seg += 1;
+        let rate_total = (*bins_per_seg * *nseg) as f64 * self.rate / fft.n as f64;
+        self.info.progress = *seg as f32 / *nseg as f32;
+        let complete = *seg >= *nseg;
+        if complete {
+            *seg = 0;
+            self.info.sweep_s = t_start.elapsed().as_secs_f64();
+            *t_start = Instant::now();
+        }
+        if complete || last_partial.elapsed().as_secs_f64() > 1.0 / self.frame_rate.clamp(1, 30) as f64 {
+            if !complete {
+                *last_partial = Instant::now();
+            }
+            self.frames.push(SaFrame { db: buf.clone(), center: p.center, rate: rate_total, complete });
+        }
+        self.tune = (p.center - *seg_w * *nseg as f64 / 2.0 + *seg_w * (*seg as f64 + 0.5) - *shift).round();
+        self.settle = SETTLE_BLOCKS;
     }
 }
 
@@ -1107,6 +1125,40 @@ mod tests {
             "trace {} s",
             t.dt * ZS_POINTS as f64
         );
+    }
+
+    /// Noise: each point holds the highest of many samples, and the mean must not follow those.
+    #[test]
+    fn zero_span_mean_is_the_power() {
+        let rate = 2_000_000.0;
+        let mut p = params(100e6, 0.0, 600_000.0);
+        p.zs_time = 0.1;
+        let mut a = Analyzer::new(p, rate, 30);
+        // white noise of -37 dBFS in all (sigma 0.01 in I and in Q), from a xorshift generator
+        let mut s = 1u64;
+        let mut u = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for _ in 0..20 {
+            let x: Vec<C32> = (0..20_000)
+                .map(|_| {
+                    let (r, ph) = (0.01 * (-2.0 * (1.0 - u()).ln()).sqrt(), std::f64::consts::TAU * u());
+                    C32::new((r * ph.cos()) as f32, (r * ph.sin()) as f32)
+                })
+                .collect();
+            let hw = a.tune;
+            a.process(&x, hw, rate);
+        }
+        let t = a.time_trace.expect("trace");
+        // what the RBW filter lets through of white noise: the sum of its squared taps
+        let pass: f32 = design_lowpass(rate, 600_000.0 * 0.3, 600_000.0 * 0.4, 2047).iter().map(|h| h * h).sum();
+        let want = to_db(2e-4 * pass);
+        assert!((t.mean_db - want).abs() < 0.2, "mean {} instead of {want}", t.mean_db);
+        let peaks = t.db.iter().sum::<f32>() / t.db.len() as f32;
+        assert!(peaks > want + 5.0, "the points still hold the peaks: {peaks}");
     }
 
     #[test]

@@ -9,9 +9,9 @@
 //! symbol timing (LAB frames) even though the spectrum looked fine.
 
 #[allow(unused_imports)]
-use super::{IqBlock, SendPtr, Source, convert_u8, hw_freq, load_library};
+use super::{IqBlock, SendPtr, Source, convert_u8, hw_freq, load_library, offer, refused};
 use crate::settings::{FileFormat, SourceConfig};
-use crossbeam_channel::{SendTimeoutError, Sender};
+use crossbeam_channel::Sender;
 use parking_lot::Mutex;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::Arc;
@@ -188,6 +188,10 @@ pub struct RtlSdrSource {
     tx: Arc<Mutex<Option<Sender<IqBlock>>>>,
     name: String,
     tuner: i32,
+    /// The reader thread didn't end: the library is still at work with the device, so nothing may
+    /// touch or close it any more.
+    stuck: bool,
+    warning: Option<String>,
 }
 
 impl RtlSdrSource {
@@ -236,35 +240,96 @@ impl RtlSdrSource {
                 tx: Arc::new(Mutex::new(None)),
                 name,
                 tuner,
+                stuck: false,
+                warning: None,
             };
-            s.apply_all(cfg)?;
+            s.warning = s.apply_all(cfg).err();
             Ok(s)
         }
     }
 
+    /// Sends every setting. An error names what the device refused.
     fn apply_all(&mut self, cfg: &SourceConfig) -> Result<(), String> {
-        let d = self.dev.0;
-        let a = &self.api;
-        unsafe {
-            (a.set_sample_rate)(d, cfg.sample_rate);
-            (a.set_direct_sampling)(d, cfg.rtl_direct_sampling as c_int);
-            (a.set_center_freq)(d, hw_freq(cfg) as u32);
-            if cfg.ppm != 0 {
-                (a.set_freq_correction)(d, cfg.ppm);
-            }
-            (a.set_agc_mode)(d, cfg.rtl_agc as c_int);
-            (a.set_tuner_gain_mode)(d, cfg.rtl_manual_gain as c_int);
-            if cfg.rtl_manual_gain {
-                (a.set_tuner_gain)(d, self.nearest_gain(cfg.rtl_gain));
-            }
-            if let Some(f) = a.set_bias_tee {
-                f(d, cfg.rtl_bias_tee as c_int);
-            }
+        let mut no = Vec::new();
+        self.set_rate(cfg, &mut no);
+        self.set_direct_sampling(cfg);
+        self.set_freq(cfg, &mut no);
+        if cfg.ppm != 0 {
+            unsafe { (self.api.set_freq_correction)(self.dev.0, cfg.ppm) };
         }
-        self.freq.store(hw_freq(cfg), Ordering::Relaxed);
-        self.rate.store(cfg.sample_rate, Ordering::Relaxed);
-        self.cfg = cfg.clone();
-        Ok(())
+        self.cfg.ppm = cfg.ppm;
+        self.set_agc(cfg, &mut no);
+        self.set_gain(cfg, &mut no);
+        self.set_bias_tee(cfg);
+        refused("RTL-SDR", &no)
+    }
+
+    // Each of these sets one thing, keeps in `self.cfg` what was asked, and adds what the radio
+    // refused to `no`. Only a refused frequency is not kept, so that the next change sends it again.
+    // The library reports errors as negative numbers.
+
+    fn set_rate(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let r = unsafe { (self.api.set_sample_rate)(self.dev.0, cfg.sample_rate) };
+        self.cfg.sample_rate = cfg.sample_rate;
+        if r < 0 {
+            no.push(format!("sample rate {} (error {r})", cfg.sample_rate));
+        } else {
+            self.rate.store(cfg.sample_rate, Ordering::Relaxed);
+        }
+    }
+
+    /// The frequency has to follow. The library sets the one it had here, which is none at first, so
+    /// its answer says nothing.
+    fn set_direct_sampling(&mut self, cfg: &SourceConfig) {
+        unsafe { (self.api.set_direct_sampling)(self.dev.0, cfg.rtl_direct_sampling as c_int) };
+        self.cfg.rtl_direct_sampling = cfg.rtl_direct_sampling;
+    }
+
+    fn set_freq(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let f = hw_freq(cfg);
+        let r = unsafe { (self.api.set_center_freq)(self.dev.0, f as u32) };
+        if r < 0 {
+            no.push(format!("frequency {:.3} MHz (error {r})", f as f64 / 1e6));
+            // what it has now isn't certain: no setting equals this, so the next change sends it again
+            self.cfg.frequency = 1 << 62;
+        } else {
+            (self.cfg.frequency, self.cfg.freq_offset) = (cfg.frequency, cfg.freq_offset);
+            self.freq.store(f, Ordering::Relaxed);
+        }
+    }
+
+    fn set_agc(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let r = unsafe { (self.api.set_agc_mode)(self.dev.0, cfg.rtl_agc as c_int) };
+        self.cfg.rtl_agc = cfg.rtl_agc;
+        if r < 0 {
+            no.push(format!("RTL AGC {} (error {r})", if cfg.rtl_agc { "on" } else { "off" }));
+        }
+    }
+
+    /// Automatic or manual, and then how much.
+    fn set_gain(&mut self, cfg: &SourceConfig, no: &mut Vec<String>) {
+        let gain = self.nearest_gain(cfg.rtl_gain);
+        let r = unsafe {
+            let r = (self.api.set_tuner_gain_mode)(self.dev.0, cfg.rtl_manual_gain as c_int);
+            if cfg.rtl_manual_gain { r.min((self.api.set_tuner_gain)(self.dev.0, gain)) } else { r }
+        };
+        self.cfg.rtl_manual_gain = cfg.rtl_manual_gain;
+        self.cfg.rtl_gain = cfg.rtl_gain;
+        // direct sampling goes past the tuner, which is switched off and takes no gain
+        if r < 0 && cfg.rtl_direct_sampling == 0 {
+            no.push(if cfg.rtl_manual_gain {
+                format!("gain {:.1} dB (error {r})", gain as f32 / 10.0)
+            } else {
+                format!("automatic gain (error {r})")
+            });
+        }
+    }
+
+    fn set_bias_tee(&mut self, cfg: &SourceConfig) {
+        if let Some(f) = self.api.set_bias_tee {
+            unsafe { f(self.dev.0, cfg.rtl_bias_tee as c_int) };
+        }
+        self.cfg.rtl_bias_tee = cfg.rtl_bias_tee;
     }
 
     fn nearest_gain(&self, g: i32) -> i32 {
@@ -313,6 +378,7 @@ impl RtlSdrSource {
                         running: running.clone(),
                         api: api.clone(),
                         dev: dev.0,
+                        gap: AtomicBool::new(false),
                     };
                     // blocks until cancel_async (stop) or a USB error (device gone)
                     unsafe {
@@ -336,6 +402,9 @@ impl RtlSdrSource {
 
     /// Ends the reader thread. False if it doesn't end: then the device can't be used any more.
     fn stop_reader(&mut self) -> bool {
+        if self.stuck {
+            return false;
+        }
         self.running.store(false, Ordering::SeqCst);
         let Some(t) = self.thread.take() else { return true };
         // cancel until the thread ends: a cancel that lands just before read_async has
@@ -350,6 +419,7 @@ impl RtlSdrSource {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        self.stuck = true;
         false
     }
 }
@@ -362,6 +432,8 @@ struct RxCtx {
     running: Arc<AtomicBool>,
     api: Arc<Api>,
     dev: Dev,
+    /// see [`offer`]
+    gap: AtomicBool,
 }
 
 /// librtlsdr calls this on its event thread with each filled transfer (the buffer is only
@@ -374,26 +446,18 @@ unsafe extern "C" fn rx_callback(buf: *mut u8, len: u32, ctx: *mut c_void) {
     let raw = unsafe { std::slice::from_raw_parts(buf, len as usize) }.to_vec();
     let mut samples = Vec::new();
     convert_u8(&raw, &mut samples);
-    let mut blk = IqBlock {
+    let blk = IqBlock {
         samples,
         raw,
         frequency: c.freq.load(Ordering::Relaxed),
         rate: c.rate.load(Ordering::Relaxed),
         jumped: false,
+        lost: false,
     };
-    // The engine reads this channel, and it is also the one that waits for this thread to end: with
-    // a full channel it must not find us waiting for room.
-    while let Err(e) = c.tx.send_timeout(blk, std::time::Duration::from_millis(50)) {
-        match e {
-            SendTimeoutError::Timeout(b) if c.running.load(Ordering::Relaxed) => blk = b,
-            SendTimeoutError::Timeout(_) => return, // stopping: drop it
-            SendTimeoutError::Disconnected(_) => {
-                // receiver gone: end streaming
-                c.running.store(false, Ordering::SeqCst);
-                unsafe { (c.api.cancel_async)(c.dev) };
-                return;
-            }
-        }
+    if !offer(&c.tx, blk, &c.gap) {
+        // receiver gone: end streaming
+        c.running.store(false, Ordering::SeqCst);
+        unsafe { (c.api.cancel_async)(c.dev) };
     }
 }
 
@@ -409,54 +473,48 @@ impl Source for RtlSdrSource {
     }
 
     fn apply(&mut self, cfg: &SourceConfig) -> Result<(), String> {
-        let d = self.dev.0;
-        let a = self.api.clone();
         let old = self.cfg.clone();
         // A new rate needs an empty USB buffer. Emptying it under a running transfer can break
         // that transfer, and on Windows the device then stays silent until it is plugged in again:
         // so stop reading, change, and read on.
         let restart = cfg.sample_rate != old.sample_rate && self.thread.is_some();
-        if restart && !self.stop_reader() {
+        if self.stuck || restart && !self.stop_reader() {
             *self.tx.lock() = None;
             return Err("The RTL-SDR doesn't respond. Unplug it and plug it in again.".into());
         }
-        unsafe {
-            if cfg.sample_rate != old.sample_rate {
-                (a.set_sample_rate)(d, cfg.sample_rate);
-                self.rate.store(cfg.sample_rate, Ordering::Relaxed);
-            }
-            if cfg.rtl_direct_sampling != old.rtl_direct_sampling {
-                (a.set_direct_sampling)(d, cfg.rtl_direct_sampling as c_int);
-            }
-            if hw_freq(cfg) != hw_freq(&old) || cfg.rtl_direct_sampling != old.rtl_direct_sampling {
-                (a.set_center_freq)(d, hw_freq(cfg) as u32);
-                self.freq.store(hw_freq(cfg), Ordering::Relaxed);
-            }
-            if cfg.ppm != old.ppm {
-                (a.set_freq_correction)(d, cfg.ppm);
-            }
-            if cfg.rtl_agc != old.rtl_agc {
-                (a.set_agc_mode)(d, cfg.rtl_agc as c_int);
-            }
-            if cfg.rtl_manual_gain != old.rtl_manual_gain {
-                (a.set_tuner_gain_mode)(d, cfg.rtl_manual_gain as c_int);
-            }
-            if cfg.rtl_manual_gain
-                && (cfg.rtl_gain != old.rtl_gain || cfg.rtl_manual_gain != old.rtl_manual_gain)
-            {
-                (a.set_tuner_gain)(d, self.nearest_gain(cfg.rtl_gain));
-            }
-            if cfg.rtl_bias_tee != old.rtl_bias_tee {
-                if let Some(f) = a.set_bias_tee {
-                    f(d, cfg.rtl_bias_tee as c_int);
-                }
-            }
+        let mut no = Vec::new();
+        if cfg.sample_rate != old.sample_rate {
+            self.set_rate(cfg, &mut no);
         }
-        self.cfg = cfg.clone();
+        let direct = cfg.rtl_direct_sampling != old.rtl_direct_sampling;
+        if direct {
+            self.set_direct_sampling(cfg);
+        }
+        if direct || hw_freq(cfg) != hw_freq(&old) {
+            self.set_freq(cfg, &mut no);
+        }
+        if cfg.ppm != old.ppm {
+            unsafe { (self.api.set_freq_correction)(self.dev.0, cfg.ppm) };
+            self.cfg.ppm = cfg.ppm;
+        }
+        if cfg.rtl_agc != old.rtl_agc {
+            self.set_agc(cfg, &mut no);
+        }
+        if cfg.rtl_manual_gain != old.rtl_manual_gain || cfg.rtl_manual_gain && cfg.rtl_gain != old.rtl_gain {
+            self.set_gain(cfg, &mut no);
+        }
+        if cfg.rtl_bias_tee != old.rtl_bias_tee {
+            self.set_bias_tee(cfg);
+        }
+        self.cfg.low_latency = cfg.low_latency;
         if restart {
             self.start_reader()?;
         }
-        Ok(())
+        refused("RTL-SDR", &no)
+    }
+
+    fn warning(&mut self) -> Option<String> {
+        self.warning.take()
     }
 
     fn raw_format(&self) -> FileFormat {
@@ -484,6 +542,11 @@ impl Source for RtlSdrSource {
 impl Drop for RtlSdrSource {
     fn drop(&mut self) {
         self.stop();
+        if self.stuck {
+            // closing would wait for that thread for ever, or free what it still uses
+            crate::log_line("the RTL-SDR's reader didn't end: left open");
+            return;
+        }
         unsafe {
             (self.api.close)(self.dev.0);
         }

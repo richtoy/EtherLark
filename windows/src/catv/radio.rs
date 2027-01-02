@@ -406,6 +406,7 @@ struct FrameInfo {
     ps: u8,
 }
 
+#[cfg(feature = "dab")]
 unsafe extern "C" {
     fn NeAACDecOpen() -> *mut std::ffi::c_void;
     fn NeAACDecInit2(
@@ -418,6 +419,26 @@ unsafe extern "C" {
     fn NeAACDecDecode(h: *mut std::ffi::c_void, info: *mut FrameInfo, buf: *mut u8, size: std::os::raw::c_ulong) -> *mut std::ffi::c_void;
     fn NeAACDecClose(h: *mut std::ffi::c_void);
 }
+
+/// faad2 comes with the `dab` feature. Without it AAC stays silent: the decoder never starts.
+#[cfg(not(feature = "dab"))]
+#[allow(non_snake_case)]
+mod no_faad {
+    use super::FrameInfo;
+    use std::{ffi::c_void, os::raw::c_ulong, ptr::null_mut};
+    pub unsafe fn NeAACDecOpen() -> *mut c_void {
+        null_mut()
+    }
+    pub unsafe fn NeAACDecInit2(_: *mut c_void, _: *mut u8, _: c_ulong, _: *mut c_ulong, _: *mut u8) -> i8 {
+        -1
+    }
+    pub unsafe fn NeAACDecDecode(_: *mut c_void, _: *mut FrameInfo, _: *mut u8, _: c_ulong) -> *mut c_void {
+        null_mut()
+    }
+    pub unsafe fn NeAACDecClose(_: *mut c_void) {}
+}
+#[cfg(not(feature = "dab"))]
+use no_faad::*;
 
 /// MSB-first bit reader.
 struct Bits<'a> {

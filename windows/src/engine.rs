@@ -55,6 +55,8 @@ pub enum Cmd {
     /// Open and start a source (stops any running one first).
     Start(SourceConfig),
     Stop,
+    /// The app closes: stop, tell the sender when everything is safe, and end the thread.
+    Exit(Sender<()>),
     /// Apply changed settings (frequency, gain...) to the running source without restarting.
     Source(SourceConfig),
     Demod(DemodParams),
@@ -165,6 +167,8 @@ pub struct Status {
     pub squelch_open: bool,
     pub recording: Option<RecordingInfo>,
     pub recording_finished: Option<RecordingInfo>,
+    /// Why a recording broke off (taken by the UI). Not in `error`, which is about the source.
+    pub recording_error: Option<String>,
     /// Processing time / signal time: 1.0 means the engine just keeps up.
     pub load: f32,
     pub sample_rate: u32,
@@ -243,6 +247,12 @@ impl Engine {
     pub fn send(&self, c: Cmd) {
         let _ = self.tx.send(c);
     }
+    /// Stops the engine and waits until the recording is on the disk and the radio is closed, but
+    /// not longer than `limit`. False if it took longer.
+    pub fn close(&self, limit: Duration) -> bool {
+        let (done, closed) = bounded(1);
+        self.tx.send_timeout(Cmd::Exit(done), limit).is_ok() && closed.recv_timeout(limit).is_ok()
+    }
 }
 
 /// An IQ recording in progress. Writes the source's raw bytes (not converted floats), so a
@@ -294,6 +304,8 @@ struct Worker {
     catv: Option<crate::catv::Controller>,
     /// overflow count at the previous block, to tell the CATV capture about dropped blocks
     catv_overflows: u64,
+    /// a frequency it asked for that the radio refused, to try again
+    catv_retry: Option<u64>,
     /// ADS-B and PAGER decoders (created on the first block in those modes)
     adsb: Option<crate::adsb::Receiver>,
     adsb_home: Option<(f64, f64)>,
@@ -382,6 +394,7 @@ impl Worker {
             sa_params: None,
             catv: None,
             catv_overflows: 0,
+            catv_retry: None,
             adsb: None,
             adsb_home: None,
             ais: None,
@@ -440,7 +453,11 @@ impl Worker {
                         Err(_) => return,
                     }
                 };
+                let exit = matches!(cmd, Cmd::Exit(_));
                 self.handle(cmd);
+                if exit {
+                    return;
+                }
             }
             // Receiver clone is cheap (an Arc); it avoids borrowing self while process() runs
             let Some(iq_rx) = self.iq_rx.clone() else {
@@ -450,6 +467,11 @@ impl Worker {
                 Ok(blk) => {
                     silent = None;
                     let backlog = iq_rx.len();
+                    if blk.lost {
+                        // the driver found the channel full and threw blocks away
+                        self.status.lock().overflow_blocks += 1;
+                        self.ring.lock().clear();
+                    }
                     // a web receiver's come in bursts after a pause of the network, and all count
                     if backlog > 30 && self.cfg.kind != crate::settings::SourceKind::Kiwi {
                         // we are behind: drop old blocks rather than lag further
@@ -503,7 +525,7 @@ impl Worker {
                             Ok(()) => {
                                 let mut st = self.status.lock();
                                 st.running = true;
-                                st.error = None;
+                                st.error = src.warning();
                                 st.description = src.description();
                                 st.gains = src.gains();
                                 st.fixed_tuning = src.fixed_tuning();
@@ -528,6 +550,10 @@ impl Worker {
                 self.stop_source();
                 (self.repaint)();
             }
+            Cmd::Exit(done) => {
+                self.stop_source();
+                let _ = done.send(());
+            }
             Cmd::Source(mut cfg) => {
                 // SA mode: the analyser owns the tuning
                 if self.demod_params.mode == Mode::Sa && self.sa.is_some() {
@@ -544,12 +570,7 @@ impl Worker {
                         }
                     }
                 }
-                if let Some(src) = self.source.as_mut() {
-                    if let Err(e) = src.apply(&cfg) {
-                        self.status.lock().error = Some(e);
-                    }
-                }
-                self.cfg = cfg;
+                self.apply(cfg);
             }
             Cmd::Demod(p) => {
                 // a mode change rebuilds the whole chain; a width change only the filters
@@ -737,10 +758,36 @@ impl Worker {
 
     fn finish_recording(&mut self) {
         if let Some(mut r) = self.recorder.take() {
-            let _ = r.file.flush();
+            if let Err(e) = r.file.flush() {
+                return self.recording_failed(r, e);
+            }
             let mut st = self.status.lock();
             st.recording = None;
             st.recording_finished = Some(r.info.clone());
+        }
+    }
+
+    /// The disk is full or gone: what was recorded so far stays, and the user is told.
+    fn recording_failed(&mut self, r: Recorder, e: std::io::Error) {
+        let text = format!("The recording broke off: {e}. The file is not complete: {}", r.info.path);
+        crate::log_line(&text);
+        let mut st = self.status.lock();
+        st.recording = None;
+        st.recording_error = Some(text);
+    }
+
+    /// Passes changed settings to the radio. After a refusal (false) the old frequency stays in
+    /// `cfg`, so a mode that tunes by itself asks again with its next block.
+    fn apply(&mut self, cfg: SourceConfig) -> bool {
+        let done = self.source.as_mut().map_or(Ok(()), |s| s.apply(&cfg));
+        let frequency = if done.is_ok() { cfg.frequency } else { self.cfg.frequency };
+        self.cfg = SourceConfig { frequency, ..cfg };
+        match done {
+            Ok(()) => true,
+            Err(e) => {
+                self.status.lock().error = Some(e);
+                false
+            }
         }
     }
 
@@ -880,20 +927,24 @@ impl Worker {
         self.squelch_open = !self.squelch.0 || self.channel_db >= self.squelch.1;
 
         // ---- recording
+        let mut written = Ok(());
         if let Some(r) = self.recorder.as_mut() {
             if !r.only_squelch || self.squelch_open {
-                if r.file.write_all(&blk.raw).is_ok() {
-                    r.info.bytes += blk.raw.len() as u64;
-                    // bytes per complex sample for this format (e.g. 2 for cu8), → seconds
-                    let bps = r.info.format.map(|f| f.bytes_per_sample()).unwrap_or(2) as f64;
-                    r.info.seconds = r.info.bytes as f64 / bps / r.rate.max(1) as f64;
-                }
+                written = r.file.write_all(&blk.raw);
+                r.info.bytes += blk.raw.len() as u64;
+                // bytes per complex sample for this format (e.g. 2 for cu8), → seconds
+                let bps = r.info.format.map(|f| f.bytes_per_sample()).unwrap_or(2) as f64;
+                r.info.seconds = r.info.bytes as f64 / bps / r.rate.max(1) as f64;
             }
             let done = (r.stop_bytes > 0 && r.info.bytes >= r.stop_bytes)
                 || (r.stop_secs > 0 && r.info.seconds >= r.stop_secs as f64);
             let info = r.info.clone();
             self.status.lock().recording = Some(info);
-            if done {
+            if let Err(e) = written {
+                if let Some(r) = self.recorder.take() {
+                    self.recording_failed(r, e);
+                }
+            } else if done {
                 self.finish_recording();
             }
         }
@@ -928,12 +979,7 @@ impl Worker {
                     {
                         let mut cfg = self.cfg.clone();
                         cfg.frequency = want;
-                        if let Some(src) = self.source.as_mut() {
-                            if let Err(e) = src.apply(&cfg) {
-                                self.status.lock().error = Some(e);
-                            }
-                        }
-                        self.cfg = cfg;
+                        self.apply(cfg);
                     }
                     let status = &self.status;
                     let w = self.wireless.get_or_insert_with(|| {
@@ -1011,10 +1057,7 @@ impl Worker {
                 if self.cfg.frequency != want && !fixed {
                     let mut cfg = self.cfg.clone();
                     cfg.frequency = want;
-                    if let Some(Err(e)) = self.source.as_mut().map(|s| s.apply(&cfg)) {
-                        self.status.lock().error = Some(e);
-                    }
-                    self.cfg = cfg;
+                    self.apply(cfg);
                 }
                 let rx = self.zigbee.get_or_insert_with(crate::zigbee::Receiver::new);
                 if let Some(s) = rx.process(std::mem::take(&mut blk.samples), blk.rate, center, blk.jumped, fixed) {
@@ -1274,7 +1317,7 @@ impl Worker {
             self.catv_overflows = ov;
         }
         let out = ctl.process(&mut blk.samples, blk.frequency, blk.rate);
-        if let Some(f) = out.tune {
+        if let Some(f) = out.tune.or(self.catv_retry.take()) {
             if self
                 .source
                 .as_ref()
@@ -1283,12 +1326,9 @@ impl Worker {
                 let mut cfg = self.cfg.clone();
                 // the controller works in hardware frequencies; settings hold displayed ones
                 cfg.frequency = (f as i64 + cfg.freq_offset).max(0) as u64;
-                if let Some(src) = self.source.as_mut() {
-                    if let Err(e) = src.apply(&cfg) {
-                        self.status.lock().error = Some(e);
-                    }
+                if !self.apply(cfg) {
+                    self.catv_retry = Some(f);
                 }
-                self.cfg = cfg;
             }
         }
         if !out.frames.is_empty() || out.consumed {
@@ -1340,12 +1380,11 @@ impl Worker {
         {
             let mut cfg = self.cfg.clone();
             cfg.frequency = want;
-            if let Some(src) = self.source.as_mut() {
-                if let Err(e) = src.apply(&cfg) {
-                    self.status.lock().error = Some(e);
+            if !self.apply(cfg) {
+                if let Some(a) = self.sa.as_mut() {
+                    a.refused();
                 }
             }
-            self.cfg = cfg;
         }
         let input_db = {
             let p: f32 = blk
@@ -1461,7 +1500,7 @@ mod tests {
             for _ in 0..blocks {
                 let samples = (0..131_072).map(|i| C32::new(0.01, (i % 7) as f32 * 0.001)).collect();
                 let frequency = *self.tuned.lock();
-                self.w.process(IqBlock { samples, raw: Vec::new(), frequency, rate: RATE, jumped: false });
+                self.w.process(IqBlock { samples, raw: Vec::new(), frequency, rate: RATE, jumped: false, lost: false });
                 if let Some(f) = self.w.status.lock().frames.drain(..).last() {
                     last = Some(((f.center - f.rate / 2.0) / 1e6, (f.center + f.rate / 2.0) / 1e6));
                 }
@@ -1515,5 +1554,146 @@ mod tests {
         let parked = *r.tuned.lock();
         r.w.handle(Cmd::Source(SourceConfig { hackrf_vga: 10, ..Rig::cfg(370_000_000) }));
         assert_eq!(*r.tuned.lock(), parked);
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+    use crate::settings::SourceKind;
+
+    fn worker() -> (Worker, Arc<Mutex<Status>>) {
+        let status = Arc::new(Mutex::new(Status::default()));
+        let (_, rx) = bounded(1);
+        (Worker::new(rx, status.clone(), AudioShared::new(), Box::new(|| {})), status)
+    }
+
+    /// A file of silence as the source.
+    fn silence(name: &str, bytes: usize) -> SourceConfig {
+        let path = std::env::temp_dir().join(format!("etherlark-{}-{name}.cu8", std::process::id()));
+        std::fs::write(&path, vec![127u8; bytes]).unwrap();
+        SourceConfig {
+            kind: SourceKind::File,
+            file_path: path.to_string_lossy().into_owned(),
+            file_format: FileFormat::Cu8,
+            file_rate: 2_000_000,
+            file_repeat: true,
+            ..Default::default()
+        }
+    }
+
+    fn record(path: String) -> Cmd {
+        Cmd::StartRecording { path, only_squelch: false, stop_bytes: 0, stop_secs: 0 }
+    }
+
+    /// /dev/full is a disk without room. The write buffer hides that for the first 4 MB, and a
+    /// shorter recording finds out at its end.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_disk_is_reported() {
+        for blocks in [3, 60] {
+            let (mut w, status) = worker();
+            w.handle(record("/dev/full".into()));
+            for _ in 0..blocks {
+                w.process(IqBlock {
+                    samples: vec![C32::new(0.0, 0.0); 50_000],
+                    raw: vec![127; 100_000],
+                    frequency: 0,
+                    rate: 2_000_000,
+                    jumped: false,
+                    lost: false,
+                });
+            }
+            assert_eq!(w.recorder.is_none(), blocks == 60, "it breaks off by itself when the buffer is full");
+            w.handle(Cmd::StopRecording);
+            let st = status.lock();
+            assert!(st.recording_error.as_ref().is_some_and(|e| e.contains("not complete")));
+            assert!(st.recording_finished.is_none() && st.recording.is_none());
+        }
+    }
+
+    /// Closing the app keeps the last seconds of a recording.
+    #[test]
+    fn closing_waits_for_the_recording() {
+        let out = std::env::temp_dir().join(format!("etherlark-{}-closing.cu8", std::process::id()));
+        let e = Engine::spawn(AudioShared::new(), || {});
+        e.send(Cmd::Start(silence("played", 1_000_000)));
+        e.send(record(out.to_string_lossy().into_owned()));
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(e.close(Duration::from_secs(5)));
+        let st = e.status.lock();
+        let told = st.recording_finished.as_ref().expect("finished").bytes;
+        assert!(told > 0 && !st.running, "{told} {} {:?}", st.running, st.error);
+        assert_eq!(std::fs::metadata(&out).unwrap().len(), told);
+        let _ = std::fs::remove_file(out);
+    }
+
+    /// A radio that refuses everything above 2 GHz.
+    struct Picky(Arc<Mutex<u64>>);
+    impl Source for Picky {
+        fn start(&mut self, _: Sender<IqBlock>) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&mut self) {}
+        fn apply(&mut self, cfg: &SourceConfig) -> Result<(), String> {
+            if cfg.frequency > 2_000_000_000 {
+                return Err("The radio did not accept".into());
+            }
+            *self.0.lock() = cfg.frequency;
+            Ok(())
+        }
+        fn raw_format(&self) -> FileFormat {
+            FileFormat::Cs8
+        }
+        fn description(&self) -> String {
+            "picky".into()
+        }
+    }
+
+    #[test]
+    fn a_refused_frequency_is_reported_and_a_sweep_goes_on() {
+        let (mut w, status) = worker();
+        let tuned = Arc::new(Mutex::new(1_000_000_000));
+        w.source = Some(Box::new(Picky(tuned.clone())));
+        let at = |frequency| SourceConfig { frequency, sample_rate: 20_000_000, ..Default::default() };
+        w.cfg = at(1_000_000_000);
+        w.handle(Cmd::Source(at(3_000_000_000)));
+        assert!(status.lock().error.take().is_some());
+        assert_eq!(w.cfg.frequency, 1_000_000_000);
+        w.handle(Cmd::Source(at(1_100_000_000)));
+        assert!(status.lock().error.is_none());
+        assert_eq!(w.cfg.frequency, 1_100_000_000);
+
+        // half of this sweep is out of reach: that half stays empty, and the sweep still ends
+        w.demod_params.mode = Mode::Sa;
+        w.sa_params = Some(crate::sa::SaParams {
+            center: 2e9,
+            span: 200e6,
+            rbw: 100e3,
+            avg: 1,
+            dc_notch: false,
+            zs_time: 0.01,
+            zs_trigger: None,
+        });
+        let mut whole = None;
+        for _ in 0..400 {
+            let frequency = *tuned.lock();
+            w.process(IqBlock {
+                samples: vec![C32::new(0.01, 0.0); 16_384],
+                raw: Vec::new(),
+                frequency,
+                rate: 20_000_000,
+                jumped: false,
+                lost: false,
+            });
+            if let Some(f) = status.lock().frames.drain(..).find(|f| f.complete) {
+                whole = Some(f.db);
+            }
+        }
+        let db = whole.expect("a complete sweep");
+        let n = db.len();
+        assert!(db[..n * 2 / 5].iter().any(|&v| v > -50.0), "the half within reach");
+        assert!(db[n * 3 / 5..].iter().all(|&v| v == -150.0), "the half out of reach");
+        assert!(status.lock().error.is_some());
     }
 }
