@@ -8,8 +8,6 @@ and records signals, and decodes them.
 **No radio yet?** You can still look inside the signals. The
 [Microscope](windows/README.md#microscope-inside-a-signal) in the Windows app has built-in examples,
 from FM and DAB+ to Wi-Fi, aircraft and weather balloons, and takes each one apart step by step.
-Version 1.0.1 has only the Wi-Fi example. For the others, [build the app](windows/README.md#building)
-or wait for the next version.
 
 <p align="center"><a href="docs/assets/logo.png"><img src="docs/assets/logo.png" width="160" alt="The Etherlark icon: a lark climbing over a rising spectrum"></a></p>
 
@@ -39,7 +37,7 @@ documented, and advised more tests with recorded signals. Microsoft Copilot stop
 | 24-26 December | Wi-Fi and Bluetooth improve and come to Android, with Logitech mice and keyboards. |
 | 27-28 December | The fork becomes Etherlark, with a guide in pictures. Aircraft, pagers and the Microscope are added, and version 1.0 for Windows is released. |
 | 30-31 December | Airband, remote controls, weather and tyre sensors, smart home radio and very slow signals. |
-| 1-2 January 2027 | The Microscope opens every mode. Ships, Zigbee and weather balloons are added, and the first live balloons are received. |
+| 1-2 January 2027 | The Microscope opens every mode. Ships, Zigbee and weather balloons are added, and the first live balloons are received. Version 1.1 follows, for Windows and now also for Android. |
 
 *Richard*
 
@@ -53,9 +51,9 @@ connected with it: please don't report its problems to Dennis. It adds decoders 
 from Google Play or F-Droid.
 
 - **Windows:** [download the latest version](https://github.com/richtoy/Etherlark/releases/latest).
-  This page describes the newest source code. What isn't in the download yet is listed in the
-  [Windows guide](windows/README.md#running).
-- **Android:** [build it from source](#building-from-source).
+- **Android:** [download the latest version](https://github.com/richtoy/Etherlark/releases/latest) on
+  the phone and open the file ending in `.apk`. Android asks whether your browser may install apps. It needs Android
+  9 or newer and a 64-bit ARM processor, or you can [build it from source](#building-from-source).
 
 | Added | Android | Windows |
 |---|:-:|:-:|
@@ -208,7 +206,8 @@ The Windows app has its own [building instructions](windows/README.md#building).
 
 On a Windows PC, `build-all.cmd` updates the clone to the latest `master` and
 builds both apps into `out\`; `build-windows.cmd` and `build-android.cmd` build
-one of them. [`tools/build.ps1`](tools/build.ps1) lists the options and the
+one of them. `build-release.cmd` makes the files for a release on GitHub in
+`out\release\`. [`tools/build.ps1`](tools/build.ps1) lists the options and the
 programs they expect.
 
 ## License

@@ -16,6 +16,9 @@
     -Run                     Windows: start the new etherlark.exe afterwards
     -Install                 Android: install the app on the connected phone (USB or wireless adb)
     -Esp32                   also update and build the ESP32 projects in the folders beside this one
+    -Release                 make the files for a release on GitHub instead, in out\release\ : a zip with
+                             the Windows app, the Android app as release build, and their SHA-256
+                             (build-release.cmd does this). Leaves the apps in out\ alone.
 
   Needed on the PC, in the same places on every PC:
     Rust (rustup) with the targets x86_64-pc-windows-gnu and aarch64-linux-android
@@ -34,7 +37,8 @@ param(
     [switch]$NoInstall,
     [switch]$Run,
     [switch]$Install,
-    [switch]$Esp32
+    [switch]$Esp32,
+    [switch]$Release
 )
 $ErrorActionPreference = "Stop"
 
@@ -44,6 +48,7 @@ $root = Split-Path $PSScriptRoot      # the repository
 $beside = Split-Path $root            # the folder that holds the repository, rfa-tools and the ESP32 projects
 $out = Join-Path $root "out"
 $sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
+$releaseOut = Join-Path $out "release"
 $log = Join-Path $out "build.log"
 New-Item -ItemType Directory -Force $out | Out-Null
 Set-Content $log "Started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') on $env:COMPUTERNAME"
@@ -90,7 +95,8 @@ function Update-Source {
     Invoke-Step "git submodule update --init --recursive"
 }
 
-function Build-Windows {
+# Puts the compilers for the Windows app on the PATH of this script.
+function Use-WindowsTools {
     # MSVC can't build libhackrf (it needs pthreads), so the C and C++ parts use the gcc from WinLibs
     $winlibs = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "BrechtSanders.WinLibs*" -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $winlibs) { throw "WinLibs MinGW not found (winget install BrechtSanders.WinLibs.POSIX.UCRT)" }
@@ -99,7 +105,10 @@ function Build-Windows {
     $env:CXX_x86_64_pc_windows_gnu = "g++"
     $env:AR_x86_64_pc_windows_gnu = "ar"
     $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "gcc"
+}
 
+function Build-Windows {
+    Use-WindowsTools
     $commit = Get-Commit
     $crate = Join-Path $root "windows"
     Invoke-Step "cargo build --release --target x86_64-pc-windows-gnu" $crate
@@ -122,7 +131,8 @@ function Build-Windows {
     if ($Run) { Start-Process $installed -WorkingDirectory $out }
 }
 
-function Build-Android {
+# Java, the Android SDK, MkDocs and cargo for the Android app.
+function Use-AndroidTools {
     $env:JAVA_HOME = Join-Path $env:ProgramFiles "Android\Android Studio\jbr"
     if (-not (Test-Path "$env:JAVA_HOME\bin\java.exe")) { throw "Android Studio's Java not found at $env:JAVA_HOME" }
     $env:ANDROID_HOME = $sdk
@@ -131,7 +141,10 @@ function Build-Android {
         throw "MkDocs not found. Install it with: py -m venv `"$mkdocs`" and then `"$mkdocs\Scripts\pip`" install mkdocs-material"
     }
     $env:PATH = "$mkdocs\Scripts;$env:JAVA_HOME\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"
+}
 
+function Build-Android {
+    Use-AndroidTools
     $commit = Get-Commit
     $tasks = ":app:assembleFossDebug"
     if ($Test) { $tasks += " :app:testFossDebugUnitTest" }
@@ -153,6 +166,99 @@ function Build-Esp32([string]$Name) {
     Invoke-Step "`"$env:USERPROFILE\.platformio\penv\Scripts\pio.exe`" run" $folder
 }
 
+# The version in the source, such as 1.1. Both apps must have the same one.
+function Get-ReleaseVersion {
+    $cargo = [regex]::Match((Get-Content (Join-Path $root "windows\Cargo.toml") -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+    $gradle = [regex]::Match((Get-Content (Join-Path $root "app\build.gradle.kts") -Raw), 'versionName = "([^"]+)"').Groups[1].Value
+    $version = $cargo -replace '\.0$', ''      # Cargo wants three numbers: 1.1.0 is version 1.1
+    if (-not $version -or $version -ne $gradle) { throw "the versions differ: Windows $version, Android $gradle" }
+    $version
+}
+
+# The commit for a release. A release must match its tag, so changed files are refused.
+function Get-ReleaseCommit {
+    $commit = Get-Commit
+    if ($commit -like "*+changes") { throw "there are changed files in $root, so this would not be the source of the release" }
+    $commit
+}
+
+# Writes the SHA-256 of a finished file beside it, for the release text.
+function Write-Hash([string]$File) {
+    $hash = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
+    Set-Content "$File.sha256" "$hash  $(Split-Path $File -Leaf)"
+    Say "$File" "Green"
+    Say "  SHA-256 $hash" "Green"
+}
+
+function Build-WindowsRelease {
+    Use-WindowsTools
+    $version = Get-ReleaseVersion
+    $commit = Get-ReleaseCommit
+    $crate = Join-Path $root "windows"
+
+    # Compilers put the paths of source files into a program, and with them the name of the Windows user.
+    # These options replace that folder by ~. They go with a folder of their own (target\publish), since
+    # other options would make the everyday build start from nothing each time.
+    $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
+    $env:CFLAGS_x86_64_pc_windows_gnu = "-ffile-prefix-map=$env:USERPROFILE=~"
+    $env:CXXFLAGS_x86_64_pc_windows_gnu = $env:CFLAGS_x86_64_pc_windows_gnu
+    try {
+        $build = "--release --locked --target x86_64-pc-windows-gnu --target-dir target\publish"
+        Invoke-Step "cargo build $build" $crate
+        if ($Test) { Invoke-Step "cargo test $build" $crate }
+    } finally {
+        # the Android build after this one has options of its own
+        Remove-Item Env:CARGO_ENCODED_RUSTFLAGS, Env:CFLAGS_x86_64_pc_windows_gnu, Env:CXXFLAGS_x86_64_pc_windows_gnu
+    }
+
+    $name = "Etherlark-$version-windows-x64"
+    $folder = Join-Path $releaseOut $name
+    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $exe = Join-Path $folder "etherlark.exe"
+    Copy-Item (Join-Path $crate "target\publish\x86_64-pc-windows-gnu\release\etherlark.exe") $exe
+    $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
+    if ($text.IndexOf($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        throw "etherlark.exe contains the path $env:USERPROFILE"
+    }
+    (Get-Content (Join-Path $root "windows\release-readme.txt")) -replace "@VERSION@", $version | Set-Content (Join-Path $folder "README.txt")
+    Copy-Item (Join-Path $root "windows\THIRD-PARTY-LICENSES.txt") $folder
+    # GPL version 3: the libraries need it, so it applies to the app as a whole
+    Copy-Item (Join-Path $root "LICENSES\GPL-3.0.txt") (Join-Path $folder "COPYING.txt")
+
+    $zip = Join-Path $releaseOut "$name.zip"
+    Compress-Archive -Path $folder -DestinationPath $zip -Force
+    Remove-Item $folder -Recurse -Force
+    Say "Windows app $version from commit $commit" "Green"
+    Write-Hash $zip
+}
+
+function Build-AndroidRelease {
+    Use-AndroidTools
+    $version = Get-ReleaseVersion
+    $commit = Get-ReleaseCommit
+    # A release build: smaller and faster than the debug build, and without its remote control over adb
+    $tasks = ":app:assembleFossRelease"
+    if ($Test) { $tasks += " :app:testFossDebugUnitTest" }
+    Invoke-Step ".\gradlew.bat --no-daemon --console=plain $tasks"
+    $apk = Join-Path $releaseOut "Etherlark-$version-android.apk"
+    Copy-Item (Join-Path $root "app\build\outputs\apk\foss\release\app-foss-release.apk") $apk -Force
+
+    # Android only installs an update that has the same signature as the app on the phone. So every
+    # release has to be made on the same PC, or with the same %USERPROFILE%\.android\debug.keystore.
+    $tools = Get-ChildItem (Join-Path $sdk "build-tools") -Directory |
+        Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+    if (-not $tools) { throw "no Android build-tools found in $sdk" }
+    Invoke-Step "`"$($tools.FullName)\apksigner.bat`" verify --print-certs `"$apk`""
+    Say "Android app $version from commit $commit, signed on $env:COMPUTERNAME" "Green"
+    Write-Hash $apk
+    if ($Install) {
+        $adb = Join-Path $sdk "platform-tools\adb.exe"
+        Invoke-Step "`"$adb`" devices"
+        Invoke-Step "`"$adb`" install -r `"$apk`""
+    }
+}
+
 # Runs one part of the build. A part that fails is noted, and the others are still built.
 $failed = @()
 function Invoke-Part([string]$Name, [scriptblock]$Body) {
@@ -165,7 +271,11 @@ function Invoke-Part([string]$Name, [scriptblock]$Body) {
 }
 
 if (-not $NoUpdate) { Invoke-Part "Update" { Update-Source } }
-if (-not $failed) {      # never build old source as if it were new
+if ($Release) { New-Item -ItemType Directory -Force $releaseOut | Out-Null }
+if ($Release -and -not $failed) {
+    if ($Target -ne "Android") { Invoke-Part "Windows release" { Build-WindowsRelease } }
+    if ($Target -ne "Windows") { Invoke-Part "Android release" { Build-AndroidRelease } }
+} elseif (-not $failed) {      # never build old source as if it were new
     if ($Target -ne "Android") { Invoke-Part "Windows app" { Build-Windows } }
     if ($Target -ne "Windows") { Invoke-Part "Android app" { Build-Android } }
 }

@@ -43,9 +43,7 @@ signal. **User guide** in the app's ⚙ menu opens this page.
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, BALLOON mode, ISM mode (with Zigbee), SLOW mode, web receivers, the airband list,
-Freeze, live view and recordings in the Microscope and its modes other than WIFI, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
-[build the app](#building).
+This guide describes version 1.1.
 
 `etherlark.exe` is self-contained (no extra DLLs). Settings live in `%APPDATA%\Etherlark`,
 recordings go to `%USERPROFILE%\Etherlark recordings` by default. Settings and recordings from before
