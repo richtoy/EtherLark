@@ -1651,7 +1651,10 @@ mod failure_tests {
     /// 1.0.1, then a refused setting, a sweep, and a recording that the closing app must keep. It
     /// only receives, and the antenna doesn't matter.
     fn radio(kind: SourceKind, rate: u32, refused: Option<SourceConfig>) {
-        let cfg = SourceConfig { kind, sample_rate: rate, frequency: 100_000_000, ..Default::default() };
+        // short USB blocks, as the app asks of the RTL-SDR
+        let low_latency = kind == SourceKind::RtlSdr;
+        let cfg = SourceConfig { kind, sample_rate: rate, frequency: 100_000_000, low_latency, ..Default::default() };
+        let span = rate as f64 * 40.0;
         let c = cfg.clone();
         within("retune and stop with a full channel", 20, move || {
             let mut s = source::open(&c).expect("a radio that no other program uses");
@@ -1703,14 +1706,14 @@ mod failure_tests {
         }));
         e.send(Cmd::Analyzer(crate::sa::SaParams {
             center: 500e6,
-            span: 800e6,
+            span,
             rbw: 100e3,
             avg: 1,
             dc_notch: true,
             zs_time: 0.01,
             zs_trigger: None,
         }));
-        let whole = |s: &mut Status| s.frames.drain(..).any(|f| f.complete && f.rate > 700e6);
+        let whole = move |s: &mut Status| s.frames.drain(..).any(|f| f.complete && f.rate > span * 0.9);
         wait("sweep", 60, &whole);
         wait("sweep", 60, &whole);
         e.send(Cmd::Demod(DemodParams {
