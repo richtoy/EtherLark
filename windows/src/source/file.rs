@@ -5,7 +5,7 @@
 //!     ◀── position ─────────────────────────────────┘
 //! ```
 
-use super::{IqBlock, Source, convert};
+use super::{IqBlock, Source, convert, deliver};
 use crate::settings::{FileFormat, SourceConfig};
 use crossbeam_channel::Sender;
 use parking_lot::Mutex;
@@ -234,16 +234,8 @@ impl Source for FileSource {
                         let mut samples = Vec::new();
                         convert(fmt, &raw, &mut samples);
                         sent += samples.len() as u64;
-                        if tx
-                            .send(IqBlock {
-                                samples,
-                                raw,
-                                frequency: freq,
-                                rate,
-                                jumped,
-                            })
-                            .is_err()
-                        {
+                        let blk = IqBlock { samples, raw, frequency: freq, rate, jumped, lost: false };
+                        if !deliver(&tx, blk, &running) {
                             break;
                         }
                         // pace to real time: sleep until wall-clock time catches up with the
@@ -358,6 +350,22 @@ mod tests {
         play.set_piece(Some((199_999, 199_999)));
         assert_eq!(play.state().piece, Some((190_000, 200_000)));
         src.stop();
+    }
+
+    /// Nobody takes the blocks any more, as when the engine itself asks for the stop.
+    #[test]
+    fn stops_with_a_full_channel() {
+        let (mut src, rx) = counting("full", 200_000, 1_000_000);
+        while !rx.is_full() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(100)); // now it waits for room
+        let (done, stopped) = crossbeam_channel::bounded(1);
+        std::thread::spawn(move || {
+            src.stop();
+            let _ = done.send(());
+        });
+        stopped.recv_timeout(Duration::from_secs(3)).expect("stop() hangs");
     }
 
     #[test]

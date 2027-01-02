@@ -411,11 +411,22 @@ mod tests {
         assert!((out.len() as i64 - 48_000).abs() < 10);
         let f = dominant_freq(&out[10_000..]);
         assert!((f - 1000.0).abs() < 20.0, "freq {f}");
-        // LSB rejects it
-        let mut l = Demod::new(Mode::Lsb, 2800);
-        let mut out2 = Vec::new();
-        l.process(&tone(rate, 1000.0, 96_000, 0.1), &mut out2);
-        let _ = out2;
+    }
+
+    /// A tone in the other sideband has to be gone: at least 60 dB weaker.
+    #[test]
+    fn ssb_rejects_the_other_sideband() {
+        let level = |mode, f| {
+            let mut d = Demod::new(mode, 2800);
+            let mut out = Vec::new();
+            d.process(&tone(96_000.0, f, 96_000, 0.1), &mut out);
+            let end = &out[24_000..]; // the filters and the gain have settled
+            10.0 * (end.iter().map(|s| s[0] * s[0]).sum::<f32>() / end.len() as f32).max(1e-20).log10()
+        };
+        for (own, other, f) in [(Mode::Usb, Mode::Lsb, 1000.0), (Mode::Lsb, Mode::Usb, -1000.0)] {
+            let (a, b) = (level(own, f), level(other, f));
+            assert!(a > -30.0 && b < a - 60.0, "{own:?} {a} dB, {other:?} {b} dB");
+        }
     }
 
     #[test]

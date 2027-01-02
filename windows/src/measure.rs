@@ -299,6 +299,51 @@ mod tests {
         assert!((m.noise_db - -100.0).abs() < 0.1);
     }
 
+    /// A tone with white noise, through the app's own spectrum: the noise density per Hz must come out
+    /// right whatever the FFT size, because it is that of the signal and not of the bins.
+    #[test]
+    fn phase_noise_is_per_hertz() {
+        let rate = 2_000_000.0;
+        let mut s = 7u64;
+        let mut u = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        // carrier 0 dBFS, noise 2e-6 in all over 2 MHz: -120 dBc/Hz
+        for n in [4096, 16_384] {
+            let mut sp = crate::dsp::spectrum::SpectrumProcessor::new(n, 60);
+            let mut db = Vec::new();
+            for _ in 0..300 {
+                let x: Vec<crate::dsp::C32> = (0..n)
+                    .map(|i| {
+                        let ph = std::f64::consts::TAU * 8.0 * i as f64 / n as f64;
+                        let (r, a) = (1e-3 * (-2.0 * (1.0 - u()).ln()).sqrt(), std::f64::consts::TAU * u());
+                        crate::dsp::C32::new((ph.cos() + r * a.cos()) as f32, (ph.sin() + r * a.sin()) as f32)
+                    })
+                    .collect();
+                db = sp.compute(&x).to_vec();
+            }
+            let m = analyse(&db, 100e6, rate, 0.0);
+            let far: Vec<_> = m.phase_noise.iter().filter(|p| p.0 >= 1e4).collect();
+            assert!(far.len() >= 2, "{:?}", m.phase_noise);
+            for (off, v) in far {
+                assert!((v + 120.0).abs() < 1.5, "FFT {n}, {off} Hz: {v} dBc/Hz");
+            }
+        }
+    }
+
+    /// 99 % of the power of a flat signal 200 bins wide lies within 198 bins. A single tone stays narrow.
+    #[test]
+    fn occupied_bandwidth_of_a_block() {
+        let (n, rate) = (4096, 2.048e6);
+        let mut db = vec![-100.0f32; n];
+        db[1500..1700].fill(-40.0);
+        let m = analyse(&db, 100e6, rate, 0.0);
+        assert!((m.obw_hz / (rate / n as f64) - 198.0).abs() <= 2.0, "{} bins", m.obw_hz / (rate / n as f64));
+    }
+
     #[test]
     fn hop_stats() {
         let mut t = PeakTrack::new(30.0);

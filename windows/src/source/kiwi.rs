@@ -12,7 +12,7 @@
 //! Such a receiver is somebody's own, lent to a handful of listeners at a time. So the app says who
 //! it is, uses one connection, closes it at once on Stop, and never insists when it is refused.
 
-use super::{IqBlock, Source, hw_freq};
+use super::{IqBlock, Source, deliver, hw_freq};
 use crate::dsp::C32;
 use crate::settings::{FileFormat, SourceConfig};
 use crossbeam_channel::Sender;
@@ -388,7 +388,8 @@ impl Source for KiwiSource {
                         }
                         let mut samples: Vec<C32> = Vec::new();
                         super::convert_i16(&raw, &mut samples);
-                        if tx.send(IqBlock { samples, raw, frequency: freq.load(Ordering::Relaxed), rate, jumped }).is_err() {
+                        let blk = IqBlock { samples, raw, frequency: freq.load(Ordering::Relaxed), rate, jumped, lost: false };
+                        if !deliver(&tx, blk, &running) {
                             break;
                         }
                     }

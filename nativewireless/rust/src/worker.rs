@@ -455,6 +455,10 @@ pub struct BleStatus {
 
 // ------------------------------------------------------------------ the decoder thread
 
+/// Who hasn't been heard for this long leaves the tables, in seconds of signal: one hour. Phones
+/// change their Bluetooth address every quarter of an hour or so, so the tables would grow for ever.
+const FORGET_S: f64 = 3600.0;
+
 fn fresh_chans() -> std::collections::BTreeMap<u8, ChanStat> {
     wifi::CHANNELS_24
         .iter()
@@ -1246,9 +1250,19 @@ impl Decoder {
 
     // ---------------------------------------------------------------- publish
 
+    /// Takes out who hasn't been heard for an hour.
+    fn forget(&mut self) {
+        let old = self.clock - FORGET_S;
+        self.networks.retain(|_, n| n.last_s >= old);
+        self.clients.retain(|_, c| c.last_s >= old);
+        self.stations.retain(|_, s| s.last_s >= old);
+        self.devices.retain(|_, d| d.last_s >= old);
+    }
+
     fn publish(&mut self) {
         self.published = Instant::now();
         self.serial += 1;
+        self.forget();
         if self.sig_acc > 0.0 {
             self.load = (self.busy_acc / self.sig_acc) as f32;
             self.busy_acc = 0.0;
@@ -1382,6 +1396,26 @@ mod tests {
             ble_dwell_ms: 2000,
             from_file: false,
         }
+    }
+
+    #[test]
+    fn who_is_gone_for_an_hour_leaves_the_tables() {
+        let status: Shared = Arc::new(Mutex::new(Snapshot::default()));
+        let mut d = Decoder::new(status, params(Mode::Wifi), Arc::new(Mutex::new(0)));
+        for (k, last_s) in [(1u8, 10.0), (2, 200.0)] {
+            d.networks.insert([k; 6], WifiNetwork { last_s, ..Default::default() });
+            d.clients.insert([k; 6], WifiClient { last_s, ..Default::default() });
+            d.stations.insert([k; 6], WifiStation { last_s, ..Default::default() });
+            d.devices.insert(([k; 6], true), BleDevice { last_s, ..Default::default() });
+        }
+        let left = |d: &mut Decoder, clock| {
+            d.clock = clock;
+            d.publish();
+            [d.networks.len(), d.clients.len(), d.stations.len(), d.devices.len()]
+        };
+        assert_eq!(left(&mut d, 3600.0), [2; 4]);
+        assert_eq!(left(&mut d, 3700.0), [1; 4]);
+        assert!(d.networks.contains_key(&[2; 6]));
     }
 
     /// A connection on two ranges is one row, and each range has a frequency of its own.

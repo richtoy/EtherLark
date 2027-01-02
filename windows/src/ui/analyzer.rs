@@ -835,18 +835,15 @@ impl RfaApp {
                     }
                 } else if let Some(t) = &self.sa_time {
                     let mx = t.db.iter().copied().fold(f32::MIN, f32::max);
-                    let mean = 10.0
-                        * (t.db.iter().map(|&d| 10f32.powf(d / 10.0)).sum::<f32>()
-                            / t.db.len().max(1) as f32)
-                            .max(1e-20)
-                            .log10();
+                    let mean = t.mean_db;
                     ui.label(
                         RichText::new(format!(
                             "max {mx:.1} {unit}   mean {mean:.1} {unit}   RBW {}",
                             fmt_bw(info.rbw)
                         ))
                         .monospace(),
-                    );
+                    )
+                    .on_hover_text("The trace and \"max\" show the highest power of each moment, \"mean\" the mean power of everything received.");
                 }
             });
     }

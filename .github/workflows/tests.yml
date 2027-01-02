@@ -1,0 +1,49 @@
+# Builds the Windows app and the shared decoders, and runs their tests. On Linux, because that is the
+# quickest; the code is the same.
+name: Run the tests
+on:
+  pull_request:
+    paths: &paths
+      - 'windows/**'
+      - 'nativewireless/**'
+      - 'nativedab/**'
+      - 'librtlsdr/**'
+      - 'libhackrf/**'
+      - 'libusb/**'
+      - '.github/workflows/tests.yml'
+  push:
+    branches:
+      - master
+    paths: *paths
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  decoders:
+    name: Shared Wi-Fi and Bluetooth decoders
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test
+        working-directory: nativewireless/rust
+  app:
+    name: Windows app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cargo test
+        working-directory: windows
+  app-without-dab:
+    name: Windows app without the DAB decoder
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cargo build --no-default-features
+        working-directory: windows
