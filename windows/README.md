@@ -21,7 +21,7 @@ band plans and online station lists are in the Android app only.
 | [Airband list](#airband-list-air-stations-around-you) | Air stations around you by name, marked when heard | RTL-SDR, HackRF |
 | [PAGER](#pager-mode-flex-and-pocsag) | Pager messages: FLEX (Dutch P2000) and POCSAG | any |
 | [ISM](#ism-mode-remotes-sensors-and-smart-home) | Remote controls, weather and tyre sensors, and smart home (Tado, Z-Wave), at 433, 868, 315 and 390 MHz, in one table with filters; a lamp remote at 2.4 GHz | any |
-| [ZIGBEE](#zigbee-mode-philips-hue-hackrf) | Philips Hue and other Zigbee smart homes, and Thread, at 2.4 GHz: who talks to whom | HackRF |
+| [ISM, Zigbee band](#zigbee-and-philips-hue-hackrf) | Philips Hue and other Zigbee smart homes, and Thread, at 2.4 GHz: who talks to whom | HackRF |
 | [SLOW](#slow-mode-very-slow-signals) | Signals with symbols of a second to minutes: very fine waterfall, phase and frequency over time, [eye patterns](../docs/advanced.md#eye-patterns) | any |
 | [SA](#sa-mode-spectrum-analyser) | Spectrum analyser with sweeps, markers and limit lines | any |
 | [LAB](#lab-mode-test-signals) | Decoding test signals, also from the [ADF Lab](https://github.com/richtoy/esp32-adf4351-lab) transmitter | any |
@@ -43,7 +43,7 @@ signal. **User guide** in the app's ⚙ menu opens this page.
 [Download the latest version](https://github.com/richtoy/Etherlark/releases/latest), unpack the zip
 and run `etherlark.exe`. The program isn't signed, so Windows may show a warning.
 
-This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, BALLOON mode, ISM mode, ZIGBEE mode, SLOW mode, web receivers, the airband list,
+This guide describes the newest source code. Not in version 1.0.1 yet: AIS mode, BALLOON mode, ISM mode (with Zigbee), SLOW mode, web receivers, the airband list,
 Freeze, live view and recordings in the Microscope and its modes other than WIFI, enlarging panels, and **User guide** in the ⚙ menu. To use those now,
 [build the app](#building).
 
@@ -306,7 +306,7 @@ see the running signal at once (**Live**), in the others press **Freeze** again.
 | ADS-B, AIS, PAGER | Pulses or tones, bits, checksums, and the message |
 | BALLOON | Two tones, the mask or double bits, the repair, and the message with its sensors and position |
 | ISM | Pulses and their lengths, or two tones, then what the remote, sensor or smart home device says |
-| ZIGBEE | The arrow that turns by quarters, the 16 patterns of 32 chips and which one fits, and who talks to whom |
+| ISM, Zigbee band | The arrow that turns by quarters, the 16 patterns of 32 chips and which one fits, and who talks to whom |
 | SLOW | A line in 300 Hz, its arrow in real time, and what a narrow filter is good for |
 
 **Moving arrows.** The drop-down list below the picture sets how much slower than in reality it
@@ -715,7 +715,8 @@ everything it knows there in one table. It only receives. What you don't want to
 
 1. Choose **ISM** and a band: **433** (most of it in Europe), **868** (Tado, Z-Wave, newer weather stations and gates),
    **315** (remotes and tyre sensors in America and Japan), **390** (garage doors in America) or **2450** MHz (a lamp
-   remote; needs a HackRF). You can also type another frequency. The app watches 1 MHz to either
+   remote; needs a HackRF). **Zigbee**, beside them, is for [Philips Hue and the like](#zigbee-and-philips-hue-hackrf)
+   and has a screen of its own. You can also type another frequency. The app watches 1 MHz to either
    side. It sets the sample rate, and the mode has gains of its own; your earlier settings come back when you
    leave it. The table starts again when you change the band.
 2. **Devices** shows one row per device, with the latest it sent. **Messages** shows every transmission,
@@ -743,8 +744,8 @@ value and is hidden too.
 **One signal, one row.** The pulses of a weather sensor often look like an unknown remote as well. When a
 sensor is recognised at the same moment and frequency, the table shows only the sensor.
 
-Earlier builds had three separate modes for this: REMOTE, SENSOR and HOME. Their settings and bookmarks open in ISM,
-and the names you gave to smart home devices are kept.
+Earlier builds had four separate modes for this: REMOTE, SENSOR, HOME and ZIGBEE. Their settings and bookmarks open in
+ISM, and the names you gave to smart home devices are kept.
 
 #### Remote controls
 
@@ -910,19 +911,20 @@ ITU-T G.9959. Not included: Z-Wave Long Range and the wake-up beams of Z-Wave.
 
 </details>
 
-### ZIGBEE mode (Philips Hue, HackRF)
+#### Zigbee and Philips Hue (HackRF)
 
 Philips Hue lamps, switches and sensors talk **Zigbee**, a radio of their own at 2.4 GHz, in between the
-Wi-Fi channels. So do IKEA, Osram, Aqara and many others. This mode shows their networks: who talks to whom, when,
+Wi-Fi channels. So do IKEA, Osram, Aqara and many others. The **Zigbee** band of ISM shows their networks: who talks to whom, when,
 and how strong each device is. **Thread**, which many Matter devices use, sends in the same way and appears too.
 
 It needs the HackRF and an antenna for 2.4 GHz, such as one from a Wi-Fi router.
 
-[![The ZIGBEE mode with a made-up Hue network: channel use, networks, time line, devices and packets](../docs/assets/windows/rfa-zigbee.jpg)](../docs/assets/windows/rfa-zigbee.jpg)
+[![The Zigbee band with a made-up Hue network: channel use, networks, time line, devices and packets](../docs/assets/windows/rfa-zigbee.jpg)](../docs/assets/windows/rfa-zigbee.jpg)
 
 *(The devices in this picture are made up.)*
 
-1. Choose **ZIGBEE** and press **Start**. The receiver hears four of the 16 channels at a time and visits
+1. Choose **ISM**, then **Zigbee** in the row of bands, and press **Start**. The HackRF takes in 20 MHz for this, so
+   it can't receive the other bands at the same time. The receiver hears four of the 16 channels at a time and visits
    them all in turn.
 2. Switch a lamp. When your network appears, press **Stay here**: then nothing on its channel is missed.
    Hue uses channel 11, 15, 20 or 25. The Hue app shows and changes it in the settings of the bridge.
@@ -1118,7 +1120,7 @@ texts and the codes of remotes are only counted, and the numbers of tyre sensors
 smart home and Zigbee devices are replaced unless you add `--show-addresses`. `--list` prints every packet (ships: as `!AIVDM` sentences, which other ship programs can read), or for
 sensors every transmission and the signals that no decoder knows. `ism` prints a line per device, or with
 `--list` per message, always without numbers. `balloon` prints what each balloon said last, and with `--list` every position.
-For `zigbee`, `--channel 11` to `26` stays on one channel; without it the receiver visits them all.
+`--mode zigbee` opens the Zigbee band of ISM. For `--decode zigbee`, `--channel 11` to `26` stays on one channel; without it the receiver visits them all.
 For `slow`, add `--freq`, and `--offset`, `--width`, `--track`, `--time` or `--capture` as on the screen.
 `--eye 4fsk --baud 1.4648 --shape gauss:0.5` adds the figures of an eye pattern (shapes `none`, `gauss:BT`, `rrc:ROLLOFF`,
 `rc:ROLLOFF`; with `--symbols N` and `--no-filter`).

@@ -1,4 +1,4 @@
-//! ZIGBEE mode: Philips Hue and other smart homes at 2.4 GHz, and Thread. Shows which devices talk, when and to
+//! The Zigbee band of the ISM tab: Philips Hue and other smart homes at 2.4 GHz, and Thread. Shows which devices talk, when and to
 //! whom. Receive only; needs a HackRF.
 //!
 //! ```text
@@ -43,6 +43,11 @@ const REPEAT_S: f64 = 0.5;
 /// The confirmation follows the message after 192 µs; some are a little slower.
 const ACK_S: f64 = 0.0015;
 const MAX_DEVICES: usize = 500;
+
+/// Can this source take in four channels at once?
+pub fn reaches(kind: crate::settings::SourceKind) -> bool {
+    matches!(kind, crate::settings::SourceKind::HackRf | crate::settings::SourceKind::File)
+}
 
 /// Middle of a channel, Hz.
 pub fn freq(channel: u8) -> f64 {

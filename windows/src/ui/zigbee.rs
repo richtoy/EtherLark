@@ -1,4 +1,4 @@
-//! ZIGBEE panel (right side): the 16 channels, the networks on them, who was on the air in the last seconds, the
+//! Zigbee band of the ISM panel (right side): the 16 channels, the networks on them, who was on the air in the last seconds, the
 //! devices and the packets.
 //!
 //! Everything comes from `self.zigbee`, the engine's snapshot. "Cover numbers" replaces addresses, for a screenshot.
@@ -82,8 +82,10 @@ impl RfaApp {
                 ui.label(RichText::new(format!("receiving channels {a} to {b}")).weak());
             }
         });
+        let go = ui.horizontal_wrapped(|ui| self.ism_bands(ui)).inner;
         if !file {
             ui.horizontal_wrapped(|ui| {
+                ui.label("Channel");
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if ui.selectable_label(channel == ALL, "All in turn").on_hover_text("Four channels at a time, to find the networks. Then choose the channel of yours, to miss nothing.").clicked() {
                     choose = Some(ALL);
@@ -120,7 +122,7 @@ impl RfaApp {
             ui.label(RichText::new("Nothing yet. Switch a lamp: the command goes to the lamps by radio. Lamps also greet each other every 15 seconds or so. The HackRF needs an antenna for 2.4 GHz, such as one from a Wi-Fi router.").weak());
         } else {
             ui.add_space(4.0);
-            if let Some(c) = networks(ui, s, self.s.zigbee.cover, channel).filter(|_| !file) {
+            if let Some(c) = networks(ui, s, self.s.ism.cover, channel).filter(|_| !file) {
                 choose = Some(c);
             }
             ui.separator();
@@ -130,18 +132,19 @@ impl RfaApp {
         if let Some(c) = choose {
             self.set_zigbee_channel(c);
         }
+        self.go_to_ism(go);
     }
 
     fn zigbee_lists(&mut self, ui: &mut egui::Ui, s: &ZigbeeStatus) {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("On the air").strong());
-            ui.checkbox(&mut self.s.zigbee.cover, "Cover numbers").on_hover_text("Show no addresses, for a screenshot or when others are looking");
+            ui.checkbox(&mut self.s.ism.cover, "Cover numbers").on_hover_text("Show no addresses, for a screenshot or when others are looking");
             if ui.small_button("Clear").on_hover_text("Forget everything heard; names stay").clicked() {
                 self.engine.send(Cmd::DecoderReset);
             }
         });
         let conf = &self.s.zigbee;
-        let names = Names { names: &conf.names, cover: conf.cover, devices: &s.devices };
+        let names = Names { names: &conf.names, cover: self.s.ism.cover, devices: &s.devices };
         timeline(ui, s, &names);
         ui.add_space(6.0);
         if let Some(d) = devices(ui, s, &names, self.zigbee_selected) {
@@ -164,7 +167,7 @@ impl RfaApp {
             }
         });
         let conf = &self.s.zigbee;
-        let names = Names { names: &conf.names, cover: conf.cover, devices: &s.devices };
+        let names = Names { names: &conf.names, cover: self.s.ism.cover, devices: &s.devices };
         let wanted = |p: &&Packet| {
             let class = match p.class {
                 Class::Message => true,
@@ -181,7 +184,7 @@ impl RfaApp {
             }
         });
         ui.add_space(4.0);
-        ui.label(RichText::new("Only the outside of a message is shown, never what it says; that is encrypted. Only the names you give are saved; the rest is gone when you leave this mode.").weak().small());
+        ui.label(RichText::new("Only the outside of a message is shown, never what it says; that is encrypted. Only the names you give are saved; the rest is gone when you leave this band.").weak().small());
         if let (Some(name), Some(d)) = (renamed, selected) {
             set_name(&mut self.s.zigbee.names, d, name);
         }

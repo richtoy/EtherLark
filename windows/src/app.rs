@@ -155,7 +155,7 @@ pub struct RfaApp {
     pub ism_search: String,
     pub ism_selected: Option<crate::ism::Id>,
     pub home_selected: Option<crate::home::Device>,
-    /// ZIGBEE mode, with the device picked and the last settings sent
+    /// Zigbee band of ISM, with the device picked and the last settings sent
     pub zigbee: Option<crate::zigbee::ZigbeeStatus>,
     pub zigbee_selected: Option<crate::zigbee::Device>,
     last_zigbee: Option<(u8, u32)>,
@@ -422,11 +422,12 @@ impl RfaApp {
                     if let Some(m) = next {
                         // older versions had modes with these names
                         let m = if matches!(m.to_lowercase().as_str(), "remote" | "sensor" | "home") { "ism".into() } else { m };
-                        if let Some(mode) = Mode::ALL.iter().copied().find(|x| {
-                            // "dab" for DAB+, "adsb" for ADS-B
-                            let plain = |s: &str| s.replace(['+', '-'], "");
-                            plain(x.name()).eq_ignore_ascii_case(&plain(&m))
-                        }) {
+                        // "dab" for DAB+, "adsb" for ADS-B
+                        let plain = |s: &str| s.replace(['+', '-'], "");
+                        let button = Mode::ALL.iter().copied().find(|x| plain(x.name()).eq_ignore_ascii_case(&plain(&m)));
+                        // a band of ISM, without a button
+                        let zigbee = m.eq_ignore_ascii_case("zigbee").then_some(Mode::Zigbee);
+                        if let Some(mode) = button.or(zigbee) {
                             self.s.mode = mode;
                         }
                         i += 1;
@@ -1146,7 +1147,12 @@ impl RfaApp {
                 return;
             }
             Mode::Zigbee => {
-                self.set_zigbee_channel(crate::zigbee::nearest(f));
+                // a frequency typed for one of the other bands goes there
+                if self.s.source.kind != SourceKind::File && !(2_400_000_000..2_500_000_000).contains(&f) {
+                    self.open_ism_band(f);
+                } else {
+                    self.set_zigbee_channel(crate::zigbee::nearest(f));
+                }
                 return;
             }
             Mode::Pager => {
@@ -1297,7 +1303,24 @@ impl RfaApp {
         }
     }
 
-    /// ZIGBEE needs 20 Msps, for four channels at a time, and has its own gains.
+    /// To this band, also from the Zigbee band.
+    pub fn open_ism_band(&mut self, f: u64) {
+        if self.s.mode != Mode::Ism {
+            self.s.ism.freq = f;
+            self.set_mode(Mode::Ism);
+        }
+        self.set_ism_band(f);
+    }
+
+    /// What a mode button does. ISM opens with the band used last, which can be Zigbee.
+    pub fn press_mode(&mut self, m: Mode) {
+        if m != self.s.mode.button() {
+            let zigbee = m == Mode::Ism && self.s.ism.zigbee && crate::zigbee::reaches(self.s.source.kind);
+            self.set_mode(if zigbee { Mode::Zigbee } else { m });
+        }
+    }
+
+    /// Zigbee needs 20 Msps, for four channels at a time, and has its own gains.
     fn prepare_zigbee(&mut self) {
         let src = &mut self.s.source;
         if src.kind == SourceKind::File {
@@ -1596,6 +1619,9 @@ impl RfaApp {
         let was_zigbee = self.s.mode == Mode::Zigbee;
         let was_balloon = self.s.mode == Mode::Balloon;
         self.s.mode = m;
+        if was_ism || was_zigbee {
+            self.s.ism.zigbee = was_zigbee;
+        }
         if was_catv {
             self.leave_catv();
         }
@@ -2198,14 +2224,14 @@ impl RfaApp {
             let wideband = matches!(self.s.source.kind, SourceKind::HackRf | SourceKind::File);
             // (CATV too: 8 MHz channels need 20 Msps)
             for &m in modes {
-                let sel = self.s.mode == m;
+                let sel = self.s.mode.button() == m;
                 let b = egui::Button::selectable(sel, RichText::new(m.name()).size(12.5).strong()).min_size(egui::vec2(0.0, 22.0));
                 let web = self.s.source.kind == SourceKind::Kiwi && !m.narrow();
-                let ok = !web && (wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv | Mode::Zigbee)) || sel;
+                let ok = !web && (wideband || !matches!(m, Mode::Wifi | Mode::Bt | Mode::Catv)) || sel;
                 let needs = if web { "More bandwidth than a web receiver sends: choose another source" } else { "Needs the HackRF (2.4 GHz at 20 Msps): choose it on the Source tab" };
                 let r = ui.add_enabled(ok, b).on_hover_text(m.description()).on_disabled_hover_text(format!("{}. {needs}.", m.description()));
                 if r.clicked() {
-                    self.set_mode(m);
+                    self.press_mode(m);
                 }
             }
         });

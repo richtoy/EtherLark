@@ -18,10 +18,10 @@ below, and each section links to the full description on GitHub.
 | [Weather Balloons](#weather-balloons) | Weather balloons on a map, and what they measure |
 | [Airband List](#airband-list) | Air stations around you by name |
 | [Pagers](#pagers) | Pager messages |
-| [Remote Controls](#remote-controls) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
-| [Weather and Tyre Sensors](#weather-and-tyre-sensors) | Weather stations and tyre pressure sensors nearby |
-| [Smart Home Radio](#smart-home-radio) | Tado and Z-Wave devices at 868 MHz |
-| [Remotes, Sensors and Smart Home Together](#remotes-sensors-and-smart-home-together) | The three above in one table, with filters |
+| [Remote Controls](#remotes-sensors-and-smart-home) | Remotes for gates, blinds and sockets, mostly at 433 MHz |
+| [Weather and Tyre Sensors](#remotes-sensors-and-smart-home) | Weather stations and tyre pressure sensors nearby |
+| [Smart Home Radio](#remotes-sensors-and-smart-home) | Tado and Z-Wave devices at 868 MHz |
+| [Remotes, Sensors and Smart Home Together](#remotes-sensors-and-smart-home) | The three above in one table, with filters |
 | [Zigbee and Philips Hue](#zigbee-and-philips-hue) | Smart lamps, switches and sensors at 2.4 GHz |
 | [Slow Signals](#slow-signals) | Signals with symbols of a second to minutes |
 | [Cable TV](#cable-tv) | Channels, quality and radio stations on a TV cable |
@@ -140,7 +140,10 @@ other.
 It also shows how busy each channel is with Wi-Fi, which helps to choose a better channel for
 your lamps. The messages are encrypted: what they say isn't shown, and it only receives.
 
-**Receiver:** HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-mode-philips-hue-hackrf)
+It is a band of its own in the same **ISM** mode as the remotes and sensors above: choose
+**Zigbee** in the row of bands.
+
+**Receiver:** HackRF. [Full description](https://github.com/richtoy/Etherlark/blob/master/windows/README.md#zigbee-and-philips-hue-hackrf)
 
 [![A made-up Hue network: channel use, time line, devices and packets](assets/windows/rfa-zigbee.jpg)](assets/windows/rfa-zigbee.jpg)
 
