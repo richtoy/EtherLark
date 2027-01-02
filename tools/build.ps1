@@ -143,6 +143,21 @@ function Use-AndroidTools {
     $env:PATH = "$mkdocs\Scripts;$env:JAVA_HOME\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"
 }
 
+# Installs an app on the connected phone. A phone that is connected by USB and by wireless debugging at
+# once is listed twice, and adb then refuses to choose, so this names one connection: USB if there is one.
+function Install-Apk([string]$Apk) {
+    $adb = Join-Path $sdk "platform-tools\adb.exe"
+    Invoke-Step "`"$adb`" devices"
+    # One line per connection: serial number, tab, state. Only the state "device" is ready for use.
+    $ready = @(& $adb devices | Where-Object { $_ -match "\tdevice\s*$" } | ForEach-Object { ($_ -split "\t")[0] })
+    # Wireless ones look like adb-SERIAL-xxxxxx._adb-tls-connect._tcp or 192.168.1.20:5555
+    $usb = @($ready | Where-Object { $_ -notmatch "\._adb|:\d+$" })
+    if ($usb.Count) { $ready = $usb }
+    if (-not $ready.Count) { throw "no phone is ready: connect it, unlock it and allow USB debugging" }
+    if ($ready.Count -gt 1) { throw "more than one phone is connected, leave only one: $($ready -join ', ')" }
+    Invoke-Step "`"$adb`" -s `"$($ready[0])`" install -r `"$Apk`""
+}
+
 function Build-Android {
     Use-AndroidTools
     $commit = Get-Commit
@@ -153,11 +168,7 @@ function Build-Android {
     Copy-Item (Join-Path $root "app\build\outputs\apk\foss\debug\app-foss-debug.apk") $apk -Force
     Write-Version "Etherlark-foss-debug.version" $commit
     Say "Android app: $apk ($commit)" "Green"
-    if ($Install) {
-        $adb = Join-Path $sdk "platform-tools\adb.exe"
-        Invoke-Step "`"$adb`" devices"
-        Invoke-Step "`"$adb`" install -r `"$apk`""
-    }
+    if ($Install) { Install-Apk $apk }
 }
 
 function Build-Esp32([string]$Name) {
@@ -246,18 +257,16 @@ function Build-AndroidRelease {
     Copy-Item (Join-Path $root "app\build\outputs\apk\foss\release\app-foss-release.apk") $apk -Force
 
     # Android only installs an update that has the same signature as the app on the phone. So every
-    # release has to be made on the same PC, or with the same %USERPROFILE%\.android\debug.keystore.
+    # release has to be signed with the same debug.keystore, which means: made on the same PC. Gradle
+    # takes it from %ANDROID_SDK_HOME%\.android if that variable is set (Pluto: C:\Android), otherwise
+    # from %USERPROFILE%\.android, and makes a new one without asking if there is none.
     $tools = Get-ChildItem (Join-Path $sdk "build-tools") -Directory |
         Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
     if (-not $tools) { throw "no Android build-tools found in $sdk" }
     Invoke-Step "`"$($tools.FullName)\apksigner.bat`" verify --print-certs `"$apk`""
     Say "Android app $version from commit $commit, signed on $env:COMPUTERNAME" "Green"
     Write-Hash $apk
-    if ($Install) {
-        $adb = Join-Path $sdk "platform-tools\adb.exe"
-        Invoke-Step "`"$adb`" devices"
-        Invoke-Step "`"$adb`" install -r `"$apk`""
-    }
+    if ($Install) { Install-Apk $apk }
 }
 
 # Runs one part of the build. A part that fails is noted, and the others are still built.
